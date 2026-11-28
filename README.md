@@ -18,7 +18,7 @@
 酒馆顶部「扩展」→「安装扩展」，填入本仓库地址：
 
 ```
-https://github.com/<your-name>/sillytavern-minigames
+https://github.com/choiyeonga/sillytavern-minigames
 ```
 
 确认后刷新页面，点击输入框右侧的魔杖 🪄，菜单里会出现「🎮 小游戏合集」。
@@ -27,7 +27,7 @@ https://github.com/<your-name>/sillytavern-minigames
 
 ```bash
 cd SillyTavern/public/scripts/extensions/third-party
-git clone https://github.com/<your-name>/sillytavern-minigames
+git clone https://github.com/choiyeonga/sillytavern-minigames
 ```
 
 新版用户扩展目录也可以：`SillyTavern/data/<你的用户名>/extensions/`。
