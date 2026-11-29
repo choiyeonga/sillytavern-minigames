@@ -3630,7 +3630,14 @@
             if (!sel) return;
             const fromC = sel.c;
             const fromI = sel.i;
-            const seg = cols[fromC].slice(fromI);
+            const need = runLen(fromC, fromI);
+            if (!need || fromI + need !== cols[fromC].length) {
+                sel = null;
+                render();
+                flash('只能拿同花连续递减的一串');
+                return;
+            }
+            const seg = cols[fromC].slice(fromI, fromI + need);
             if (!seg.length) { sel = null; render(); return; }
             if (toC === fromC) { sel = null; render(); return; }
             const dst = cols[toC];
@@ -3723,8 +3730,8 @@
             const len = runLen(c, i);
             if (!len) { flash('这张牌还盖着'); return; }
             if (i + len !== cols[c].length) {
-                flash('这几张不是同一花色递减，只能拿最下面那张');
-                sel = { c, i: firstUp(c) };
+                flash('只能拿同花连续递减的一串（要连到这列最底下）');
+                sel = null;
                 render();
                 return;
             }
@@ -3898,7 +3905,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.7.3';
+    const MG_VER = '1.7.4';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
