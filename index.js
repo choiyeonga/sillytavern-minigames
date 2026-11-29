@@ -1,6 +1,6 @@
 /* ==========================================================================
    小游戏合集 (Mini Game Collection) — SillyTavern 第三方扩展
-   包含：2048 / 贪吃蛇 / 记忆翻牌 / 猜数字
+   包含：2048 / 贪吃蛇 / 扫雷（含自定义）/ 连连看（20 关闯关·叠层·滑动）/ 记忆翻牌（5 关）/ 猜数字
    入口：魔杖菜单「小游戏合集」，或斜杠命令 /小游戏
    ========================================================================== */
 
@@ -587,33 +587,703 @@
         };
     }
 
+    /* -------------------------------------------------------------- 连连看 */
+
+    /* 图案池：六类同一画风（水果 / 蔬菜 / 小动物 / 甜点 / 饮品零食），按关卡逐批登场 */
+    const LLK_ICONS = [
+        '🍎', '🍋', '🍇', '🍒', '🥝', '🍑', '🍍', '🍉', '🍊', '🥥', '🫐', '🍓',
+        '🥕', '🌽', '🍄', '🍅', '🥑', '🌶️',
+        '🐱', '🐶', '🐼', '🐰', '🐷', '🐵', '🐸', '🐻',
+        '🍰', '🍩', '🍪', '🍫', '🍬', '🧁',
+        '🧃', '🍵', '🍿', '🍭',
+    ];
+
+    /* 20 关：盘面 / 图案数逐渐变大；中段起整盘会滑；后段起叠成多层 */
+    const LLK_LEVELS = [
+        { id: 1, name: '初次上手', rows: 6, cols: 6, kinds: 9, depth: 1, cover: 0, move: null },
+        { id: 2, name: '轻车熟路', rows: 6, cols: 8, kinds: 11, depth: 1, cover: 0, move: null },
+        { id: 3, name: '渐入佳境', rows: 8, cols: 8, kinds: 14, depth: 1, cover: 0, move: null },
+        { id: 4, name: '眼疾手快', rows: 8, cols: 10, kinds: 18, depth: 1, cover: 0, move: null },
+        { id: 5, name: '左右开弓', rows: 8, cols: 10, kinds: 20, depth: 1, cover: 0, move: 'left' },
+        { id: 6, name: '上下颠倒', rows: 10, cols: 10, kinds: 22, depth: 1, cover: 0, move: 'up' },
+        { id: 7, name: '四面八方', rows: 10, cols: 10, kinds: 24, depth: 1, cover: 0, move: 'right' },
+        { id: 8, name: '步步下沉', rows: 10, cols: 10, kinds: 26, depth: 1, cover: 0, move: 'down' },
+        { id: 9, name: '随机应变', rows: 10, cols: 10, kinds: 28, depth: 1, cover: 0, move: 'random' },
+        { id: 10, name: '里外一层', rows: 8, cols: 10, kinds: 30, depth: 2, cover: 0.4, move: null },
+        { id: 11, name: '层层叠叠', rows: 8, cols: 10, kinds: 31, depth: 2, cover: 0.6, move: 'left' },
+        { id: 12, name: '叠中叠', rows: 10, cols: 10, kinds: 32, depth: 2, cover: 0.6, move: 'random' },
+        { id: 13, name: '深不见底', rows: 10, cols: 10, kinds: 34, depth: 2, cover: 0.85, move: 'random' },
+        { id: 14, name: '三重叠嶂', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 0.4, move: 'random' },
+        { id: 15, name: '天旋地转', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 0.6, move: 'random' },
+        { id: 16, name: '满盘皆叠', rows: 10, cols: 10, kinds: 36, depth: 2, cover: 1, move: 'random' },
+        { id: 17, name: '千层万层', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.55, move: 'random' },
+        { id: 18, name: '翻江倒海', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.75, move: 'random', step: 2 },
+        { id: 19, name: '风起云涌', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.9, move: 'random', step: 2, hints: 2 },
+        { id: 20, name: '登峰造极', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 1, move: 'random', step: 2, hints: 1 },
+    ];
+
+    function createGameLink(view) {
+        const GAP = 3;
+        const DIRS = { left: [0, -1], right: [0, 1], up: [-1, 0], down: [1, 0] };
+
+        view.innerHTML = `
+            <div class="mgc-game mgc-llk">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/20</b></div>
+                    <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="hint">💡 3</button>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="shuffle">重排 2</button>
+                    <button type="button" class="mgc-icon-btn" data-role="new" title="重玩本关" aria-label="重玩本关">⟳</button>
+                </div>
+                <div class="mgc-llk-wrap" data-role="wrap">
+                    <div class="mgc-llk-board" data-role="board">
+                        <svg class="mgc-llk-lines" data-role="lines" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </div>
+                </div>
+                <div class="mgc-msg" data-role="msg"></div>
+                <div class="mgc-llk-foot">
+                    <div class="mgc-llk-tag" data-role="rule">本关：无变化</div>
+                    <div class="mgc-llk-theme">
+                        <span>背景</span>
+                        <button type="button" class="mgc-chip" data-theme="dark">深色</button>
+                        <button type="button" class="mgc-chip" data-theme="light">浅色</button>
+                    </div>
+                </div>
+                <p class="mgc-tip">点两张相同图案，能连上（最多转两次弯、可绕棋盘外圈）就一起消除。每关通过自动进下一关。</p>
+            </div>`;
+
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const boardEl = view.querySelector('[data-role="board"]');
+        const linesEl = view.querySelector('[data-role="lines"]');
+        const leftEl = view.querySelector('[data-role="left"]');
+        const lvEl = view.querySelector('[data-role="lv"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const ruleEl = view.querySelector('[data-role="rule"]');
+        const hintBtn = view.querySelector('[data-role="hint"]');
+        const shufBtn = view.querySelector('[data-role="shuffle"]');
+
+        let unlocked = Math.min(Math.max(LS.get('llkLevel', 1), 1), LLK_LEVELS.length);
+        let bgMode = LS.get('llkBg', 'dark') === 'light' ? 'light' : 'dark';
+        let level = LLK_LEVELS[0];
+        let rows = 6;
+        let cols = 6;
+        let cell = 40;
+        /* board[r][c] = 图标下标的栈，末尾是顶层；空栈 = [] */
+        let board = [];
+        let elMap = [];
+        let remaining = 0;
+        let sel = null;
+        let finished = false;
+        let busy = false;
+        let hints = 3;
+        let shuffles = 2;
+
+        /* ---------- 连通判定 ---------- */
+
+        function topIcon(r, c) {
+            const st = board[r][c];
+            return st.length ? st[st.length - 1] : -1;
+        }
+
+        function isEmpty(x, y) {
+            if (x < 0 || y < 0 || x >= cols || y >= rows) return true;
+            return board[y][x].length === 0;
+        }
+
+        function lineClear(x1, y1, x2, y2) {
+            if (x1 === x2) {
+                const from = Math.min(y1, y2);
+                const to = Math.max(y1, y2);
+                for (let y = from + 1; y < to; y++) if (!isEmpty(x1, y)) return false;
+                return true;
+            }
+            if (y1 === y2) {
+                const from = Math.min(x1, x2);
+                const to = Math.max(x1, x2);
+                for (let x = from + 1; x < to; x++) if (!isEmpty(x, y1)) return false;
+                return true;
+            }
+            return false;
+        }
+
+        function connect(a, b) {
+            const x1 = a.c;
+            const y1 = a.r;
+            const x2 = b.c;
+            const y2 = b.r;
+            if (x1 === x2 && y1 === y2) return null;
+
+            if (lineClear(x1, y1, x2, y2)) return [[x1, y1], [x2, y2]];
+
+            if (x1 !== x2 && y1 !== y2) {
+                if (isEmpty(x1, y2) && lineClear(x1, y1, x1, y2) && lineClear(x1, y2, x2, y2)) {
+                    return [[x1, y1], [x1, y2], [x2, y2]];
+                }
+                if (isEmpty(x2, y1) && lineClear(x1, y1, x2, y1) && lineClear(x2, y1, x2, y2)) {
+                    return [[x1, y1], [x2, y1], [x2, y2]];
+                }
+            }
+
+            for (let x = -1; x <= cols; x++) {
+                if (x === x1 || x === x2) continue;
+                if (!isEmpty(x, y1) || !isEmpty(x, y2)) continue;
+                if (lineClear(x1, y1, x, y1) && lineClear(x, y1, x, y2) && lineClear(x, y2, x2, y2)) {
+                    return [[x1, y1], [x, y1], [x, y2], [x2, y2]];
+                }
+            }
+
+            for (let y = -1; y <= rows; y++) {
+                if (y === y1 || y === y2) continue;
+                if (!isEmpty(x1, y) || !isEmpty(x2, y)) continue;
+                if (lineClear(x1, y1, x1, y) && lineClear(x1, y, x2, y) && lineClear(x2, y, x2, y2)) {
+                    return [[x1, y1], [x1, y], [x2, y], [x2, y2]];
+                }
+            }
+
+            return null;
+        }
+
+        function findMove() {
+            const groups = new Map();
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const v = topIcon(r, c);
+                    if (v === -1) continue;
+                    if (!groups.has(v)) groups.set(v, []);
+                    groups.get(v).push({ r, c });
+                }
+            }
+            for (const list of groups.values()) {
+                for (let i = 0; i < list.length; i++) {
+                    for (let j = i + 1; j < list.length; j++) {
+                        const path = connect(list[i], list[j]);
+                        if (path) return { a: list[i], b: list[j], path };
+                    }
+                }
+            }
+            return null;
+        }
+
+        /* ---------- 生成 / 渲染 ---------- */
+
+        function shuffleArr(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = randInt(i + 1);
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+        }
+
+        function genBoard() {
+            const maxDepth = level.depth || 1;
+
+            board = [];
+            for (let r = 0; r < rows; r++) {
+                board[r] = [];
+                for (let c = 0; c < cols; c++) {
+                    let d = 1;
+                    if (maxDepth > 1 && Math.random() < (level.cover || 0)) {
+                        d = 1 + randInt(maxDepth);
+                    }
+                    board[r][c] = new Array(d).fill(-1);
+                }
+            }
+
+            /* 总牌数必须是偶数，否则配不成对 */
+            let total = 0;
+            for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) total += board[r][c].length;
+            if (total % 2) {
+                for (let r = 0; r < rows && total % 2; r++) {
+                    for (let c = 0; c < cols && total % 2; c++) {
+                        const st = board[r][c];
+                        if (st.length < maxDepth) { st.push(-1); total += 1; }
+                        else if (st.length > 1) { st.pop(); total -= 1; }
+                    }
+                }
+            }
+
+            const pairs = total / 2;
+            const kinds = Math.min(level.kinds || 9, Math.max(4, Math.floor(pairs / 2)));
+            const pool = [];
+            for (let i = 0; i < pairs; i++) {
+                const icon = i % kinds;
+                pool.push(icon, icon);
+            }
+            shuffleArr(pool);
+
+            let k = 0;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const st = board[r][c];
+                    for (let i = 0; i < st.length; i++) st[i] = pool[k++];
+                }
+            }
+
+            remaining = total;
+
+            /* 保证开局就有能连的 */
+            let tries = 0;
+            while (!findMove() && tries < 80) {
+                shuffleArr(pool);
+                k = 0;
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const st = board[r][c];
+                        for (let i = 0; i < st.length; i++) st[i] = pool[k++];
+                    }
+                }
+                tries += 1;
+            }
+        }
+
+        function stackTiles(r, c, n) {
+            const list = [];
+            const baseL = (c + 1) * cell + GAP;
+            const baseT = (r + 1) * cell + GAP;
+            for (let k = 0; k < n; k++) {
+                const el = document.createElement('div');
+                const isTop = k === n - 1;
+                el.className = 'mgc-ltile' + (isTop ? ' mgc-ltile-top' : ' mgc-ltile-under');
+                el.dataset.r = String(r);
+                el.dataset.c = String(c);
+                el.dataset.k = String(k);
+                el.textContent = LLK_ICONS[board[r][c][k]];
+                const off = (n - 1 - k);
+                const shrink = isTop ? 0 : Math.min(off * 2, 5);
+                el.style.left = `${baseL - shrink}px`;
+                el.style.top = `${baseT - shrink}px`;
+                el.style.width = `${cell - GAP * 2 + shrink}px`;
+                el.style.height = `${cell - GAP * 2 + shrink}px`;
+                el.style.zIndex = String(k + 1);
+                el.style.fontSize = `${Math.round((cell - GAP * 2 + shrink) * 0.52)}px`;
+                if (isTop && sel && sel.r === r && sel.c === c) el.classList.add('sel');
+                list.push(el);
+                boardEl.appendChild(el);
+            }
+            return list;
+        }
+
+        function render() {
+            boardEl.querySelectorAll('.mgc-ltile').forEach((el) => el.remove());
+            elMap = [];
+            const w = (cols + 2) * cell;
+            const h = (rows + 2) * cell;
+            boardEl.classList.toggle('theme-light', bgMode === 'light');
+            boardEl.classList.toggle('theme-dark', bgMode === 'dark');
+            boardEl.style.width = `${w}px`;
+            boardEl.style.height = `${h}px`;
+            boardEl.style.setProperty('--lcell', `${cell}px`);
+            linesEl.setAttribute('width', String(w));
+            linesEl.setAttribute('height', String(h));
+            linesEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+            for (let r = 0; r < rows; r++) {
+                elMap[r] = [];
+                for (let c = 0; c < cols; c++) {
+                    const st = board[r][c];
+                    if (!st.length) { elMap[r][c] = null; continue; }
+                    elMap[r][c] = stackTiles(r, c, st.length);
+                }
+            }
+        }
+
+        function layout(force) {
+            if (!force && !view.classList.contains('mgc-active')) return;
+            const avail = wrapEl.clientWidth - 8;
+            const next = avail > 0
+                ? Math.min(56, Math.max(18, Math.floor(avail / (cols + 2))))
+                : cell;
+            if (force || next !== cell) {
+                cell = next;
+                render();
+            }
+        }
+
+        if (typeof ResizeObserver === 'function') {
+            const ro = new ResizeObserver(() => layout(false));
+            ro.observe(wrapEl);
+        }
+
+        /* ---------- 提示 / 消息 ---------- */
+
+        function showMsg(text, ok) {
+            msgEl.innerHTML = `<span>${text}</span>`;
+            msgEl.classList.toggle('mgc-ok', !!ok);
+            msgEl.classList.add('mgc-show');
+        }
+
+        function clearMsg() {
+            msgEl.classList.remove('mgc-show');
+            msgEl.classList.remove('mgc-ok');
+            msgEl.innerHTML = '';
+        }
+
+        function lag(ms) {
+            return new Promise((res) => setTimeout(res, ms));
+        }
+
+        /* ---------- 整盘滑动 ---------- */
+
+        function shiftBoard(dir, step) {
+            const [dr, dc] = DIRS[dir] || [0, 0];
+            const s = step || 1;
+            const next = [];
+            for (let r = 0; r < rows; r++) {
+                next[r] = [];
+                for (let c = 0; c < cols; c++) next[r][c] = [];
+            }
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const st = board[r][c];
+                    if (!st.length) continue;
+                    const nr = ((r + dr * s) % rows + rows) % rows;
+                    const nc = ((c + dc * s) % cols + cols) % cols;
+                    next[nr][nc] = st.slice();
+                }
+            }
+            board = next;
+        }
+
+        function slideAnim(dir, step) {
+            const [dr, dc] = DIRS[dir] || [0, 0];
+            const s = step || 1;
+            boardEl.style.transition = 'transform .18s ease-out';
+            boardEl.style.transform = `translate(${dc * s * cell}px, ${dr * s * cell}px)`;
+            return lag(190).then(() => {
+                boardEl.style.transition = '';
+                boardEl.style.transform = '';
+            });
+        }
+
+        const DIR_LABEL = { left: '整体左移', right: '整体右移', up: '整体上移', down: '整体下落', random: '随机平移' };
+
+        function applyMove() {
+            const mv = level.move;
+            if (!mv) return Promise.resolve();
+            const dir = mv === 'random'
+                ? ['left', 'right', 'up', 'down'][randInt(4)]
+                : mv;
+            const step = level.step || 1;
+            slideAnim(dir, step).then(() => {
+                shiftBoard(dir, step);
+                render();
+            });
+            return lag(200);
+        }
+
+        /* ---------- 消除 ---------- */
+
+        function drawPath(path) {
+            linesEl.innerHTML = '';
+            const points = path
+                .map(([x, y]) => `${(x + 1) * cell + cell / 2},${(y + 1) * cell + cell / 2}`)
+                .join(' ');
+            const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+            line.setAttribute('points', points);
+            line.setAttribute('class', 'mgc-llk-line');
+            linesEl.appendChild(line);
+            setTimeout(() => {
+                if (line.parentNode) line.parentNode.removeChild(line);
+            }, 420);
+        }
+
+        function doShuffle(silent) {
+            const stacks = [];
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const st = board[r][c];
+                    if (st.length) { stacks.push({ r, c, st: st.slice() }); board[r][c] = []; }
+                }
+            }
+            const icons = [];
+            stacks.forEach((s) => icons.push(...s.st));
+            let tries = 0;
+            do {
+                shuffleArr(icons);
+                let k = 0;
+                stacks.forEach((s) => {
+                    s.st = icons.slice(k, k + s.st.length);
+                    k += s.st.length;
+                    board[s.r][s.c] = s.st;
+                });
+                tries += 1;
+            } while (!findMove() && tries < 40);
+
+            /* 只剩几张、怎么换位置都连不上时，把牌挪到新格子里 */
+            if (!findMove()) {
+                let round = 0;
+                while (!findMove() && round < 30) {
+                    const allCells = [];
+                    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) allCells.push([r, c]);
+                    shuffleArr(allCells);
+                    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) board[r][c] = [];
+                    stacks.forEach((s, i) => {
+                        const [r, c] = allCells[i];
+                        board[r][c] = s.st.slice();
+                    });
+                    round += 1;
+                }
+            }
+
+            sel = null;
+            render();
+            if (!silent) showMsg('已重新排列');
+        }
+
+        function autoShuffle() {
+            if (finished || remaining === 0) return;
+            doShuffle(true);
+            showMsg('没有可连的图案了，已自动重排');
+        }
+
+        async function onTileClick(r, c) {
+            if (finished || busy) return;
+            const st = board[r][c];
+            if (!st || !st.length) return;
+
+            const tiles = elMap[r][c];
+            const topEl = tiles ? tiles[tiles.length - 1] : null;
+
+            if (sel && sel.r === r && sel.c === c) {
+                if (topEl) topEl.classList.remove('sel');
+                sel = null;
+                return;
+            }
+
+            if (!sel) {
+                sel = { r, c };
+                if (topEl) topEl.classList.add('sel');
+                return;
+            }
+
+            const prev = sel;
+            const prevEls = elMap[prev.r] ? elMap[prev.r][prev.c] : null;
+            const prevEl = prevEls ? prevEls[prevEls.length - 1] : null;
+
+            if (topIcon(prev.r, prev.c) !== topIcon(r, c)) {
+                if (prevEl) prevEl.classList.remove('sel');
+                if (topEl) topEl.classList.add('sel');
+                sel = { r, c };
+                return;
+            }
+
+            const path = connect(prev, { r, c });
+            if (!path) {
+                if (prevEl) prevEl.classList.remove('sel');
+                if (topEl) topEl.classList.add('sel');
+                sel = { r, c };
+                return;
+            }
+
+            busy = true;
+            board[prev.r][prev.c].pop();
+            board[r][c].pop();
+            remaining -= 2;
+            leftEl.textContent = String(remaining);
+
+            if (prevEl) { prevEl.classList.remove('sel'); prevEl.classList.add('gone'); }
+            if (topEl) topEl.classList.add('gone');
+            drawPath(path);
+            sel = null;
+
+            await lag(300);
+
+            if (remaining === 0) {
+                render();
+                win();
+                busy = false;
+                return;
+            }
+
+            if (level.move) {
+                await applyMove();
+            } else {
+                render();
+            }
+
+            if (!findMove()) setTimeout(autoShuffle, 260);
+            busy = false;
+        }
+
+        boardEl.addEventListener('click', (e) => {
+            const tile = e.target.closest('.mgc-ltile-top');
+            if (!tile) return;
+            onTileClick(Number(tile.dataset.r), Number(tile.dataset.c));
+        });
+
+        /* ---------- 通关 ---------- */
+
+        function win() {
+            finished = true;
+            if (unlocked < level.id + 1) {
+                unlocked = Math.min(level.id + 1, LLK_LEVELS.length);
+                LS.set('llkLevel', unlocked);
+            }
+            const next = LLK_LEVELS.find((l) => l.id === level.id + 1);
+            msgEl.innerHTML = `<span>🎉 第 ${level.id} 关通过！</span>`
+                + (next ? '<button type="button" class="mgc-btn mgc-primary" data-role="next">下一关 →</button>' : '')
+                + '<button type="button" class="mgc-btn mgc-btn-sm" data-role="again">再玩一次</button>';
+            msgEl.classList.add('mgc-ok');
+            msgEl.classList.add('mgc-show');
+            if (!next) {
+                msgEl.innerHTML = '<span>🏆 20 关全部通关，你太强了！</span>'
+                    + '<button type="button" class="mgc-btn mgc-btn-sm" data-role="again">从第 1 关重来</button>';
+            }
+        }
+
+        /* ---------- 关卡 ---------- */
+
+        function ruleText(lv) {
+            const parts = [];
+            if (lv.depth > 1) parts.push(`叠 ${lv.depth} 层`);
+            if (lv.move) parts.push(DIR_LABEL[lv.move]);
+            if ((lv.step || 1) > 1) parts.push('一次移两格');
+            return parts.length ? `本关：${parts.join(' · ')}` : '本关：基础玩法';
+        }
+
+        function startLevel(id) {
+            const lv = LLK_LEVELS.find((l) => l.id === id) || LLK_LEVELS[0];
+            level = lv;
+            rows = lv.rows;
+            cols = lv.cols;
+            finished = false;
+            busy = false;
+            sel = null;
+            hints = lv.hints || 3;
+            shuffles = lv.hints === 1 ? 1 : 2;
+
+            lvEl.textContent = `${lv.id}/${LLK_LEVELS.length}`;
+            hintBtn.textContent = `💡 ${hints}`;
+            hintBtn.disabled = false;
+            shufBtn.textContent = `重排 ${shuffles}`;
+            shufBtn.disabled = false;
+            ruleEl.textContent = ruleText(lv);
+            clearMsg();
+            renderThemeButtons();
+
+            genBoard();
+            leftEl.textContent = String(remaining);
+            render();
+            layout(true);
+        }
+
+        function renderThemeButtons() {
+            view.querySelectorAll('.mgc-llk-theme [data-theme]').forEach((btn) => {
+                btn.classList.toggle('on', btn.dataset.theme === bgMode);
+            });
+        }
+
+        /* ---------- 按钮 ---------- */
+
+        hintBtn.addEventListener('click', () => {
+            if (finished || hints <= 0) return;
+            const mv = findMove();
+            if (!mv) {
+                showMsg('当前没有可连的图案，点「重排」试试');
+                return;
+            }
+            hints -= 1;
+            hintBtn.textContent = `💡 ${hints}`;
+            if (hints <= 0) hintBtn.disabled = true;
+            const e1s = elMap[mv.a.r][mv.a.c];
+            const e2s = elMap[mv.b.r][mv.b.c];
+            const e1 = e1s ? e1s[e1s.length - 1] : null;
+            const e2 = e2s ? e2s[e2s.length - 1] : null;
+            [e1, e2].forEach((el) => { if (el) el.classList.add('hint'); });
+            setTimeout(() => {
+                [e1, e2].forEach((el) => { if (el) el.classList.remove('hint'); });
+            }, 1500);
+        });
+
+        shufBtn.addEventListener('click', () => {
+            if (finished || shuffles <= 0) return;
+            shuffles -= 1;
+            shufBtn.textContent = `重排 ${shuffles}`;
+            if (shuffles <= 0) shufBtn.disabled = true;
+            doShuffle(false);
+        });
+
+        view.querySelector('.mgc-llk-theme').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-theme]');
+            if (!btn) return;
+            bgMode = btn.dataset.theme === 'light' ? 'light' : 'dark';
+            LS.set('llkBg', bgMode);
+            renderThemeButtons();
+            render();
+        });
+
+        view.querySelector('[data-role="new"]').addEventListener('click', () => startLevel(level.id));
+
+        msgEl.addEventListener('click', (e) => {
+            const again = e.target.closest('[data-role="again"]');
+            const next = e.target.closest('[data-role="next"]');
+            if (again) startLevel(level.id >= LLK_LEVELS.length ? 1 : level.id);
+            if (next) startLevel(level.id + 1);
+        });
+
+        const onResize = () => layout(false);
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', onResize);
+
+        startLevel(unlocked);
+
+        return {
+            activate() {
+                requestAnimationFrame(() => layout(true));
+            },
+            deactivate() {},
+            onKey() { return false; },
+        };
+    }
+
     /* ---------------------------------------------------------- 记忆翻牌 */
 
+    const MEM_ICONS = [
+        '🍎', '🍋', '🍇', '🍒', '🥝', '🍑', '🍍', '🍉', '🍊',
+        '🥥', '🫐', '🍓', '🥕', '🌽', '🍄', '🍅', '🥑', '🌶️',
+    ];
+
+    const MEM_LEVELS = [
+        { id: 1, cols: 4, rows: 4, name: '入门' },
+        { id: 2, cols: 4, rows: 5, name: '小试' },
+        { id: 3, cols: 4, rows: 6, name: '进阶' },
+        { id: 4, cols: 5, rows: 6, name: '困难' },
+        { id: 5, cols: 6, rows: 6, name: '大师' },
+    ];
+
     function createGameMemory(view) {
-        const ICONS = ['🍎', '🍋', '🍇', '🍒', '🥝', '🍑', '🍍', '🍉'];
         const LOCK_MS = 650;
 
         view.innerHTML = `
             <div class="mgc-game mgc-memory">
+                <div class="mgc-bar mgc-bar-tight">
+                    <div class="mgc-chips mgc-chips-row mgc-chips-grow" data-role="levels"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
+                </div>
                 <div class="mgc-bar">
                     <div class="mgc-stat"><span>步数</span><b data-role="moves">0</b></div>
                     <div class="mgc-stat"><span>配对</span><b data-role="pairs">0/8</b></div>
                     <div class="mgc-stat"><span>用时</span><b data-role="time">0s</b></div>
                     <div class="mgc-grow"></div>
-                    <button type="button" class="mgc-btn" data-role="new">重新开始</button>
+                    <span class="mgc-record" data-role="best"></span>
                 </div>
                 <div class="mgc-mem-grid" data-role="grid"></div>
                 <div class="mgc-msg" data-role="msg"></div>
-                <p class="mgc-tip">翻开两张相同的水果即可消除，全部配对成功通关。</p>
+                <p class="mgc-tip">翻开两张相同的水果即可消除，通关后自动解锁下一关。</p>
             </div>`;
 
         const gridEl = view.querySelector('[data-role="grid"]');
+        const levelsEl = view.querySelector('[data-role="levels"]');
         const movesEl = view.querySelector('[data-role="moves"]');
         const pairsEl = view.querySelector('[data-role="pairs"]');
         const timeEl = view.querySelector('[data-role="time"]');
         const msgEl = view.querySelector('[data-role="msg"]');
+        const bestEl = view.querySelector('[data-role="best"]');
 
+        let unlocked = Math.min(Math.max(LS.get('memUnlocked', 1), 1), MEM_LEVELS.length);
+        let level = MEM_LEVELS[0];
         let cards = [];
+        let pairsTotal = 8;
         let firstIdx = -1;
         let lock = false;
         let moves = 0;
@@ -623,7 +1293,32 @@
         let started = false;
         let finished = false;
 
+        function renderChips() {
+            levelsEl.innerHTML = MEM_LEVELS.map((l) => {
+                const locked = l.id > unlocked;
+                const on = l.id === level.id ? ' on' : '';
+                return `<button type="button" class="mgc-chip${on}${locked ? ' locked' : ''}" data-id="${l.id}">`
+                    + `${locked ? '<span class="mgc-lock">🔒</span>' : ''}${l.id}<i>${l.cols}×${l.rows}</i></button>`;
+            }).join('');
+        }
+
+        function buildDeck() {
+            const total = level.rows * level.cols;
+            pairsTotal = total / 2;
+            const deck = [];
+            for (let p = 0; p < pairsTotal; p++) {
+                const icon = MEM_ICONS[p % MEM_ICONS.length];
+                deck.push({ icon, matched: false }, { icon, matched: false });
+            }
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = randInt(i + 1);
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
         function renderGrid() {
+            gridEl.style.setProperty('--mcols', level.cols);
             gridEl.innerHTML = '';
             cards.forEach((card, i) => {
                 const btn = document.createElement('button');
@@ -635,15 +1330,19 @@
                         <span class="mgc-face mgc-face-back">?</span>
                         <span class="mgc-face mgc-face-front">${card.icon}</span>
                     </span>`;
-                if (card.matched) btn.classList.add('matched', 'flipped');
                 gridEl.appendChild(btn);
             });
         }
 
         function updateStats() {
-            movesEl.textContent = moves;
-            pairsEl.textContent = `${matched}/8`;
+            movesEl.textContent = String(moves);
+            pairsEl.textContent = `${matched}/${pairsTotal}`;
             timeEl.textContent = `${Math.floor(elapsed / 1000)}s`;
+        }
+
+        function showBest() {
+            const best = LS.get(`memBest:${level.id}`, null);
+            bestEl.textContent = best ? `最佳 ${best.moves} 步 · ${Math.floor(best.time / 1000)}s` : '';
         }
 
         function startTimer() {
@@ -661,18 +1360,13 @@
             timer = null;
         }
 
-        function reset() {
+        function startLevel(id) {
+            const lv = MEM_LEVELS.find((l) => l.id === id);
+            if (!lv || lv.id > unlocked) return;
+
             stopTimer();
-            const deck = [];
-            ICONS.forEach((icon) => {
-                deck.push({ icon, matched: false });
-                deck.push({ icon, matched: false });
-            });
-            for (let i = deck.length - 1; i > 0; i--) {
-                const j = randInt(i + 1);
-                [deck[i], deck[j]] = [deck[j], deck[i]];
-            }
-            cards = deck;
+            level = lv;
+            cards = buildDeck();
             firstIdx = -1;
             lock = false;
             moves = 0;
@@ -683,19 +1377,42 @@
             msgEl.classList.remove('mgc-show');
             msgEl.textContent = '';
             renderGrid();
+            renderChips();
             updateStats();
+            showBest();
+        }
+
+        function winLevel() {
+            finished = true;
+            stopTimer();
+
+            const best = LS.get(`memBest:${level.id}`, null);
+            if (!best || moves < best.moves || (moves === best.moves && elapsed < best.time)) {
+                LS.set(`memBest:${level.id}`, { moves, time: elapsed });
+            }
+            showBest();
+
+            const next = MEM_LEVELS.find((l) => l.id === level.id + 1);
+            if (next && unlocked < next.id) {
+                unlocked = next.id;
+                LS.set('memUnlocked', unlocked);
+            }
+
+            const secs = Math.floor(elapsed / 1000);
+            msgEl.innerHTML = `<span>🎉 第 ${level.id} 关通关！${moves} 步 · ${secs} 秒</span>`
+                + (next ? '<button type="button" class="mgc-btn mgc-primary" data-role="next">下一关 →</button>' : '<span>全部关卡通关，厉害！</span>');
+            msgEl.classList.add('mgc-show');
+            renderChips();
         }
 
         gridEl.addEventListener('click', (e) => {
             const btn = e.target.closest('.mgc-card');
-            if (!btn || lock) return;
+            if (!btn || lock || finished) return;
             const idx = Number(btn.dataset.i);
             const card = cards[idx];
-            if (!card || card.matched) return;
-            if (idx === firstIdx) return;
+            if (!card || card.matched || idx === firstIdx) return;
 
-            startTimer();
-
+            if (!started) startTimer();
             btn.classList.add('flipped');
 
             if (firstIdx === -1) {
@@ -703,46 +1420,47 @@
                 return;
             }
 
+            const aIdx = firstIdx;
+            const a = cards[aIdx];
             moves += 1;
-            const a = cards[firstIdx];
-            const b = card;
+            firstIdx = -1;
 
-            if (a.icon === b.icon) {
+            if (a.icon === card.icon) {
                 a.matched = true;
-                b.matched = true;
+                card.matched = true;
                 matched += 1;
-                firstIdx = -1;
-                const elA = gridEl.querySelector(`.mgc-card[data-i="${idx}"]`);
-                const elB = gridEl.querySelector(`.mgc-card[data-i="${cards.indexOf(a)}"]`);
-                if (elA) elA.classList.add('matched');
-                if (elB) elB.classList.add('matched');
+                gridEl.children[aIdx].classList.add('matched');
+                gridEl.children[idx].classList.add('matched');
                 updateStats();
-                if (matched === ICONS.length) {
-                    finished = true;
-                    stopTimer();
-                    msgEl.textContent = `🎉 全部配对完成！${moves} 步，${Math.floor(elapsed / 1000)} 秒`;
-                    msgEl.classList.add('mgc-show');
-                }
+                if (matched === pairsTotal) winLevel();
             } else {
                 lock = true;
-                const idxA = firstIdx;
-                firstIdx = -1;
                 updateStats();
                 setTimeout(() => {
-                    gridEl.querySelectorAll('.mgc-card').forEach((el) => {
-                        const i = Number(el.dataset.i);
-                        if (!cards[i].matched) el.classList.remove('flipped');
-                    });
-                    void idxA;
+                    if (!cards[aIdx].matched) gridEl.children[aIdx].classList.remove('flipped');
+                    if (!card.matched) gridEl.children[idx].classList.remove('flipped');
                     lock = false;
-                    updateStats();
                 }, LOCK_MS);
             }
         });
 
-        view.querySelector('[data-role="new"]').addEventListener('click', reset);
+        levelsEl.addEventListener('click', (e) => {
+            const chip = e.target.closest('.mgc-chip');
+            if (!chip) return;
+            const id = Number(chip.dataset.id);
+            if (id > unlocked) return;
+            if (id === level.id) return;
+            startLevel(id);
+        });
 
-        reset();
+        msgEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-role="next"]');
+            if (btn) startLevel(level.id + 1);
+        });
+
+
+
+        startLevel(Math.min(unlocked, MEM_LEVELS.length));
 
         return {
             activate() {
@@ -751,6 +1469,428 @@
             deactivate() {
                 stopTimer();
             },
+            onKey() { return false; },
+        };
+    }
+
+    /* -------------------------------------------------------------- 扫雷 */
+
+    const MINE_LEVELS = [
+        { key: 'easy', name: '入门', rows: 8, cols: 8, mines: 8 },
+        { key: 'begin', name: '初级', rows: 9, cols: 9, mines: 10 },
+        { key: 'mid', name: '中级', rows: 12, cols: 12, mines: 22 },
+        { key: 'hard', name: '进阶', rows: 16, cols: 16, mines: 40 },
+        { key: 'expert', name: '专家', rows: 16, cols: 24, mines: 60 },
+    ];
+
+    function createGameMineSweeper(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-mines">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>剩余雷</span><b data-role="left">10</b></div>
+                    <div class="mgc-stat"><span>用时</span><b data-role="time">0s</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-icon-btn" data-role="mode" title="点击切换插旗模式" aria-label="切换插旗模式">🚩</button>
+                    <button type="button" class="mgc-btn" data-role="new">重新开始</button>
+                </div>
+                <div class="mgc-chips mgc-chips-row" data-role="levels"></div>
+                <div class="mgc-custom" data-role="custom" hidden>
+                    <label>行 <input type="number" data-role="rows" min="5" max="24" inputmode="numeric"></label>
+                    <label>列 <input type="number" data-role="cols" min="5" max="30" inputmode="numeric"></label>
+                    <label>雷 <input type="number" data-role="mines" min="1" inputmode="numeric"></label>
+                    <button type="button" class="mgc-btn mgc-btn-sm mgc-primary" data-role="custom-start">开始</button>
+                </div>
+                <div class="mgc-mines-wrap" data-role="wrap">
+                    <div class="mgc-mgrid" data-role="grid"></div>
+                </div>
+                <div class="mgc-msg" data-role="msg"></div>
+                <p class="mgc-tip">点击翻开，长按或右键插旗；也可以切成「🚩 插旗」模式，点一下就插旗。</p>
+            </div>`;
+
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const gridEl = view.querySelector('[data-role="grid"]');
+        const levelsEl = view.querySelector('[data-role="levels"]');
+        const leftEl = view.querySelector('[data-role="left"]');
+        const timeEl = view.querySelector('[data-role="time"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const modeBtn = view.querySelector('[data-role="mode"]');
+        const customEl = view.querySelector('[data-role="custom"]');
+        const rowsInput = view.querySelector('[data-role="rows"]');
+        const colsInput = view.querySelector('[data-role="cols"]');
+        const minesInput = view.querySelector('[data-role="mines"]');
+
+        let level = MINE_LEVELS[1];
+        let rows = 9;
+        let cols = 9;
+        let n = 81;
+        let mine = [];
+        let num = [];
+        let open = [];
+        let flag = [];
+        let minesPlaced = false;
+        let dead = false;
+        let won = false;
+        let opened = 0;
+        let sec = 0;
+        let timer = null;
+        let flagMode = false;
+        let longPressed = false;
+        let pressTimer = null;
+
+        function forEachNeighbor(i, cb) {
+            const r = Math.floor(i / cols);
+            const c = i % cols;
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (!dr && !dc) continue;
+                    const rr = r + dr;
+                    const cc = c + dc;
+                    if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
+                    cb(rr * cols + cc);
+                }
+            }
+        }
+
+        function renderLevels() {
+            const custom = LS.get('mineCustom', null);
+            const chips = MINE_LEVELS.map((l) => {
+                const on = l.key === level.key ? ' on' : '';
+                return `<button type="button" class="mgc-chip${on}" data-key="${l.key}">`
+                    + `${l.name}<i>${l.cols}×${l.rows}·${l.mines}</i></button>`;
+            });
+            const onCustom = level.key === 'custom' ? ' on' : '';
+            const size = custom ? `<i>${custom.cols}×${custom.rows}·${custom.mines}</i>` : '';
+            chips.push(`<button type="button" class="mgc-chip${onCustom}" data-key="custom">自定义${size}</button>`);
+            levelsEl.innerHTML = chips.join('');
+        }
+
+        function buildGrid() {
+            gridEl.style.setProperty('--mcols', cols);
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < n; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'mgc-mcell';
+                cell.dataset.i = String(i);
+                frag.appendChild(cell);
+            }
+            gridEl.replaceChildren(frag);
+        }
+
+        function layout() {
+            if (!view.classList.contains('mgc-active')) return;
+            const avail = wrapEl.clientWidth - 12;
+            if (avail <= 0) return;
+            const cell = Math.max(22, Math.min(34, Math.floor(avail / cols)));
+            gridEl.style.setProperty('--mcell', `${cell}px`);
+            gridEl.style.setProperty('--mfont', `${Math.round(cell * 0.54)}px`);
+        }
+
+        if (typeof ResizeObserver === 'function') {
+            const ro = new ResizeObserver(() => layout());
+            ro.observe(wrapEl);
+        }
+
+        function plantMines(safeIdx) {
+            const forbidden = new Set();
+            if (safeIdx >= 0) {
+                forbidden.add(safeIdx);
+                if (n - 1 > level.mines) forEachNeighbor(safeIdx, (j) => forbidden.add(j));
+            }
+            for (let i = 0; i < n; i++) if (flag[i]) forbidden.add(i);
+
+            const pool = [];
+            for (let i = 0; i < n; i++) if (!forbidden.has(i)) pool.push(i);
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = randInt(i + 1);
+                [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+            for (let k = 0; k < level.mines && k < pool.length; k++) mine[pool[k]] = true;
+
+            for (let i = 0; i < n; i++) {
+                if (mine[i]) continue;
+                let cnt = 0;
+                forEachNeighbor(i, (j) => { if (mine[j]) cnt += 1; });
+                num[i] = cnt;
+            }
+            minesPlaced = true;
+        }
+
+        function paint(i) {
+            const el = gridEl.children[i];
+            if (!el) return;
+            el.className = 'mgc-mcell';
+            el.textContent = '';
+            if (open[i]) {
+                el.classList.add('open');
+                if (num[i] > 0) {
+                    el.dataset.n = String(num[i]);
+                    el.textContent = String(num[i]);
+                }
+            } else if (flag[i]) {
+                el.classList.add('flag');
+                el.textContent = '🚩';
+            }
+        }
+
+        function paintAll() {
+            for (let i = 0; i < n; i++) paint(i);
+        }
+
+        function updateLeft() {
+            let flagged = 0;
+            for (let i = 0; i < n; i++) if (flag[i]) flagged += 1;
+            leftEl.textContent = String(Math.max(0, level.mines - flagged));
+        }
+
+        function startTimer() {
+            if (timer) return;
+            timer = setInterval(() => {
+                sec += 1;
+                timeEl.textContent = `${sec}s`;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timer) clearInterval(timer);
+            timer = null;
+        }
+
+        function showMsg(html, green) {
+            msgEl.innerHTML = html;
+            msgEl.classList.toggle('mgc-ok', !!green);
+            msgEl.classList.add('mgc-show');
+        }
+
+        function revealAll(boomIdx) {
+            for (let i = 0; i < n; i++) {
+                if (open[i]) continue;
+                const el = gridEl.children[i];
+                if (mine[i]) {
+                    el.classList.add('open', 'mine');
+                    el.textContent = flag[i] ? '🚩' : '💣';
+                } else if (flag[i]) {
+                    el.classList.add('wrong');
+                    el.textContent = '✖';
+                }
+            }
+            if (boomIdx != null && gridEl.children[boomIdx]) {
+                gridEl.children[boomIdx].classList.add('boom');
+            }
+        }
+
+        function checkWin() {
+            if (opened !== n - level.mines) return;
+            won = true;
+            stopTimer();
+            for (let i = 0; i < n; i++) {
+                if (mine[i] && !flag[i]) {
+                    flag[i] = true;
+                    paint(i);
+                }
+            }
+            updateLeft();
+            const key = `minesBest:${level.key}`;
+            const best = LS.get(key, null);
+            let isNew = false;
+            if (!best || sec < best) {
+                LS.set(key, sec);
+                isNew = true;
+            }
+            showMsg(`🎉 清雷完成！用时 ${sec} 秒${isNew ? ' · 新纪录' : best ? ` · 最佳 ${best}s` : ''}`, true);
+        }
+
+        function flood(start) {
+            const stack = [start];
+            while (stack.length) {
+                const i = stack.pop();
+                if (i < 0 || i >= n || open[i] || flag[i]) continue;
+                open[i] = true;
+                opened += 1;
+                paint(i);
+                if (num[i] === 0) {
+                    forEachNeighbor(i, (j) => {
+                        if (!open[j] && !flag[j]) stack.push(j);
+                    });
+                }
+            }
+        }
+
+        function reveal(i) {
+            if (dead || won || open[i] || flag[i]) return;
+            if (!minesPlaced) {
+                plantMines(i);
+                startTimer();
+            }
+            if (mine[i]) {
+                dead = true;
+                stopTimer();
+                open[i] = true;
+                paint(i);
+                revealAll(i);
+                showMsg(`💥 踩雷了 · 用时 ${sec} 秒，点「重新开始」再来一局`);
+                return;
+            }
+            flood(i);
+            checkWin();
+        }
+
+        function toggleFlag(i) {
+            if (dead || won || open[i]) return;
+            flag[i] = !flag[i];
+            paint(i);
+            updateLeft();
+        }
+
+        function setFlagMode(v) {
+            flagMode = v;
+            modeBtn.classList.toggle('on', v);
+            modeBtn.title = v ? '插旗模式：点一下即插旗（点击切回挖掘）' : '挖掘模式：点一下翻开（点击切到插旗）';
+            gridEl.classList.toggle('flag-mode', v);
+        }
+
+        function start(key) {
+            let lv;
+            if (key === 'custom') {
+                const cfg = LS.get('mineCustom', null) || { rows: 12, cols: 12, mines: 24 };
+                lv = { key: 'custom', name: '自定义', rows: cfg.rows, cols: cfg.cols, mines: cfg.mines };
+            } else {
+                lv = MINE_LEVELS.find((l) => l.key === key) || MINE_LEVELS[1];
+            }
+            LS.set('mineLevel', lv.key);
+            level = lv;
+            rows = lv.rows;
+            cols = lv.cols;
+            n = rows * cols;
+
+            mine = new Array(n).fill(false);
+            num = new Array(n).fill(0);
+            open = new Array(n).fill(false);
+            flag = new Array(n).fill(false);
+            minesPlaced = false;
+            dead = false;
+            won = false;
+            opened = 0;
+            sec = 0;
+            stopTimer();
+
+            leftEl.textContent = String(lv.mines);
+            timeEl.textContent = '0s';
+            msgEl.classList.remove('mgc-show');
+            msgEl.classList.remove('mgc-ok');
+            msgEl.textContent = '';
+
+            renderLevels();
+            buildGrid();
+            layout();
+        }
+
+        gridEl.addEventListener('pointerdown', (e) => {
+            const el = e.target.closest('.mgc-mcell');
+            if (!el || dead || won) return;
+            longPressed = false;
+            clearTimeout(pressTimer);
+            pressTimer = setTimeout(() => {
+                longPressed = true;
+                toggleFlag(Number(el.dataset.i));
+            }, 450);
+        });
+
+        const cancelPress = () => clearTimeout(pressTimer);
+        gridEl.addEventListener('pointerup', cancelPress);
+        gridEl.addEventListener('pointercancel', cancelPress);
+        gridEl.addEventListener('pointerleave', cancelPress);
+
+        gridEl.addEventListener('click', (e) => {
+            if (longPressed) {
+                longPressed = false;
+                return;
+            }
+            const el = e.target.closest('.mgc-mcell');
+            if (!el) return;
+            const i = Number(el.dataset.i);
+            if (flagMode) toggleFlag(i);
+            else reveal(i);
+        });
+
+        gridEl.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            const el = e.target.closest('.mgc-mcell');
+            if (el) toggleFlag(Number(el.dataset.i));
+        });
+
+        function openCustom() {
+            const cfg = LS.get('mineCustom', null) || { rows: 12, cols: 12, mines: 24 };
+            customEl.hidden = false;
+            rowsInput.value = String(cfg.rows);
+            colsInput.value = String(cfg.cols);
+            minesInput.value = String(cfg.mines);
+            rowsInput.focus();
+        }
+
+        function hideCustom() {
+            customEl.hidden = true;
+        }
+
+        function applyCustom() {
+            let r = Math.round(Number(rowsInput.value));
+            let c = Math.round(Number(colsInput.value));
+            let m = Math.round(Number(minesInput.value));
+            if (!Number.isFinite(r)) r = 12;
+            if (!Number.isFinite(c)) c = 12;
+            if (!Number.isFinite(m)) m = 24;
+            r = Math.min(Math.max(r, 5), 24);
+            c = Math.min(Math.max(c, 5), 30);
+            const maxMines = Math.max(1, r * c - 9);
+            m = Math.min(Math.max(m, 1), maxMines);
+
+            rowsInput.value = String(r);
+            colsInput.value = String(c);
+            minesInput.value = String(m);
+            LS.set('mineCustom', { rows: r, cols: c, mines: m });
+            hideCustom();
+            start('custom');
+        }
+
+        levelsEl.addEventListener('click', (e) => {
+            const chip = e.target.closest('.mgc-chip');
+            if (!chip) return;
+            const key = chip.dataset.key;
+            if (key === 'custom') {
+                openCustom();
+                return;
+            }
+            if (key === level.key) {
+                hideCustom();
+                return;
+            }
+            hideCustom();
+            start(key);
+        });
+
+        view.querySelector('[data-role="custom-start"]').addEventListener('click', applyCustom);
+
+        [rowsInput, colsInput, minesInput].forEach((input) => {
+            input.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    applyCustom();
+                }
+            });
+        });
+
+        modeBtn.addEventListener('click', () => setFlagMode(!flagMode));
+        view.querySelector('[data-role="new"]').addEventListener('click', () => start(level.key));
+
+        const onResize = () => layout();
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', onResize);
+
+        start(LS.get('mineLevel', 'begin'));
+        requestAnimationFrame(layout);
+
+        return {
+            activate() { requestAnimationFrame(layout); },
+            deactivate() { cancelPress(); },
             onKey() { return false; },
         };
     }
@@ -814,7 +1954,11 @@
 
             if (n === target) {
                 done = true;
-                hintEl.textContent = `🎉 猜对了！答案就是 ${target}，共用了 ${count} 次。`;
+                const prev = LS.get('guessBest', 0);
+                if (!prev || count < prev) LS.set('guessBest', count);
+                const bestNow = LS.get('guessBest', count);
+                hintEl.textContent = `🎉 猜对了！答案就是 ${target}，共用了 ${count} 次。`
+                    + (bestNow === count ? ' · 新纪录' : ` · 最少 ${bestNow} 次`);
                 row.innerHTML = `<span class="mgc-log-n">${n}</span><span class="mgc-log-r ok">正确</span>`;
                 logEl.prepend(row);
                 input.value = '';
@@ -856,10 +2000,55 @@
     /* --------------------------------------------------------- 游戏注册 */
 
     const GAMES = [
-        { key: 'g2048', label: '2048', factory: createGame2048 },
-        { key: 'snake', label: '贪吃蛇', factory: createGameSnake },
-        { key: 'memory', label: '记忆翻牌', factory: createGameMemory },
-        { key: 'guess', label: '猜数字', factory: createGameGuess },
+        {
+            key: 'g2048', label: '2048', icon: '🔢', desc: '滑动合并，凑出 2048',
+            best: () => {
+                const v = LS.get('2048best', 0);
+                return v ? `最高 ${v} 分` : '还没开始';
+            },
+            factory: createGame2048,
+        },
+        {
+            key: 'snake', label: '贪吃蛇', icon: '🐍', desc: '别咬到自己，越吃越长',
+            best: () => {
+                const v = LS.get('snakeBest', 0);
+                return v ? `最长 ${v}` : '还没开始';
+            },
+            factory: createGameSnake,
+        },
+        {
+            key: 'mines', label: '扫雷', icon: '🚩', desc: '长按插旗，避开所有雷',
+            best: () => {
+                const lv = LS.get('mineLevel', 'begin');
+                const t = LS.get(`minesBest:${lv}`, 0);
+                return t ? `最快 ${t} 秒` : '还没通关';
+            },
+            factory: createGameMineSweeper,
+        },
+        {
+            key: 'llk', label: '连连看', icon: '🧩', desc: '20 关闯关，越往后越叠',
+            best: () => {
+                const v = Math.min(Math.max(LS.get('llkLevel', 1), 1), LLK_LEVELS.length);
+                return `进度 第 ${v} 关 / ${LLK_LEVELS.length}`;
+            },
+            factory: createGameLink,
+        },
+        {
+            key: 'memory', label: '记忆翻牌', icon: '🃏', desc: '翻出成对的水果，5 关递进',
+            best: () => {
+                const v = Math.min(Math.max(LS.get('memUnlocked', 1), 1), 5);
+                return v >= 5 ? '全部通关' : `解锁到第 ${v} 关`;
+            },
+            factory: createGameMemory,
+        },
+        {
+            key: 'guess', label: '猜数字', icon: '❓', desc: '1~100，看谁的次数少',
+            best: () => {
+                const v = LS.get('guessBest', 0);
+                return v ? `最少 ${v} 次` : '还没开始';
+            },
+            factory: createGameGuess,
+        },
     ];
 
     const KEY_ALIAS = {
@@ -868,11 +2057,22 @@
         'snake': 'snake',
         '蛇': 'snake',
         '贪吃蛇': 'snake',
+        'mines': 'mines',
+        'mine': 'mines',
+        '扫雷': 'mines',
+        '雷': 'mines',
+        'llk': 'llk',
+        'link': 'llk',
+        '连连看': 'llk',
         'memory': 'memory',
         '翻牌': 'memory',
         '记忆翻牌': 'memory',
         'guess': 'guess',
         '猜数字': 'guess',
+        'home': 'home',
+        'menu': 'home',
+        '菜单': 'home',
+        '总菜单': 'home',
     };
 
     /* ------------------------------------------------------------- 面板 */
@@ -882,6 +2082,8 @@
     let activeInstance = null;
     const instances = {};
 
+    const HOME = 'home';
+
     function buildPanel() {
         const root = document.createElement('div');
         root.id = PANEL_ID;
@@ -889,43 +2091,74 @@
         root.innerHTML = `
             <div class="mgc-panel" role="dialog" aria-modal="true" aria-label="小游戏合集">
                 <div class="mgc-header">
-                    <div class="mgc-title"><span class="mgc-logo">🎮</span><span>小游戏合集</span></div>
-                    <div class="mgc-tabs">
-                        ${GAMES.map((g) => `<button type="button" class="mgc-tab" data-key="${g.key}">${g.label}</button>`).join('')}
-                    </div>
+                    <button type="button" class="mgc-back" data-role="back" aria-label="返回总菜单">‹</button>
+                    <div class="mgc-title"><span class="mgc-logo">🎮</span><span data-role="title">小游戏合集</span></div>
                     <button type="button" class="mgc-close" data-role="close" aria-label="关闭">✕</button>
                 </div>
                 <div class="mgc-body">
+                    <div class="mgc-view mgc-view-home mgc-active" data-view="${HOME}">
+                        <div class="mgc-home" data-role="home"></div>
+                    </div>
                     ${GAMES.map((g) => `<div class="mgc-view" data-view="${g.key}"></div>`).join('')}
                 </div>
             </div>`;
 
         root.querySelector('[data-role="close"]').addEventListener('click', closePanel);
+        root.querySelector('[data-role="back"]').addEventListener('click', () => showHome());
         root.addEventListener('click', (e) => {
             if (e.target === root) closePanel();
         });
-        root.querySelectorAll('.mgc-tab').forEach((tab) => {
-            tab.addEventListener('click', () => switchGame(tab.dataset.key));
+
+        root.querySelector('[data-role="home"]').addEventListener('click', (e) => {
+            const card = e.target.closest('[data-key]');
+            if (!card) return;
+            switchGame(card.dataset.key);
         });
 
         document.body.appendChild(root);
         return root;
     }
 
+    function renderHome() {
+        const host = panel.querySelector('[data-role="home"]');
+        host.innerHTML = GAMES.map((g) => `
+            <button type="button" class="mgc-home-card" data-key="${g.key}">
+                <span class="mgc-home-icon">${g.icon}</span>
+                <span class="mgc-home-main">
+                    <span class="mgc-home-name">${g.label}</span>
+                    <span class="mgc-home-desc">${g.desc}</span>
+                    <span class="mgc-home-meta">${g.best()}</span>
+                </span>
+            </button>`).join('');
+    }
+
+    function showHome() {
+        if (!panel) return;
+        if (activeInstance && activeInstance.deactivate) activeInstance.deactivate();
+        activeInstance = null;
+        activeKey = null;
+        panel.querySelectorAll('.mgc-view').forEach((v) => {
+            v.classList.toggle('mgc-active', v.dataset.view === HOME);
+        });
+        panel.querySelector('[data-role="back"]').classList.remove('mgc-show');
+        panel.querySelector('[data-role="title"]').textContent = '小游戏合集';
+        renderHome();
+    }
+
     function switchGame(key) {
         if (!panel) return;
-        const entry = GAMES.find((g) => g.key === key) || GAMES[0];
+        const entry = GAMES.find((g) => g.key === key);
+        if (!entry) { showHome(); return; }
 
         if (activeInstance && activeInstance.deactivate) activeInstance.deactivate();
 
         activeKey = entry.key;
 
-        panel.querySelectorAll('.mgc-tab').forEach((t) => {
-            t.classList.toggle('mgc-active', t.dataset.key === entry.key);
-        });
         panel.querySelectorAll('.mgc-view').forEach((v) => {
             v.classList.toggle('mgc-active', v.dataset.view === entry.key);
         });
+        panel.querySelector('[data-role="back"]').classList.add('mgc-show');
+        panel.querySelector('[data-role="title"]').textContent = entry.label;
 
         const view = panel.querySelector(`.mgc-view[data-view="${entry.key}"]`);
 
@@ -942,8 +2175,11 @@
         panel.classList.add('mgc-open');
 
         const normalized = key ? (KEY_ALIAS[String(key).toLowerCase()] || KEY_ALIAS[key]) : null;
-        const target = normalized || activeKey || 'g2048';
-        switchGame(target);
+        if (!normalized || normalized === HOME) {
+            showHome();
+            return;
+        }
+        switchGame(normalized);
     }
 
     function closePanel() {
@@ -965,6 +2201,7 @@
         if (!panel || !panel.classList.contains('mgc-open')) return;
 
         if (e.key === 'Escape') {
+            if (activeKey) { showHome(); e.stopPropagation(); return; }
             closePanel();
             e.stopPropagation();
             return;
