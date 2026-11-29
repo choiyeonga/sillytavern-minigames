@@ -3149,7 +3149,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.6.5';
+    const MG_VER = '1.6.6';
     let diagShown = false;
     let lastOpenAt = 0;
 
@@ -3365,6 +3365,8 @@
         if (!panel) return;
         if (activeInstance && activeInstance.deactivate) activeInstance.deactivate();
         panel.classList.remove('mgc-open');
+        /* 打开时为了防遮挡写入了内联 display:flex，关闭时必须显式还原，否则关不掉 */
+        panel.style.display = 'none';
     }
 
     function togglePanel(key) {
@@ -3487,9 +3489,10 @@
             if (now - lastTap < 400) return;
             lastTap = now;
             try {
-                openPanel();
+                if (panel && panel.classList.contains('mgc-open')) closePanel();
+                else openPanel();
             } catch (e) {
-                mgcDiag('悬浮钮打开失败：' + (e && e.message ? e.message : e));
+                mgcDiag('悬浮钮操作失败：' + (e && e.message ? e.message : e));
             }
         };
         btn.addEventListener('pointerdown', tapFab, { passive: true });
