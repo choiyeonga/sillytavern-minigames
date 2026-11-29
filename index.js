@@ -3149,7 +3149,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.6.4';
+    const MG_VER = '1.6.5';
     let diagShown = false;
     let lastOpenAt = 0;
 
@@ -3179,11 +3179,14 @@
         root.style.position = 'fixed';
         root.style.left = '0';
         root.style.top = '0';
-        root.style.width = '100%';
-        root.style.height = '100%';
+        const vw = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 0);
+        const vh = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 0);
+        root.style.width = vw + 'px';
+        root.style.height = vh + 'px';
         root.style.display = 'flex';
         root.style.alignItems = 'center';
         root.style.justifyContent = 'center';
+        root.style.boxSizing = 'border-box';
         root.style.zIndex = '2147483000';
         root.style.opacity = '1';
         root.style.visibility = 'visible';
@@ -3192,6 +3195,9 @@
         root.style.webkitBackdropFilter = 'none';
 
         if (p) {
+            p.style.boxSizing = 'border-box';
+            p.style.maxWidth = Math.max(240, vw - 16) + 'px';
+            p.style.maxHeight = Math.max(240, vh - 16) + 'px';
             p.style.animation = 'none';       /* iOS 上新建元素的入场动画偶发不跑完，干脆去掉 */
             p.style.opacity = '1';
             p.style.transform = 'none';
@@ -3214,6 +3220,12 @@
             }
         }
 
+        const reflow = () => { try { if (panel && panel.classList.contains('mgc-open')) ensureVisible(panel); } catch (err) { /* 忽略 */ } };
+        window.removeEventListener('resize', ensureVisible.onResize || reflow);
+        ensureVisible.onResize = reflow;
+        window.addEventListener('resize', reflow);
+        window.addEventListener('orientationchange', reflow);
+
         setTimeout(() => {
             try {
                 const r = root.getBoundingClientRect();
@@ -3228,7 +3240,7 @@
                         top = (inside ? '面板内:' : '被遮挡:') + (hit.id ? '#' + hit.id : '') + (hit.className && typeof hit.className === 'string' ? '.' + hit.className.split(' ').slice(0, 2).join('.') : '');
                     }
                 } catch (err) { top = '取不到'; }
-                mgcDiag('已打开 · 窗口 ' + Math.round(r.width) + '×' + Math.round(r.height)
+                mgcDiag('已打开 · 屏幕 ' + vw + '×' + vh + ' · 窗口 ' + Math.round(r.width) + '×' + Math.round(r.height)
                     + ' · 面板 ' + Math.round(pr.width) + '×' + Math.round(pr.height)
                     + ' · ' + top
                     + (cssOk ? '' : ' · 样式未加载,已兜底'), true);
@@ -3271,7 +3283,7 @@
             switchGame(card.dataset.key);
         });
 
-        document.body.appendChild(root);
+        (document.documentElement || document.body).appendChild(root);
         return root;
     }
 
