@@ -3149,21 +3149,46 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.6.1';
+    const MG_VER = '1.6.2';
     let diagShown = false;
+    let lastOpenAt = 0;
 
-    /* 出错时把原因直接显示在屏幕上（手机没有控制台也能截图反馈） */
-    function mgcDiag(msg) {
+    /* 自检提示条：红=出错，绿=正常（手机没控制台也能截图反馈） */
+    function mgcDiag(msg, ok) {
         const text = '[mgc ' + MG_VER + '] ' + msg;
-        console.error(text);
+        (ok ? console.log : console.error)(text);
         try {
             const bar = document.createElement('div');
-            bar.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#c0392b;color:#fff;font:12px/1.5 -apple-system,system-ui,sans-serif;padding:8px 10px;border-radius:10px;white-space:pre-wrap;word-break:break-all;box-shadow:0 4px 16px rgba(0,0,0,.35)';
+            bar.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:'
+                + (ok ? '#1f6f43' : '#c0392b')
+                + ';color:#fff;font:12px/1.5 -apple-system,system-ui,sans-serif;padding:8px 10px;border-radius:10px;white-space:pre-wrap;word-break:break-all;box-shadow:0 4px 16px rgba(0,0,0,.35)';
             bar.textContent = text + '\n（点这条可关掉）';
             bar.addEventListener('click', () => bar.remove());
             document.body.appendChild(bar);
-            setTimeout(() => { try { bar.remove(); } catch (err) { /* 忽略 */ } }, 12000);
+            setTimeout(() => { try { bar.remove(); } catch (err) { /* 忽略 */ } }, ok ? 6000 : 15000);
         } catch (err) { /* 忽略 */ }
+    }
+
+    /* 样式没生效时（例如 style.css 没更新）强制把面板显示出来 */
+    function ensureVisible(root) {
+        let cssOk = true;
+        try { cssOk = getComputedStyle(root).display !== 'none'; } catch (err) { cssOk = true; }
+        const p = root.querySelector('.mgc-panel');
+        if (!cssOk) {
+            root.style.cssText += ';position:fixed;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:10000;';
+            if (p) {
+                p.style.cssText += ';display:flex;flex-direction:column;width:min(880px,100%);max-height:calc(100vh - 20px);overflow:auto;background:#1c1c22;color:#eaeaea;border-radius:16px;padding:6px;';
+            }
+        }
+        setTimeout(() => {
+            try {
+                const r = root.getBoundingClientRect();
+                const pr = p ? p.getBoundingClientRect() : { width: 0, height: 0 };
+                mgcDiag('已打开 · 窗口 ' + Math.round(r.width) + '×' + Math.round(r.height)
+                    + ' · 面板 ' + Math.round(pr.width) + '×' + Math.round(pr.height)
+                    + (cssOk ? '' : ' · 样式未加载，已启用兜底'), true);
+            } catch (err) { /* 忽略 */ }
+        }, 350);
     }
 
     const HOME = 'home';
@@ -3190,7 +3215,9 @@
         root.querySelector('[data-role="close"]').addEventListener('click', closePanel);
         root.querySelector('[data-role="back"]').addEventListener('click', () => showHome());
         root.addEventListener('click', (e) => {
-            if (e.target === root) closePanel();
+            if (e.target !== root) return;
+            if (Date.now() - lastOpenAt < 600) return; /* 手指抬起时产生的 click 会落在遮罩上，别把它当成“点空白关闭” */
+            closePanel();
         });
 
         root.querySelector('[data-role="home"]').addEventListener('click', (e) => {
@@ -3261,7 +3288,9 @@
     function openPanel(key) {
         try {
             if (!panel) panel = buildPanel();
+            lastOpenAt = Date.now();
             panel.classList.add('mgc-open');
+            ensureVisible(panel);
 
             const normalized = key ? (KEY_ALIAS[String(key).toLowerCase()] || KEY_ALIAS[key]) : null;
             if (!normalized || normalized === HOME) {
@@ -3330,7 +3359,11 @@
             item.setAttribute('role', 'button');
             item.innerHTML = '<span class="mgc-menu-icon">🎮</span><span data-role="menu-label">小游戏合集 v' + MG_VER + '</span>';
             const label = item.querySelector('[data-role="menu-label"]');
+            let lastTap = 0;
             const tap = () => {
+                const now = Date.now();
+                if (now - lastTap < 400) return;
+                lastTap = now;
                 try {
                     label.textContent = '正在打开…';
                     openPanel();
@@ -3340,6 +3373,9 @@
                     mgcDiag('菜单点击后出错：' + (e && e.stack ? e.stack : e));
                 }
             };
+            /* 有些酒馆版本会在捕获阶段拦掉 click，这里再加 pointerdown / touchend 兜一层 */
+            item.addEventListener('pointerdown', tap, { passive: true });
+            item.addEventListener('touchend', tap, { passive: true });
             item.addEventListener('click', tap);
             item.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -3380,6 +3416,31 @@
         console.warn('[mgc] 未注册斜杠命令，可通过魔杖菜单打开。');
     }
 
+    /* 悬浮入口：魔杖菜单点不动时的备用入口（右下角小圆钮） */
+    function addFab() {
+        if (document.getElementById('mgc_fab')) return;
+        const btn = document.createElement('div');
+        btn.id = 'mgc_fab';
+        btn.title = '小游戏合集 v' + MG_VER;
+        btn.textContent = '🎮';
+        btn.style.cssText = 'position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom, 0px) + 96px);z-index:9000;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;user-select:none;-webkit-user-select:none;';
+        let lastTap = 0;
+        const tapFab = () => {
+            const now = Date.now();
+            if (now - lastTap < 400) return;
+            lastTap = now;
+            try {
+                openPanel();
+            } catch (e) {
+                mgcDiag('悬浮钮打开失败：' + (e && e.message ? e.message : e));
+            }
+        };
+        btn.addEventListener('pointerdown', tapFab, { passive: true });
+        btn.addEventListener('touchend', tapFab, { passive: true });
+        btn.addEventListener('click', tapFab);
+        document.body.appendChild(btn);
+    }
+
     function init() {
         document.addEventListener('keydown', onDocumentKey, true);
         window.addEventListener('error', (e) => {
@@ -3390,6 +3451,7 @@
             mgcDiag('脚本出错：' + ((e && e.message) || '') + ' @行 ' + ((e && e.lineno) || '?'));
         });
         registerMenuButton();
+        addFab();
         registerSlashCommand();
         window.mgcOpenMiniGames = openPanel;
         console.log('[mgc] 小游戏合集已加载 v' + MG_VER);
