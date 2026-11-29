@@ -3149,7 +3149,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.6.2';
+    const MG_VER = '1.6.3';
     let diagShown = false;
     let lastOpenAt = 0;
 
@@ -3174,21 +3174,62 @@
         let cssOk = true;
         try { cssOk = getComputedStyle(root).display !== 'none'; } catch (err) { cssOk = true; }
         const p = root.querySelector('.mgc-panel');
+
+        /* 无论样式是否加载，都强制这套“一定能显示”的内联定位（只补必要项，不覆盖主题配色） */
+        root.style.position = 'fixed';
+        root.style.left = '0';
+        root.style.top = '0';
+        root.style.width = '100%';
+        root.style.height = '100%';
+        root.style.display = 'flex';
+        root.style.alignItems = 'center';
+        root.style.justifyContent = 'center';
+        root.style.zIndex = '2147483000';
+        root.style.opacity = '1';
+        root.style.visibility = 'visible';
+        root.style.transform = 'none';
+
+        if (p) {
+            p.style.animation = 'none';       /* iOS 上新建元素的入场动画偶发不跑完，干脆去掉 */
+            p.style.opacity = '1';
+            p.style.transform = 'none';
+        }
+
         if (!cssOk) {
-            root.style.cssText += ';position:fixed;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:10000;';
+            root.style.background = 'rgba(0,0,0,.6)';
             if (p) {
-                p.style.cssText += ';display:flex;flex-direction:column;width:min(880px,100%);max-height:calc(100vh - 20px);overflow:auto;background:#1c1c22;color:#eaeaea;border-radius:16px;padding:6px;';
+                p.style.display = 'flex';
+                p.style.flexDirection = 'column';
+                p.style.width = 'min(880px, 100%)';
+                p.style.maxHeight = 'calc(100vh - 20px)';
+                p.style.overflow = 'auto';
+                p.style.background = '#1c1c22';
+                p.style.color = '#eaeaea';
+                p.style.borderRadius = '16px';
+                p.style.padding = '6px';
             }
         }
+
         setTimeout(() => {
             try {
                 const r = root.getBoundingClientRect();
                 const pr = p ? p.getBoundingClientRect() : { width: 0, height: 0 };
+                let top = '?';
+                try {
+                    const cx = Math.min(window.innerWidth - 2, Math.max(2, Math.round(window.innerWidth / 2)));
+                    const cy = Math.min(window.innerHeight - 2, Math.max(2, Math.round(window.innerHeight / 2)));
+                    const hit = document.elementFromPoint(cx, cy);
+                    if (hit) {
+                        const inside = root.contains(hit);
+                        top = (inside ? '面板内:' : '被遮挡:') + (hit.id ? '#' + hit.id : '') + (hit.className && typeof hit.className === 'string' ? '.' + hit.className.split(' ').slice(0, 2).join('.') : '');
+                    }
+                } catch (err) { top = '取不到'; }
                 mgcDiag('已打开 · 窗口 ' + Math.round(r.width) + '×' + Math.round(r.height)
                     + ' · 面板 ' + Math.round(pr.width) + '×' + Math.round(pr.height)
-                    + (cssOk ? '' : ' · 样式未加载，已启用兜底'), true);
+                    + ' · ' + top
+                    + (cssOk ? '' : ' · 样式未加载,已兜底'), true);
             } catch (err) { /* 忽略 */ }
-        }, 350);
+        }, 600);
     }
 
     const HOME = 'home';
@@ -3216,7 +3257,7 @@
         root.querySelector('[data-role="back"]').addEventListener('click', () => showHome());
         root.addEventListener('click', (e) => {
             if (e.target !== root) return;
-            if (Date.now() - lastOpenAt < 600) return; /* 手指抬起时产生的 click 会落在遮罩上，别把它当成“点空白关闭” */
+            if (Date.now() - lastOpenAt < 800) return; /* 手指抬起时产生的 click 会落在遮罩上，别把它当成“点空白关闭” */
             closePanel();
         });
 
