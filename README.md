@@ -35,7 +35,7 @@ SillyTavern/public/scripts/extensions/third-party/minigame-collection/
 **方式二（新版用户扩展目录）**
 
 ```
-SillyTavern/data/<你的用户名>/extensions/minigame-collection/
+SillyTavern/data/choiyeonga/extensions/minigame-collection/
 ```
 
 放好后在浏览器里刷新酒馆页面，扩展会自动加载。
