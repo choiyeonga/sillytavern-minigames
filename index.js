@@ -1,6 +1,6 @@
 /* ==========================================================================
    小游戏合集 (Mini Game Collection) — SillyTavern 第三方扩展
-   包含：2048 / 贪吃蛇 / 扫雷（含自定义）/ 连连看（20 关闯关·叠层·滑动）/ 记忆翻牌（5 关）/ 猜数字
+   包含：2048 / 贪吃蛇 / 扫雷（含自定义）/ 连连看（30 关闯关·叠层·滑动）/ 记忆翻牌（5 关）/ 猜数字
    入口：魔杖菜单「小游戏合集」，或斜杠命令 /小游戏
    ========================================================================== */
 
@@ -598,28 +598,38 @@
         '🧃', '🍵', '🍿', '🍭',
     ];
 
-    /* 20 关：盘面 / 图案数逐渐变大；中段起整盘会滑；后段起叠成多层 */
+    /* 30 关：盘面 / 图案数逐渐变大；第 3 关就整盘滑动，第 8 关起叠层，末段叠到 4 层 */
     const LLK_LEVELS = [
         { id: 1, name: '初次上手', rows: 6, cols: 6, kinds: 9, depth: 1, cover: 0, move: null },
         { id: 2, name: '轻车熟路', rows: 6, cols: 8, kinds: 11, depth: 1, cover: 0, move: null },
-        { id: 3, name: '渐入佳境', rows: 8, cols: 8, kinds: 14, depth: 1, cover: 0, move: null },
-        { id: 4, name: '眼疾手快', rows: 8, cols: 10, kinds: 18, depth: 1, cover: 0, move: null },
-        { id: 5, name: '左右开弓', rows: 8, cols: 10, kinds: 20, depth: 1, cover: 0, move: 'left' },
-        { id: 6, name: '上下颠倒', rows: 10, cols: 10, kinds: 22, depth: 1, cover: 0, move: 'up' },
-        { id: 7, name: '四面八方', rows: 10, cols: 10, kinds: 24, depth: 1, cover: 0, move: 'right' },
-        { id: 8, name: '步步下沉', rows: 10, cols: 10, kinds: 26, depth: 1, cover: 0, move: 'down' },
-        { id: 9, name: '随机应变', rows: 10, cols: 10, kinds: 28, depth: 1, cover: 0, move: 'random' },
-        { id: 10, name: '里外一层', rows: 8, cols: 10, kinds: 30, depth: 2, cover: 0.4, move: null },
-        { id: 11, name: '层层叠叠', rows: 8, cols: 10, kinds: 31, depth: 2, cover: 0.6, move: 'left' },
-        { id: 12, name: '叠中叠', rows: 10, cols: 10, kinds: 32, depth: 2, cover: 0.6, move: 'random' },
-        { id: 13, name: '深不见底', rows: 10, cols: 10, kinds: 34, depth: 2, cover: 0.85, move: 'random' },
-        { id: 14, name: '三重叠嶂', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 0.4, move: 'random' },
-        { id: 15, name: '天旋地转', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 0.6, move: 'random' },
-        { id: 16, name: '满盘皆叠', rows: 10, cols: 10, kinds: 36, depth: 2, cover: 1, move: 'random' },
-        { id: 17, name: '千层万层', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.55, move: 'random' },
-        { id: 18, name: '翻江倒海', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.75, move: 'random', step: 2 },
-        { id: 19, name: '风起云涌', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.9, move: 'random', step: 2, hints: 2 },
-        { id: 20, name: '登峰造极', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 1, move: 'random', step: 2, hints: 1 },
+        { id: 3, name: '开始滑动', rows: 8, cols: 8, kinds: 12, depth: 1, cover: 0, move: 'left' },
+        { id: 4, name: '反向而行', rows: 8, cols: 10, kinds: 14, depth: 1, cover: 0, move: 'right' },
+        { id: 5, name: '上下颠倒', rows: 8, cols: 10, kinds: 16, depth: 1, cover: 0, move: 'up' },
+        { id: 6, name: '步步下沉', rows: 10, cols: 10, kinds: 18, depth: 1, cover: 0, move: 'down' },
+        { id: 7, name: '随机应变', rows: 10, cols: 10, kinds: 20, depth: 1, cover: 0, move: 'random' },
+        { id: 8, name: '里外一层', rows: 8, cols: 10, kinds: 22, depth: 2, cover: 0.4, move: null },
+        { id: 9, name: '边叠边动', rows: 8, cols: 10, kinds: 24, depth: 2, cover: 0.5, move: 'left' },
+        { id: 10, name: '叠中叠', rows: 10, cols: 10, kinds: 26, depth: 2, cover: 0.6, move: 'random' },
+        { id: 11, name: '层层叠叠', rows: 10, cols: 10, kinds: 28, depth: 2, cover: 0.75, move: 'random' },
+        { id: 12, name: '扒开一层', rows: 10, cols: 10, kinds: 30, depth: 2, cover: 0.9, move: 'random' },
+        { id: 13, name: '三重叠嶂', rows: 10, cols: 10, kinds: 32, depth: 3, cover: 0.4, move: 'random' },
+        { id: 14, name: '深不见底', rows: 10, cols: 10, kinds: 34, depth: 3, cover: 0.55, move: 'random' },
+        { id: 15, name: '天旋地转', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 0.7, move: 'random' },
+        { id: 16, name: '满盘皆叠', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 0.85, move: 'random' },
+        { id: 17, name: '千层万层', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.7, move: 'random' },
+        { id: 18, name: '翻江倒海', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.85, move: 'random', step: 2 },
+        { id: 19, name: '风起云涌', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 1, move: 'random', step: 2 },
+        { id: 20, name: '乱中取胜', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 1, move: 'random', step: 2, hints: 2 },
+        { id: 21, name: '四面楚歌', rows: 12, cols: 12, kinds: 36, depth: 3, cover: 0.6, move: 'random', step: 2, hints: 2 },
+        { id: 22, name: '叠到深处', rows: 12, cols: 12, kinds: 36, depth: 3, cover: 0.8, move: 'random', step: 2, hints: 2 },
+        { id: 23, name: '满层乱局', rows: 12, cols: 12, kinds: 36, depth: 3, cover: 1, move: 'random', step: 2, hints: 2 },
+        { id: 24, name: '四层起步', rows: 10, cols: 10, kinds: 36, depth: 4, cover: 0.4, move: 'random', step: 2, hints: 2 },
+        { id: 25, name: '越叠越深', rows: 10, cols: 10, kinds: 36, depth: 4, cover: 0.6, move: 'random', step: 2, hints: 2 },
+        { id: 26, name: '四层叠满', rows: 10, cols: 10, kinds: 36, depth: 4, cover: 0.85, move: 'random', step: 2, hints: 1 },
+        { id: 27, name: '一移两格', rows: 10, cols: 12, kinds: 36, depth: 4, cover: 0.6, move: 'random', step: 2, hints: 1 },
+        { id: 28, name: '叠满再动', rows: 10, cols: 12, kinds: 36, depth: 4, cover: 0.85, move: 'random', step: 2, hints: 1 },
+        { id: 29, name: '翻手为云', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.9, move: 'random', step: 3, hints: 1 },
+        { id: 30, name: '登峰造极', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 0 },
     ];
 
     function createGameLink(view) {
@@ -629,7 +639,7 @@
         view.innerHTML = `
             <div class="mgc-game mgc-llk">
                 <div class="mgc-bar">
-                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/20</b></div>
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/30</b></div>
                     <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
                     <div class="mgc-grow"></div>
                     <button type="button" class="mgc-btn mgc-btn-sm" data-role="hint">💡 3</button>
@@ -852,7 +862,7 @@
                 el.dataset.k = String(k);
                 el.textContent = LLK_ICONS[board[r][c][k]];
                 const off = (n - 1 - k);
-                const shrink = isTop ? 0 : Math.min(off * 2, 5);
+                const shrink = isTop ? 0 : Math.min(off * 1.6, 5);
                 el.style.left = `${baseL - shrink}px`;
                 el.style.top = `${baseT - shrink}px`;
                 el.style.width = `${cell - GAP * 2 + shrink}px`;
@@ -895,7 +905,7 @@
             if (!force && !view.classList.contains('mgc-active')) return;
             const avail = wrapEl.clientWidth - 2;
             const next = avail > 0
-                ? Math.min(64, Math.max(18, Math.floor(avail / (cols + 1))))
+                ? Math.min(72, Math.max(18, Math.floor(avail / (cols + 1))))
                 : cell;
             if (force || next !== cell) {
                 cell = next;
@@ -1032,6 +1042,30 @@
                 }
             }
 
+            /* 最后几张挤在同一格里时，拆开摊到不同格子上 */
+            if (!findMove()) {
+                const flat = [];
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const st = board[r][c];
+                        for (let i = 0; i < st.length; i++) flat.push(st[i]);
+                    }
+                }
+                let round = 0;
+                while (!findMove() && round < 30) {
+                    const allCells = [];
+                    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) allCells.push([r, c]);
+                    shuffleArr(allCells);
+                    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) board[r][c] = [];
+                    const perCell = Math.max(1, Math.ceil(flat.length / allCells.length));
+                    flat.forEach((icon, i) => {
+                        const [r, c] = allCells[Math.floor(i / perCell)];
+                        board[r][c].push(icon);
+                    });
+                    round += 1;
+                }
+            }
+
             sel = null;
             render();
             if (!silent) showMsg('已重新排列');
@@ -1133,7 +1167,7 @@
             msgEl.classList.add('mgc-ok');
             msgEl.classList.add('mgc-show');
             if (!next) {
-                msgEl.innerHTML = '<span>🏆 20 关全部通关，你太强了！</span>'
+                msgEl.innerHTML = `<span>🏆 ${LLK_LEVELS.length} 关全部通关，你太强了！</span>`
                     + '<button type="button" class="mgc-btn mgc-btn-sm" data-role="again">从第 1 关重来</button>';
             }
         }
@@ -1157,7 +1191,7 @@
             busy = false;
             sel = null;
             hints = lv.hints || 3;
-            shuffles = lv.hints === 1 ? 1 : 2;
+            shuffles = lv.shuffles === undefined ? (lv.hints !== undefined && lv.hints <= 1 ? 1 : 2) : lv.shuffles;
 
             lvEl.textContent = `${lv.id}/${LLK_LEVELS.length}`;
             hintBtn.textContent = `💡 ${hints}`;
@@ -2033,7 +2067,7 @@
             factory: createGameMineSweeper,
         },
         {
-            key: 'llk', label: '连连看', icon: '🧩', desc: '20 关闯关，越往后越叠',
+            key: 'llk', label: '连连看', icon: '🧩', desc: '30 关闯关，越往后越叠',
             best: () => {
                 const v = Math.min(Math.max(LS.get('llkLevel', 1), 1), LLK_LEVELS.length);
                 return `进度 第 ${v} 关 / ${LLK_LEVELS.length}`;
