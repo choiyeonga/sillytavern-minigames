@@ -3149,7 +3149,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.6.3';
+    const MG_VER = '1.6.4';
     let diagShown = false;
     let lastOpenAt = 0;
 
@@ -3188,11 +3188,15 @@
         root.style.opacity = '1';
         root.style.visibility = 'visible';
         root.style.transform = 'none';
+        root.style.backdropFilter = 'none';
+        root.style.webkitBackdropFilter = 'none';
 
         if (p) {
             p.style.animation = 'none';       /* iOS 上新建元素的入场动画偶发不跑完，干脆去掉 */
             p.style.opacity = '1';
             p.style.transform = 'none';
+            p.style.backdropFilter = 'none';
+            p.style.webkitBackdropFilter = 'none';
         }
 
         if (!cssOk) {
