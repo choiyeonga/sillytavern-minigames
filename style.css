@@ -43,11 +43,9 @@
     flex-direction: column;
     border-radius: 16px;
     overflow: hidden;
-    color: var(--SmartThemeBodyColor, #eaeaea);
-    background: var(--SmartThemeBlurTintColor, #1c1c22);
-    background-color: #1c1c22;
-    background-color: var(--SmartThemeBlurTintColor, #1c1c22);
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
+    color: var(--mgc-text, var(--SmartThemeBodyColor, #eaeaea));
+    background-color: var(--mgc-surface, #1c1c22);
+    border: 1px solid var(--mgc-border, var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16)));
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
     font-family: inherit;
     font-size: 15px;
@@ -195,8 +193,8 @@
     gap: 10px;
     padding: 12px 12px 12px 14px;
     border-radius: 14px;
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
-    background: rgba(127, 127, 127, 0.12);
+    border: 1px solid var(--mgc-border, var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16)));
+    background: var(--mgc-surface-2, rgba(127, 127, 127, 0.12));
     color: inherit;
     font-family: inherit;
     text-align: left;
@@ -299,8 +297,9 @@
     font-size: 13px;
     font-family: inherit;
     color: inherit;
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
-    background: rgba(127, 127, 127, 0.16);
+    border: 1px solid var(--mgc-border, var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2)));
+    background: var(--mgc-surface-3, rgba(127, 127, 127, 0.16));
+    color: inherit;
     transition: background 0.15s ease, transform 0.1s ease;
     flex: 0 0 auto;
     white-space: nowrap;
@@ -1185,6 +1184,103 @@
     font-weight: 700;
     color: #fff;
     background: rgba(90, 110, 150, 0.4);
+}
+
+
+/* ------------------------------------------------------------------ 全局底色 */
+/* 默认（跟随酒馆）：直接吃酒馆主题变量 */
+.mgc-overlay {
+    --mgc-surface: var(--SmartThemeBlurTintColor, #1c1c22);
+    --mgc-surface-2: rgba(127, 127, 127, 0.12);
+    --mgc-surface-3: rgba(127, 127, 127, 0.16);
+    --mgc-text: var(--SmartThemeBodyColor, #eaeaea);
+    --mgc-border: var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
+    --mgc-dim: var(--SmartThemeBodyColor, #eaeaea);
+}
+
+.mgc-overlay.mgc-t-dark {
+    --mgc-surface: #1b1d24;
+    --mgc-surface-2: rgba(255, 255, 255, 0.07);
+    --mgc-surface-3: rgba(255, 255, 255, 0.12);
+    --mgc-text: #e8eaee;
+    --mgc-border: rgba(255, 255, 255, 0.16);
+    --mgc-dim: rgba(232, 234, 238, 0.62);
+}
+
+.mgc-overlay.mgc-t-light {
+    --mgc-surface: #f7f8fa;
+    --mgc-surface-2: #ffffff;
+    --mgc-surface-3: rgba(20, 24, 32, 0.06);
+    --mgc-text: #1f2430;
+    --mgc-border: rgba(20, 24, 32, 0.16);
+    --mgc-dim: rgba(31, 36, 48, 0.62);
+}
+
+.mgc-theme-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    font-size: 11px;
+    color: var(--mgc-dim, inherit);
+}
+
+.mgc-theme-row .lbl {
+    opacity: 0.75;
+}
+
+.mgc-theme-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--mgc-border, rgba(255, 255, 255, 0.2));
+    background: var(--mgc-surface-3, rgba(127, 127, 127, 0.16));
+    color: inherit;
+    font-size: 11px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.mgc-theme-pill.on {
+    background: #5b9bff;
+    border-color: #5b9bff;
+    color: #fff;
+}
+
+
+/* 浅色底色下，各游戏的深色棋盘也跟着变浅 */
+.mgc-overlay[data-eff="light"] .mgc-board {
+    background: #e6e9ef;
+}
+
+.mgc-overlay[data-eff="light"] .mgc-cell {
+    background: rgba(30, 36, 48, 0.07);
+}
+
+.mgc-overlay[data-eff="light"] .mgc-mines-wrap {
+    background: #e6e9ef;
+}
+
+.mgc-overlay[data-eff="light"] .mgc-mcell {
+    background: #d8dde6;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12);
+    color: #2a3140;
+}
+
+.mgc-overlay[data-eff="light"] .mgc-mcell.open {
+    background: #f4f6f9;
+    box-shadow: inset 0 0 0 1px rgba(20, 24, 32, 0.08);
+}
+
+.mgc-overlay[data-eff="light"] .mgc-mcell.mine.open {
+    background: #fbdada;
+}
+
+.mgc-overlay[data-eff="light"] .mgc-mcell.wrong {
+    background: #f3e1e1;
+}
+
+.mgc-overlay[data-eff="light"] .mgc-llk-board.theme-dark {
+    background: #eceff4;
 }
 
 /* ------------------------------------------------------------ 蜘蛛纸牌 */

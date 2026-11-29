@@ -660,11 +660,7 @@
                 <div class="mgc-msg" data-role="msg"></div>
                 <div class="mgc-llk-foot">
                     <div class="mgc-llk-tag" data-role="rule">本关：无变化</div>
-                    <div class="mgc-llk-theme">
-                        <span>背景</span>
-                        <button type="button" class="mgc-chip" data-theme="dark">深色</button>
-                        <button type="button" class="mgc-chip" data-theme="light">浅色</button>
-                    </div>
+                    <div class="mgc-llk-theme" style="display:none"></div>
                 </div>
                 <p class="mgc-tip">点两张相同图案，能连上（最多转两次弯、可绕棋盘外圈）就一起消除。每关通过自动进下一关。</p>
             </div>`;
@@ -680,7 +676,7 @@
         const shufBtn = view.querySelector('[data-role="shuffle"]');
 
         let unlocked = Math.min(Math.max(LS.get('llkLevel', 1), 1), LLK_LEVELS.length);
-        let bgMode = LS.get('llkBg', 'dark') === 'light' ? 'light' : 'dark';
+        let bgMode = effectiveTheme();
         let level = LLK_LEVELS[0];
         let rows = 6;
         let cols = 6;
@@ -888,8 +884,9 @@
             const m = margin();
             const w = cols * cell + m * 2;
             const h = rows * cell + m * 2;
-            boardEl.classList.toggle('theme-light', bgMode === 'light');
-            boardEl.classList.toggle('theme-dark', bgMode === 'dark');
+            const effBg = typeof effectiveTheme === 'function' ? effectiveTheme() : bgMode;
+            boardEl.classList.toggle('theme-light', effBg === 'light');
+            boardEl.classList.toggle('theme-dark', effBg === 'dark');
             boardEl.style.width = `${w}px`;
             boardEl.style.height = `${h}px`;
             boardEl.style.setProperty('--lcell', `${cell}px`);
@@ -3901,7 +3898,67 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.7.0';
+    const MG_VER = '1.7.3';
+
+    /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
+    function detectStTheme() {
+        try {
+            const col = getComputedStyle(document.body).color || '';
+            const m = col.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+            if (m) {
+                const lum = (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) / 255;
+                return lum > 0.6 ? 'dark' : 'light';
+            }
+        } catch (err) { /* 忽略 */ }
+        return 'dark';
+    }
+
+    function themeSetting() {
+        const v = LS.get('uiTheme', 'auto');
+        return (v === 'dark' || v === 'light') ? v : 'auto';
+    }
+
+    function effectiveTheme() {
+        const t = themeSetting();
+        return t === 'auto' ? detectStTheme() : t;
+    }
+
+    function applyTheme() {
+        if (!panel) return;
+        const t = themeSetting();
+        const eff = effectiveTheme();
+        panel.classList.toggle('mgc-t-dark', t === 'dark');
+        panel.classList.toggle('mgc-t-light', t === 'light');
+        panel.setAttribute('data-eff', eff);
+        panel.querySelectorAll('[data-role="theme"] .mgc-theme-pill').forEach((b) => {
+            b.classList.toggle('on', b.dataset.t === t);
+        });
+        /* 跟随酒馆时，把酒馆主题变量搬到遮罩上（遮罩挂在 html 上，继承不到 body 的变量） */
+        if (t === 'auto') {
+            try {
+                const bs = getComputedStyle(document.body);
+                const pairs = [
+                    ['--SmartThemeBlurTintColor', '--mgc-surface'],
+                    ['--SmartThemeBodyColor', '--mgc-text'],
+                    ['--SmartThemeBorderColor', '--mgc-border'],
+                ];
+                pairs.forEach(([src, dst]) => {
+                    const v = bs.getPropertyValue(src).trim();
+                    if (v) panel.style.setProperty(dst, v);
+                });
+            } catch (err) { /* 忽略 */ }
+        } else {
+            panel.style.removeProperty('--mgc-surface');
+            panel.style.removeProperty('--mgc-text');
+            panel.style.removeProperty('--mgc-border');
+        }
+
+        /* 连连看棋盘跟着走 */
+        panel.querySelectorAll('.mgc-llk-board').forEach((b) => {
+            b.classList.toggle('theme-light', eff === 'light');
+            b.classList.toggle('theme-dark', eff === 'dark');
+        });
+    }
     let diagShown = false;
     let lastOpenAt = 0;
 
@@ -4014,6 +4071,12 @@
                 </div>
                 <div class="mgc-body">
                     <div class="mgc-view mgc-view-home mgc-active" data-view="${HOME}">
+                        <div class="mgc-theme-row" data-role="theme">
+                            <span class="lbl">底色</span>
+                            <button type="button" class="mgc-theme-pill" data-t="auto">跟随酒馆</button>
+                            <button type="button" class="mgc-theme-pill" data-t="dark">深色</button>
+                            <button type="button" class="mgc-theme-pill" data-t="light">浅色</button>
+                        </div>
                         <div class="mgc-home" data-role="home"></div>
                     </div>
                     ${GAMES.map((g) => `<div class="mgc-view" data-view="${g.key}"></div>`).join('')}
@@ -4026,6 +4089,13 @@
             if (e.target !== root) return;
             if (Date.now() - lastOpenAt < 800) return; /* 手指抬起时产生的 click 会落在遮罩上，别把它当成“点空白关闭” */
             closePanel();
+        });
+
+        root.querySelector('[data-role="theme"]').addEventListener('click', (e) => {
+            const btn = e.target.closest('.mgc-theme-pill');
+            if (!btn) return;
+            LS.set('uiTheme', btn.dataset.t);
+            applyTheme();
         });
 
         root.querySelector('[data-role="home"]').addEventListener('click', (e) => {
@@ -4098,6 +4168,7 @@
             if (!panel) panel = buildPanel();
             lastOpenAt = Date.now();
             panel.classList.add('mgc-open');
+            applyTheme();
             ensureVisible(panel);
 
             const normalized = key ? (KEY_ALIAS[String(key).toLowerCase()] || KEY_ALIAS[key]) : null;
