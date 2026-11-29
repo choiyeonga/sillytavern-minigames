@@ -623,7 +623,7 @@
     ];
 
     function createGameLink(view) {
-        const GAP = 3;
+        const GAP = 2;
         const DIRS = { left: [0, -1], right: [0, 1], up: [-1, 0], down: [1, 0] };
 
         view.innerHTML = `
@@ -836,10 +836,13 @@
             }
         }
 
+        const margin = () => Math.round(cell / 2);
+
         function stackTiles(r, c, n) {
             const list = [];
-            const baseL = (c + 1) * cell + GAP;
-            const baseT = (r + 1) * cell + GAP;
+            const m = margin();
+            const baseL = m + c * cell + GAP;
+            const baseT = m + r * cell + GAP;
             for (let k = 0; k < n; k++) {
                 const el = document.createElement('div');
                 const isTop = k === n - 1;
@@ -866,8 +869,9 @@
         function render() {
             boardEl.querySelectorAll('.mgc-ltile').forEach((el) => el.remove());
             elMap = [];
-            const w = (cols + 2) * cell;
-            const h = (rows + 2) * cell;
+            const m = margin();
+            const w = cols * cell + m * 2;
+            const h = rows * cell + m * 2;
             boardEl.classList.toggle('theme-light', bgMode === 'light');
             boardEl.classList.toggle('theme-dark', bgMode === 'dark');
             boardEl.style.width = `${w}px`;
@@ -889,9 +893,9 @@
 
         function layout(force) {
             if (!force && !view.classList.contains('mgc-active')) return;
-            const avail = wrapEl.clientWidth - 8;
+            const avail = wrapEl.clientWidth - 2;
             const next = avail > 0
-                ? Math.min(56, Math.max(18, Math.floor(avail / (cols + 2))))
+                ? Math.min(64, Math.max(18, Math.floor(avail / (cols + 1))))
                 : cell;
             if (force || next !== cell) {
                 cell = next;
@@ -947,9 +951,9 @@
         function slideAnim(dir, step) {
             const [dr, dc] = DIRS[dir] || [0, 0];
             const s = step || 1;
-            boardEl.style.transition = 'transform .18s ease-out';
+            boardEl.style.transition = 'transform .13s ease-out';
             boardEl.style.transform = `translate(${dc * s * cell}px, ${dr * s * cell}px)`;
-            return lag(190).then(() => {
+            return lag(135).then(() => {
                 boardEl.style.transition = '';
                 boardEl.style.transform = '';
             });
@@ -968,7 +972,7 @@
                 shiftBoard(dir, step);
                 render();
             });
-            return lag(200);
+            return lag(145);
         }
 
         /* ---------- 消除 ---------- */
@@ -976,7 +980,10 @@
         function drawPath(path) {
             linesEl.innerHTML = '';
             const points = path
-                .map(([x, y]) => `${(x + 1) * cell + cell / 2},${(y + 1) * cell + cell / 2}`)
+                .map(([x, y]) => {
+                    const m = margin() + cell / 2;
+                    return `${m + x * cell},${m + y * cell}`;
+                })
                 .join(' ');
             const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
             line.setAttribute('points', points);
@@ -984,7 +991,7 @@
             linesEl.appendChild(line);
             setTimeout(() => {
                 if (line.parentNode) line.parentNode.removeChild(line);
-            }, 420);
+            }, 320);
         }
 
         function doShuffle(silent) {
@@ -1086,7 +1093,7 @@
             drawPath(path);
             sel = null;
 
-            await lag(300);
+            await lag(160);
 
             if (remaining === 0) {
                 render();
@@ -1101,7 +1108,7 @@
                 render();
             }
 
-            if (!findMove()) setTimeout(autoShuffle, 260);
+            if (!findMove()) setTimeout(autoShuffle, 180);
             busy = false;
         }
 

@@ -887,9 +887,9 @@
     display: flex;
     justify-content: center;
     overflow: auto;
-    padding: 2px;
+    padding: 0;
     border-radius: 12px;
-    max-height: min(58vh, 480px);
+    max-height: min(64vh, 560px);
     overscroll-behavior: contain;
     touch-action: manipulation;
 }
@@ -931,7 +931,7 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
-    transition: transform 0.14s ease, opacity 0.2s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+    transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
     will-change: transform, opacity;
 }
 
@@ -957,7 +957,7 @@
 }
 
 .mgc-ltile.gone {
-    transform: scale(0.3);
+    transform: scale(0.45);
     opacity: 0;
     pointer-events: none;
 }
@@ -1091,13 +1091,14 @@
 
 @media (max-width: 520px) {
     .mgc-overlay {
-        padding: 8px;
+        padding: 4px;
         align-items: flex-start;
     }
 
     .mgc-panel {
-        max-height: calc(100vh - 16px);
-        max-height: calc(100dvh - 16px);
+        width: 100%;
+        max-height: calc(100vh - 8px);
+        max-height: calc(100dvh - 8px);
         border-radius: 14px;
     }
 
@@ -1129,7 +1130,7 @@
     }
 
     .mgc-body {
-        padding: 10px;
+        padding: 8px;
     }
 
     .mgc-pad button {
