@@ -944,34 +944,85 @@
 
         /* ---------- 整盘滑动 ---------- */
 
+        /* 每张牌沿方向一格一格挪，撞到别的牌或撞到墙就停（不循环、不重叠） */
+        let shiftAnim = null;
+
         function shiftBoard(dir, step) {
             const [dr, dc] = DIRS[dir] || [0, 0];
             const s = step || 1;
             const next = [];
-            for (let r = 0; r < rows; r++) {
+            for (let r = 0; r < rows; r += 1) {
                 next[r] = [];
-                for (let c = 0; c < cols; c++) next[r][c] = [];
+                for (let c = 0; c < cols; c += 1) next[r][c] = { stack: [], dx: 0, dy: 0 };
             }
-            for (let r = 0; r < rows; r++) {
-                for (let c = 0; c < cols; c++) {
+            let moved = 0;
+
+            const rowSeq = dr > 0 ? [...Array(rows).keys()].reverse() : [...Array(rows).keys()];
+            const colSeq = dc > 0 ? [...Array(cols).keys()].reverse() : [...Array(cols).keys()];
+
+            rowSeq.forEach((r) => {
+                colSeq.forEach((c) => {
                     const st = board[r][c];
-                    if (!st.length) continue;
-                    const nr = ((r + dr * s) % rows + rows) % rows;
-                    const nc = ((c + dc * s) % cols + cols) % cols;
-                    next[nr][nc] = st.slice();
+                    if (!st.length) return;
+                    let tr = r;
+                    let tc = c;
+                    let used = 0;
+                    while (used < s) {
+                        const nr = tr + dr;
+                        const nc = tc + dc;
+                        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) break;
+                        if (next[nr][nc].stack.length) break;
+                        tr = nr;
+                        tc = nc;
+                        used += 1;
+                    }
+                    if (used > 0) moved += 1;
+                    const obj = next[tr][tc];
+                    obj.stack = st.slice();
+                    obj.dx = -(tc - c);
+                    obj.dy = -(tr - r);
+                });
+            });
+
+            shiftAnim = new Map();
+            board = next.map((row) => row.map((o) => o.stack));
+            for (let r = 0; r < rows; r += 1) {
+                for (let c = 0; c < cols; c += 1) {
+                    const o = next[r][c];
+                    if (o.stack.length && (o.dx || o.dy)) shiftAnim.set(r + ',' + c, [o.dx, o.dy]);
                 }
             }
-            board = next;
+            return moved > 0;
         }
 
-        function slideAnim(dir, step) {
-            const [dr, dc] = DIRS[dir] || [0, 0];
-            const s = step || 1;
-            boardEl.style.transition = 'transform .13s ease-out';
-            boardEl.style.transform = `translate(${dc * s * cell}px, ${dr * s * cell}px)`;
-            return lag(135).then(() => {
-                boardEl.style.transition = '';
-                boardEl.style.transform = '';
+        /* 只动牌，不动棋盘背景 */
+        function slideAnim() {
+            if (!shiftAnim) return Promise.resolve();
+            const map = shiftAnim;
+            shiftAnim = null;
+            const tiles = Array.from(boardEl.querySelectorAll('.mgc-ltile'));
+            const touched = [];
+            tiles.forEach((el) => {
+                const key = el.dataset.r + ',' + el.dataset.c;
+                const d = map.get(key);
+                if (!d) return;
+                el.style.transition = 'none';
+                el.style.transform = `translate(${d[0] * cell}px, ${d[1] * cell}px)`;
+                touched.push(el);
+            });
+            return new Promise((res) => {
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        touched.forEach((el) => {
+                            el.style.transition = 'transform .13s ease-out';
+                            el.style.transform = '';
+                        });
+                        setTimeout(() => {
+                            touched.forEach((el) => { el.style.transition = ''; });
+                            res();
+                        }, 140);
+                    });
+                });
             });
         }
 
@@ -983,12 +1034,15 @@
             const dir = mv === 'random'
                 ? ['left', 'right', 'up', 'down'][randInt(4)]
                 : mv;
-            const step = level.step || 1;
-            slideAnim(dir, step).then(() => {
-                shiftBoard(dir, step);
-                render();
-            });
-            return lag(145);
+            const want = level.step || 1;
+            const movedAny = shiftBoard(dir, want);
+            render();
+            slideAnim();
+            if (!movedAny) {
+                showMsg('这一侧已经贴边，动不了了', false);
+                return lag(60);
+            }
+            return lag(150);
         }
 
         /* ---------- 消除 ---------- */
@@ -3416,7 +3470,7 @@
                     <div class="mgc-sp-board" data-role="board"></div>
                 </div>
                 <div class="mgc-msg" data-role="msg"></div>
-                <p class="mgc-tip">点一列牌里「同花色、往下递减」的那一段选中，再点目标列放下（目标顶牌必须大一点）。凑齐 K 到 A 同花色 13 张会自动收走，收满 8 组即通关。</p>
+                <p class="mgc-tip">每列只有最下面一张是明的；移走一张，下面一张才翻开。点「同一花色、往下递减」的那一段选中，再点目标列放下（目标顶牌要大一点）。凑齐 K 到 A 同花色 13 张自动收走，收满 8 组即通关。</p>
             </div>`;
 
         const boardEl = view.querySelector('[data-role="board"]');
@@ -3482,7 +3536,12 @@
             for (let i = 0; i < COLS; i += 1) cols.push([]);
             const first = [6, 6, 6, 6, 5, 5, 5, 5, 5, 5];
             for (let i = 0; i < COLS; i += 1) {
-                for (let n = 0; n < first[i]; n += 1) cols[i].push(deck.pop());
+                for (let n = 0; n < first[i]; n += 1) {
+                    const card = deck.pop();
+                    card.up = false;
+                    cols[i].push(card);
+                }
+                if (cols[i].length) cols[i][cols[i].length - 1].up = true;
             }
             stock = deck;
             sel = null;
@@ -3520,7 +3579,7 @@
                 colEl.style.width = `${cardW}px`;
                 cols[c].forEach((card, i) => {
                     const el = document.createElement('div');
-                    const face = true; /* 蜘蛛纸牌桌面上的牌全部明牌，只有牌堆是背面 */
+                    const face = !!card.up; /* 经典规则：只有被翻开的牌是明的 */
                     el.className = 'mgc-sp-card' + (face ? ' face' : ' back')
                         + (sel && sel.c === c && i >= sel.i ? ' sel' : '');
                     el.dataset.i = String(i);
@@ -3542,8 +3601,15 @@
             suitBtn.textContent = `${suitCount} 花色`;
         }
 
+        function firstUp(c) {
+            const col = cols[c];
+            for (let i = 0; i < col.length; i += 1) if (col[i].up) return i;
+            return col.length;
+        }
+
         function runLen(c, i) {
             const col = cols[c];
+            if (i < firstUp(c)) return 0;   /* 盖着的牌不能拿 */
             let len = 1;
             for (let k = i; k < col.length - 1; k += 1) {
                 const a = col[k];
@@ -3556,7 +3622,7 @@
 
         function snapshot() {
             history.push({
-                cols: cols.map((x) => x.map((y) => ({ r: y.r, s: y.s }))),
+                cols: cols.map((x) => x.map((y) => ({ r: y.r, s: y.s, up: !!y.up }))),
                 stockArr: stock.slice(),
                 collected,
             });
@@ -3579,6 +3645,7 @@
             snapshot();
             cols[toC] = dst.concat(seg);
             cols[fromC] = cols[fromC].slice(0, fromI);
+            if (cols[fromC].length) cols[fromC][cols[fromC].length - 1].up = true;
             sel = null;
             render();
             checkCollect();
@@ -3617,7 +3684,11 @@
                 return;
             }
             snapshot();
-            for (let c = 0; c < COLS && stock.length; c += 1) cols[c].push(stock.pop());
+            for (let c = 0; c < COLS && stock.length; c += 1) {
+                const card = stock.pop();
+                card.up = true;
+                cols[c].push(card);
+            }
             sel = null;
             render();
             checkCollect();
@@ -3627,7 +3698,7 @@
         function doUndo() {
             if (busy || !history.length) return;
             const st = history.pop();
-            cols = st.cols.map((x) => x.map((y) => ({ r: y.r, s: y.s })));
+            cols = st.cols.map((x) => x.map((y) => ({ r: y.r, s: y.s, up: !!y.up })));
             stock = st.stockArr.slice();
             collected = st.collected;
             busy = false;
@@ -3651,10 +3722,13 @@
             if (sel && sel.c === c) { sel = null; render(); return; }
             if (!cols[c].length) { flash('这一列是空的'); return; }
             const i = cardEl ? Number(cardEl.dataset.i) : cols[c].length - 1;
-            if (i !== cols[c].length - 1) {
-                const len = runLen(c, i);
-                if (i + len === cols[c].length && len > 1) { sel = { c, i }; render(); }
-                else { sel = { c, i: cols[c].length - 1 }; render(); }
+            if (!cols[c][i] || !cols[c][i].up) { flash('这张牌还盖着'); return; }
+            const len = runLen(c, i);
+            if (!len) { flash('这张牌还盖着'); return; }
+            if (i + len !== cols[c].length) {
+                flash('这几张不是同一花色递减，只能拿最下面那张');
+                sel = { c, i: firstUp(c) };
+                render();
                 return;
             }
             sel = { c, i };
