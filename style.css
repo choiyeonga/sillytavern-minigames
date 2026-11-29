@@ -36,7 +36,7 @@
 }
 
 .mgc-panel {
-    width: min(880px, 100%);
+    width: min(1100px, 100%);
     max-height: calc(100vh - 20px);
     max-height: calc(100dvh - 20px);
     display: flex;
@@ -953,9 +953,9 @@
 
 .mgc-ltile.sel {
     z-index: 60;
-    box-shadow: inset 0 0 0 2px #6fa8ff, 0 0 0 2px rgba(111, 168, 255, 0.55), 0 6px 16px rgba(0, 0, 0, 0.35);
-    transform: scale(1.1);
-    filter: saturate(1.15) brightness(1.06);
+    box-shadow: inset 0 0 0 3px #5b9bff, 0 0 0 3px rgba(91, 155, 255, 0.5), 0 8px 20px rgba(0, 0, 0, 0.4);
+    transform: scale(1.13);
+    filter: saturate(1.2) brightness(1.1);
 }
 
 .mgc-ltile.gone {
@@ -1185,6 +1185,193 @@
     font-weight: 700;
     color: #fff;
     background: rgba(90, 110, 150, 0.4);
+}
+
+/* ------------------------------------------------------------ 蜘蛛纸牌 */
+
+.mgc-sp-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 0 2px;
+}
+
+.mgc-sp-board {
+    display: grid;
+    align-items: start;
+    justify-content: center;
+    padding: 2px 0;
+}
+
+.mgc-sp-col {
+    position: relative;
+}
+
+.mgc-sp-card {
+    position: absolute;
+    left: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 2px 3px;
+    background: #fff;
+    color: #1b1d22;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: box-shadow 0.12s ease, transform 0.12s ease, top 0.16s ease;
+}
+
+.mgc-sp-card.back {
+    background: repeating-linear-gradient(135deg, #4a5568 0 6px, #39424f 6px 12px);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.mgc-sp-card.face .r {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+.mgc-sp-card.face .s {
+    font-size: 12px;
+    line-height: 1.15;
+}
+
+.mgc-sp-card.face .s.red {
+    color: #d64545;
+}
+
+.mgc-sp-card.sel {
+    box-shadow: 0 0 0 2px #5b9bff, 0 6px 14px rgba(0, 0, 0, 0.35);
+    transform: translateY(-4px);
+}
+
+.mgc-sp-card:not(.sel) .r,
+.mgc-sp-card:not(.sel) .s {
+    opacity: 0.95;
+}
+
+
+.mgc-spider .mgc-bar {
+    gap: 5px;
+    flex-wrap: nowrap;
+}
+.mgc-spider .mgc-stat {
+    min-width: 46px;
+    padding: 4px 8px;
+}
+.mgc-spider .mgc-btn-sm {
+    padding: 4px 7px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ 堆叠三消 */
+
+.mgc-pile-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 6px 0 2px;
+}
+
+.mgc-pile-board {
+    position: relative;
+    margin: 0 auto;
+}
+
+.mgc-pile-t {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22), 0 4px 10px rgba(0, 0, 0, 0.16);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.12s ease, opacity 0.16s ease, box-shadow 0.12s ease;
+    line-height: 1;
+}
+
+.mgc-pile-t.dim {
+    filter: brightness(0.62) saturate(0.8);
+    cursor: default;
+}
+
+.mgc-pile-t.sel {
+    box-shadow: inset 0 0 0 3px #6fa8ff, 0 0 12px rgba(111, 168, 255, 0.6);
+}
+
+.mgc-pile-t.fly {
+    transform: scale(0.72) translateY(46px);
+    opacity: 0;
+}
+
+.mgc-pile-slots {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 4px 2px;
+}
+
+.mgc-pile-slot {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px dashed rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mgc-pile-slots.full .mgc-pile-slot {
+    border-color: rgba(255, 92, 108, 0.85);
+    background: rgba(255, 92, 108, 0.14);
+}
+
+.mgc-pile-st {
+    font-size: 22px;
+    line-height: 1;
+    animation: mgcPileIn 0.16s ease-out;
+}
+
+@keyframes mgcPileIn {
+    from { transform: scale(0.6); opacity: 0; }
+    to { transform: none; opacity: 1; }
+}
+
+
+/* 堆叠三消工具条：手机上太挤，压紧一点别换行 */
+.mgc-pile .mgc-bar {
+    gap: 5px;
+    flex-wrap: nowrap;
+}
+.mgc-pile .mgc-stat {
+    min-width: 46px;
+    padding: 4px 8px;
+}
+.mgc-pile .mgc-btn-sm {
+    padding: 4px 7px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+.mgc-pile .mgc-icon-btn {
+    flex: 0 0 auto;
 }
 
 /* ------------------------------------------------------------ 猜数字 */

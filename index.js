@@ -598,38 +598,44 @@
         '🧃', '🍵', '🍿', '🍭',
     ];
 
-    /* 30 关：盘面 / 图案数逐渐变大；第 3 关就整盘滑动，第 8 关起叠层，末段叠到 4 层 */
+    /* 36 关：难度推进明显加快——第 3 关整盘滑动、第 5 关起叠层、第 10 关三层、第 15 关四层 */
     const LLK_LEVELS = [
         { id: 1, name: '初次上手', rows: 6, cols: 6, kinds: 9, depth: 1, cover: 0, move: null },
-        { id: 2, name: '轻车熟路', rows: 6, cols: 8, kinds: 11, depth: 1, cover: 0, move: null },
-        { id: 3, name: '开始滑动', rows: 8, cols: 8, kinds: 12, depth: 1, cover: 0, move: 'left' },
-        { id: 4, name: '反向而行', rows: 8, cols: 10, kinds: 14, depth: 1, cover: 0, move: 'right' },
-        { id: 5, name: '上下颠倒', rows: 8, cols: 10, kinds: 16, depth: 1, cover: 0, move: 'up' },
-        { id: 6, name: '步步下沉', rows: 10, cols: 10, kinds: 18, depth: 1, cover: 0, move: 'down' },
-        { id: 7, name: '随机应变', rows: 10, cols: 10, kinds: 20, depth: 1, cover: 0, move: 'random' },
-        { id: 8, name: '里外一层', rows: 8, cols: 10, kinds: 22, depth: 2, cover: 0.4, move: null },
-        { id: 9, name: '边叠边动', rows: 8, cols: 10, kinds: 24, depth: 2, cover: 0.5, move: 'left' },
-        { id: 10, name: '叠中叠', rows: 10, cols: 10, kinds: 26, depth: 2, cover: 0.6, move: 'random' },
-        { id: 11, name: '层层叠叠', rows: 10, cols: 10, kinds: 28, depth: 2, cover: 0.75, move: 'random' },
-        { id: 12, name: '扒开一层', rows: 10, cols: 10, kinds: 30, depth: 2, cover: 0.9, move: 'random' },
-        { id: 13, name: '三重叠嶂', rows: 10, cols: 10, kinds: 32, depth: 3, cover: 0.4, move: 'random' },
-        { id: 14, name: '深不见底', rows: 10, cols: 10, kinds: 34, depth: 3, cover: 0.55, move: 'random' },
-        { id: 15, name: '天旋地转', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 0.7, move: 'random' },
-        { id: 16, name: '满盘皆叠', rows: 10, cols: 10, kinds: 36, depth: 3, cover: 0.85, move: 'random' },
-        { id: 17, name: '千层万层', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.7, move: 'random' },
-        { id: 18, name: '翻江倒海', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 0.85, move: 'random', step: 2 },
-        { id: 19, name: '风起云涌', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 1, move: 'random', step: 2 },
-        { id: 20, name: '乱中取胜', rows: 10, cols: 12, kinds: 36, depth: 3, cover: 1, move: 'random', step: 2, hints: 2 },
-        { id: 21, name: '四面楚歌', rows: 12, cols: 12, kinds: 36, depth: 3, cover: 0.6, move: 'random', step: 2, hints: 2 },
-        { id: 22, name: '叠到深处', rows: 12, cols: 12, kinds: 36, depth: 3, cover: 0.8, move: 'random', step: 2, hints: 2 },
-        { id: 23, name: '满层乱局', rows: 12, cols: 12, kinds: 36, depth: 3, cover: 1, move: 'random', step: 2, hints: 2 },
-        { id: 24, name: '四层起步', rows: 10, cols: 10, kinds: 36, depth: 4, cover: 0.4, move: 'random', step: 2, hints: 2 },
-        { id: 25, name: '越叠越深', rows: 10, cols: 10, kinds: 36, depth: 4, cover: 0.6, move: 'random', step: 2, hints: 2 },
-        { id: 26, name: '四层叠满', rows: 10, cols: 10, kinds: 36, depth: 4, cover: 0.85, move: 'random', step: 2, hints: 1 },
-        { id: 27, name: '一移两格', rows: 10, cols: 12, kinds: 36, depth: 4, cover: 0.6, move: 'random', step: 2, hints: 1 },
-        { id: 28, name: '叠满再动', rows: 10, cols: 12, kinds: 36, depth: 4, cover: 0.85, move: 'random', step: 2, hints: 1 },
-        { id: 29, name: '翻手为云', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.9, move: 'random', step: 3, hints: 1 },
-        { id: 30, name: '登峰造极', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 0 },
+        { id: 2, name: '轻车熟路', rows: 6, cols: 8, kinds: 10, depth: 1, cover: 0, move: null },
+        { id: 3, name: '开始滑动', rows: 8, cols: 8, kinds: 11, depth: 1, cover: 0, move: 'left' },
+        { id: 4, name: '反向而行', rows: 8, cols: 8, kinds: 12, depth: 1, cover: 0, move: 'right' },
+        { id: 5, name: '里外一层', rows: 8, cols: 8, kinds: 14, depth: 2, cover: 0.4, move: null },
+        { id: 6, name: '边叠边动', rows: 8, cols: 10, kinds: 16, depth: 2, cover: 0.5, move: 'left' },
+        { id: 7, name: '叠中叠', rows: 8, cols: 10, kinds: 18, depth: 2, cover: 0.65, move: 'random' },
+        { id: 8, name: '层层叠叠', rows: 10, cols: 10, kinds: 20, depth: 2, cover: 0.8, move: 'random' },
+        { id: 9, name: '扒开一层', rows: 10, cols: 10, kinds: 22, depth: 2, cover: 0.95, move: 'random' },
+        { id: 10, name: '三重叠嶂', rows: 10, cols: 10, kinds: 24, depth: 3, cover: 0.45, move: 'random' },
+        { id: 11, name: '深不见底', rows: 10, cols: 10, kinds: 26, depth: 3, cover: 0.6, move: 'random' },
+        { id: 12, name: '天旋地转', rows: 10, cols: 10, kinds: 28, depth: 3, cover: 0.75, move: 'random', step: 2 },
+        { id: 13, name: '满盘皆叠', rows: 10, cols: 12, kinds: 30, depth: 3, cover: 0.9, move: 'random', step: 2 },
+        { id: 14, name: '千层万层', rows: 10, cols: 12, kinds: 32, depth: 3, cover: 1, move: 'random', step: 2 },
+        { id: 15, name: '四层起步', rows: 10, cols: 10, kinds: 32, depth: 4, cover: 0.45, move: 'random' },
+        { id: 16, name: '越叠越深', rows: 10, cols: 10, kinds: 34, depth: 4, cover: 0.6, move: 'random' },
+        { id: 17, name: '四层叠满', rows: 10, cols: 10, kinds: 34, depth: 4, cover: 0.8, move: 'random', step: 2 },
+        { id: 18, name: '一移两格', rows: 10, cols: 12, kinds: 34, depth: 4, cover: 0.6, move: 'random' },
+        { id: 19, name: '叠满再动', rows: 10, cols: 12, kinds: 34, depth: 4, cover: 0.85, move: 'random', step: 2 },
+        { id: 20, name: '翻手为云', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.6, move: 'random' },
+        { id: 21, name: '乱中取胜', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.75, move: 'random', step: 2 },
+        { id: 22, name: '四面楚歌', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.9, move: 'random', step: 2, shuffles: 2 },
+        { id: 23, name: '满层乱局', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
+        { id: 24, name: '层峦叠嶂', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
+        { id: 25, name: '步步紧逼', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
+        { id: 26, name: '寸步难行', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
+        { id: 27, name: '眼花缭乱', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
+        { id: 28, name: '千钧一发', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
+        { id: 29, name: '背水一战', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
+        { id: 30, name: '登峰造极', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
+        { id: 31, name: '步步惊心', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
+        { id: 32, name: '绝处逢生', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
+        { id: 33, name: '背水列阵', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
+        { id: 34, name: '万军之中', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
+        { id: 35, name: '一线生机', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
+        { id: 36, name: '终局之战', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
     ];
 
     function createGameLink(view) {
@@ -3041,6 +3047,654 @@
         };
     }
 
+    /* --------------------------------------------------------- 堆叠三消 */
+    const PILE_ICONS = ['🍎', '🍋', '🍇', '🥝', '🍊', '🫐', '🍓', '🍑', '🥕', '🌽', '🍄', '🧁'];
+    const PILE_SLOTS = 7;
+
+    /* tiles 一定是 3 的倍数；layers 越多越叠；undoS / shuffles 是本关道具次数 */
+    const PILE_LEVELS = [
+        { id: 1, tiles: 24, types: 4, layers: 1, cols: 5, rows: 5, undoS: 3, shuffles: 2 },
+        { id: 2, tiles: 33, types: 5, layers: 2, cols: 5, rows: 5, undoS: 3, shuffles: 2 },
+        { id: 3, tiles: 42, types: 6, layers: 2, cols: 6, rows: 5, undoS: 3, shuffles: 1 },
+        { id: 4, tiles: 54, types: 6, layers: 3, cols: 6, rows: 6, undoS: 2, shuffles: 1 },
+        { id: 5, tiles: 63, types: 7, layers: 3, cols: 6, rows: 6, undoS: 2, shuffles: 1 },
+        { id: 6, tiles: 72, types: 8, layers: 3, cols: 7, rows: 6, undoS: 2, shuffles: 1 },
+        { id: 7, tiles: 84, types: 8, layers: 4, cols: 7, rows: 7, undoS: 2, shuffles: 1 },
+        { id: 8, tiles: 96, types: 9, layers: 4, cols: 7, rows: 7, undoS: 1, shuffles: 1 },
+        { id: 9, tiles: 108, types: 10, layers: 4, cols: 8, rows: 7, undoS: 1, shuffles: 0 },
+        { id: 10, tiles: 120, types: 12, layers: 5, cols: 8, rows: 8, undoS: 1, shuffles: 0 },
+    ];
+
+    function createGamePile(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-pile">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/10</b></div>
+                    <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="undo">↶ 撤销 3</button>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="shuffle">🔀 洗牌 2</button>
+                    <button type="button" class="mgc-icon-btn" data-role="new" title="重玩本关" aria-label="重玩本关">⟳</button>
+                </div>
+                <div class="mgc-pile-wrap" data-role="wrap">
+                    <div class="mgc-pile-board" data-role="board"></div>
+                </div>
+                <div class="mgc-pile-slots" data-role="slots"></div>
+                <div class="mgc-msg" data-role="msg"></div>
+                <p class="mgc-tip">点最上面没被压住的牌，它会飞进下面的卡槽。卡槽里凑够三张相同的就消掉；七个槽全满还没消，这局就输了。</p>
+            </div>`;
+
+        const boardEl = view.querySelector('[data-role="board"]');
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const slotsEl = view.querySelector('[data-role="slots"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const lvEl = view.querySelector('[data-role="lv"]');
+        const leftEl = view.querySelector('[data-role="left"]');
+        const undoBtn = view.querySelector('[data-role="undo"]');
+        const shuffleBtn = view.querySelector('[data-role="shuffle"]');
+
+        let level = Math.min(Math.max(LS.get('pileLevel', 1), 1), PILE_LEVELS.length);
+        let cfg = PILE_LEVELS[level - 1];
+        let cell = 44;
+        let tiles = [];
+        let slots = [];
+        let history = [];
+        let undoLeft = 0;
+        let shuffleLeft = 0;
+        let busy = false;
+        let done = false;
+        let msgTimer = 0;
+
+        function flash(text) {
+            msgEl.textContent = text;
+            msgEl.classList.add('mgc-show');
+            clearTimeout(msgTimer);
+            msgTimer = setTimeout(() => {
+                msgEl.classList.remove('mgc-show');
+                msgEl.textContent = '';
+            }, 1500);
+        }
+
+        function updateBar() {
+            lvEl.textContent = `${level}/${PILE_LEVELS.length}`;
+            leftEl.textContent = String(tiles.filter((t) => !t.gone).length);
+            undoBtn.textContent = `↶ 撤销 ${undoLeft}`;
+            shuffleBtn.textContent = `🔀 洗牌 ${shuffleLeft}`;
+            undoBtn.disabled = undoLeft <= 0 || !history.length || busy;
+            shuffleBtn.disabled = shuffleLeft <= 0 || busy;
+        }
+
+        function overlaps(a, b) {
+            const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+            const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+            return ox > 1 && oy > 1;
+        }
+
+        function isCovered(t) {
+            return tiles.some((o) => !o.gone && o !== t && o.layer > t.layer && overlaps(o, t));
+        }
+
+        function prepare() {
+            const cols = cfg.cols;
+            const rows = cfg.rows;
+            const w = wrapEl.clientWidth || 340;
+            cell = Math.max(26, Math.min(56, Math.floor((w - 10) / (cols + 0.5))));
+            const bw = cols * cell + cell * 0.5;
+            const bh = rows * cell + cell * 0.45;
+            boardEl.style.width = `${bw}px`;
+            boardEl.style.height = `${bh}px`;
+
+            const total = cfg.tiles;
+            const triples = Math.floor(total / 3);
+            const typeList = [];
+            for (let i = 0; i < triples; i += 1) typeList.push(i % cfg.types);
+            for (let i = typeList.length - 1; i > 0; i -= 1) {
+                const j = randInt(i + 1);
+                const tmp = typeList[i];
+                typeList[i] = typeList[j];
+                typeList[j] = tmp;
+            }
+            const kinds = [];
+            typeList.forEach((k) => kinds.push(k, k, k));
+            for (let i = kinds.length - 1; i > 0; i -= 1) {
+                const j = randInt(i + 1);
+                const tmp = kinds[i];
+                kinds[i] = kinds[j];
+                kinds[j] = tmp;
+            }
+
+            const perLayer = [];
+            let rest = kinds.length;
+            for (let l = 0; l < cfg.layers; l += 1) {
+                const left = cfg.layers - l;
+                const take = l === cfg.layers - 1 ? rest : Math.max(3, Math.round(rest / left));
+                perLayer.push(take);
+                rest -= take;
+            }
+
+            tiles = [];
+            let idx = 0;
+            for (let l = 0; l < cfg.layers; l += 1) {
+                const cells = [];
+                for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) cells.push([c, r]);
+                for (let i = cells.length - 1; i > 0; i -= 1) {
+                    const j = randInt(i + 1);
+                    const tmp = cells[i];
+                    cells[i] = cells[j];
+                    cells[j] = tmp;
+                }
+                const shiftX = (l % 2) * cell * 0.42;
+                const shiftY = (l % 3) * cell * 0.3;
+                const count = perLayer[l];
+                for (let i = 0; i < count && i < cells.length; i += 1) {
+                    const [c, r] = cells[i];
+                    if (idx >= kinds.length) break;
+                    tiles.push({
+                        id: `${l}-${i}`,
+                        k: kinds[idx],
+                        layer: l,
+                        x: c * cell + shiftX,
+                        y: r * cell + shiftY,
+                        w: cell * 0.94,
+                        h: cell * 0.94,
+                        gone: false,
+                    });
+                    idx += 1;
+                }
+            }
+        }
+
+        function render() {
+            boardEl.innerHTML = '';
+            const sorted = tiles.slice().sort((a, b) => a.layer - b.layer);
+            sorted.forEach((t) => {
+                if (t.gone) return;
+                const el = document.createElement('div');
+                const covered = isCovered(t);
+                el.className = `mgc-pile-t${covered ? ' dim' : ''}${t.sel ? ' sel' : ''}`;
+                el.dataset.id = t.id;
+                el.dataset.k = t.k;
+                el.style.left = `${t.x}px`;
+                el.style.top = `${t.y}px`;
+                el.style.width = `${t.w}px`;
+                el.style.height = `${t.h}px`;
+                el.style.zIndex = String(10 + t.layer * 8);
+                el.style.fontSize = `${Math.round(t.w * 0.52)}px`;
+                el.textContent = PILE_ICONS[t.k % PILE_ICONS.length];
+                boardEl.appendChild(el);
+            });
+            renderSlots();
+            updateBar();
+        }
+
+        function renderSlots() {
+            slotsEl.innerHTML = '';
+            for (let i = 0; i < PILE_SLOTS; i += 1) {
+                const cellEl = document.createElement('div');
+                cellEl.className = 'mgc-pile-slot';
+                const t = slots[i];
+                if (t) {
+                    const el = document.createElement('div');
+                    el.className = 'mgc-pile-st';
+                    el.dataset.k = t.k;
+                    el.textContent = PILE_ICONS[t.k % PILE_ICONS.length];
+                    cellEl.appendChild(el);
+                }
+                slotsEl.appendChild(cellEl);
+            }
+            slotsEl.classList.toggle('full', slots.length >= PILE_SLOTS);
+        }
+
+        function checkTriple() {
+            const counts = new Map();
+            slots.forEach((t) => counts.set(t.k, (counts.get(t.k) || 0) + 1));
+            let found = -1;
+            counts.forEach((n, k) => {
+                if (n >= 3 && found < 0) found = k;
+            });
+            if (found < 0) return false;
+            const keep = [];
+            let removed = 0;
+            slots.forEach((t) => {
+                if (t.k === found && removed < 3) removed += 1;
+                else keep.push(t);
+            });
+            slots = keep;
+            return true;
+        }
+
+        async function play(t) {
+            if (busy || done) return;
+            if (isCovered(t)) {
+                flash('上面还压着牌');
+                return;
+            }
+            busy = true;
+            history.push({ tile: t, k: t.k });
+            t.sel = true;
+            const el = boardEl.querySelector(`.mgc-pile-t[data-id="${t.id}"]`);
+            if (el) el.classList.add('fly');
+            await new Promise((r) => setTimeout(r, 110));
+            t.gone = true;
+            slots.push(t);
+            render();
+            await new Promise((r) => setTimeout(r, 120));
+            let cleared = false;
+            while (checkTriple()) cleared = true;
+            if (cleared) {
+                render();
+                await new Promise((r) => setTimeout(r, 160));
+            }
+            busy = false;
+            if (tiles.every((x) => x.gone) && !slots.length) {
+                done = true;
+                const last = level >= PILE_LEVELS.length;
+                if (!last) LS.set('pileLevel', level + 1);
+                msgEl.innerHTML = last
+                    ? '<span>🏆 10 关全通！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">从头再来</button>'
+                    : `<span>🎉 第 ${level} 关清空！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关 →</button>`;
+                msgEl.classList.add('mgc-show');
+                return;
+            }
+            if (slots.length >= PILE_SLOTS) {
+                done = true;
+                msgEl.innerHTML = '<span>七个槽都满了……</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="undo">撤销一步</button><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">重玩本关</button>';
+                msgEl.classList.add('mgc-show');
+            }
+        }
+
+        function startLevel() {
+            cfg = PILE_LEVELS[level - 1];
+            tiles = [];
+            slots = [];
+            history = [];
+            undoLeft = cfg.undoS;
+            shuffleLeft = cfg.shuffles;
+            done = false;
+            busy = false;
+            msgEl.classList.remove('mgc-show');
+            msgEl.textContent = '';
+            prepare();
+            render();
+        }
+
+        function nextLevel() {
+            if (level >= PILE_LEVELS.length) level = 1;
+            else level += 1;
+            LS.set('pileLevel', level);
+            startLevel();
+        }
+
+        function doUndo() {
+            if (busy || !history.length || undoLeft <= 0) return;
+            const last = history.pop();
+            const t = last.tile;
+            if (slots.includes(t)) slots = slots.filter((x) => x !== t);
+            t.gone = false;
+            undoLeft -= 1;
+            done = false;
+            msgEl.classList.remove('mgc-show');
+            render();
+        }
+
+        function doShuffle() {
+            if (busy || shuffleLeft <= 0) return;
+            const alive = tiles.filter((t) => !t.gone);
+            const kinds = alive.map((t) => t.k);
+            for (let i = kinds.length - 1; i > 0; i -= 1) {
+                const j = randInt(i + 1);
+                const tmp = kinds[i];
+                kinds[i] = kinds[j];
+                kinds[j] = tmp;
+            }
+            alive.forEach((t, i) => {
+                t.k = kinds[i];
+            });
+            /* 槽位里的牌也重排，避免死等 */
+            slots.forEach((t) => {
+                let k = randInt(cfg.types);
+                while (k === t.k) k = randInt(cfg.types);
+                t.k = k;
+            });
+            shuffleLeft -= 1;
+            render();
+            flash('牌面已打散');
+        }
+
+        boardEl.addEventListener('click', (e) => {
+            const el = e.target.closest('.mgc-pile-t');
+            if (!el) return;
+            const t = tiles.find((x) => x.id === el.dataset.id && !x.gone);
+            if (t) play(t);
+        });
+
+        msgEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            msgEl.classList.remove('mgc-show');
+            if (btn.dataset.act === 'next') nextLevel();
+            else if (btn.dataset.act === 'undo') doUndo();
+            else {
+                if (btn.textContent.includes('从头')) level = 1;
+                startLevel();
+            }
+        });
+
+        undoBtn.addEventListener('click', doUndo);
+        shuffleBtn.addEventListener('click', doShuffle);
+        view.querySelector('[data-role="new"]').addEventListener('click', () => {
+            msgEl.classList.remove('mgc-show');
+            startLevel();
+        });
+
+        startLevel();
+
+        return {
+            activate() { render(); },
+            deactivate() {},
+            onKey() { return false; },
+        };
+    }
+
+    /* --------------------------------------------------------- 蜘蛛纸牌 */
+    const SP_SUIT_CH = ['♠', '♥', '♦', '♣'];
+    const SP_RANK_CH = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+
+    function createGameSpider(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-spider">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>收牌</span><b data-role="done">0/8</b></div>
+                    <div class="mgc-stat"><span>剩余</span><b data-role="stock">50</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="undo">↶ 撤销</button>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="deal">发牌 5</button>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="suit">1 花色</button>
+                    <button type="button" class="mgc-icon-btn" data-role="new" aria-label="重开">⟳</button>
+                </div>
+                <div class="mgc-sp-wrap" data-role="wrap">
+                    <div class="mgc-sp-board" data-role="board"></div>
+                </div>
+                <div class="mgc-msg" data-role="msg"></div>
+                <p class="mgc-tip">点一列牌里「同花色、往下递减」的那一段选中，再点目标列放下（目标顶牌必须大一点）。凑齐 K 到 A 同花色 13 张会自动收走，收满 8 组即通关。</p>
+            </div>`;
+
+        const boardEl = view.querySelector('[data-role="board"]');
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const doneEl = view.querySelector('[data-role="done"]');
+        const stockEl = view.querySelector('[data-role="stock"]');
+        const undoBtn = view.querySelector('[data-role="undo"]');
+        const dealBtn = view.querySelector('[data-role="deal"]');
+        const suitBtn = view.querySelector('[data-role="suit"]');
+
+        const COLS = 10;
+        let suitCount = Math.min(Math.max(LS.get('spSuit', 1), 1), 4);
+        if (suitCount !== 1 && suitCount !== 2 && suitCount !== 4) suitCount = 1;
+        let cols = [];
+        let stock = [];
+        let sel = null;          /* {c, i} */
+        let history = [];
+        let collected = 0;
+        let busy = false;
+        let msgTimer = 0;
+        let cardW = 34;
+        let cardH = 46;
+
+        function flash(text) {
+            msgEl.textContent = text;
+            msgEl.classList.add('mgc-show');
+            clearTimeout(msgTimer);
+            msgTimer = setTimeout(() => {
+                msgEl.classList.remove('mgc-show');
+                msgEl.textContent = '';
+            }, 1600);
+        }
+
+        function shuffleArr(a) {
+            for (let i = a.length - 1; i > 0; i -= 1) {
+                const j = randInt(i + 1);
+                const t = a[i];
+                a[i] = a[j];
+                a[j] = t;
+            }
+            return a;
+        }
+
+        function buildDeck() {
+            const deck = [];
+            const suitPool = [];
+            if (suitCount === 1) suitPool.push(0);
+            else if (suitCount === 2) suitPool.push(0, 1);
+            else suitPool.push(0, 1, 2, 3);
+            const copies = 8 / suitPool.length;   /* 104 张 = 8 套 K~A */
+            for (let n = 0; n < copies; n += 1) {
+                suitPool.forEach((s) => {
+                    for (let r = 1; r <= 13; r += 1) deck.push({ r, s });
+                });
+            }
+            return shuffleArr(deck);
+        }
+
+        function startGame() {
+            const deck = buildDeck();
+            cols = [];
+            for (let i = 0; i < COLS; i += 1) cols.push([]);
+            const first = [6, 6, 6, 6, 5, 5, 5, 5, 5, 5];
+            for (let i = 0; i < COLS; i += 1) {
+                for (let n = 0; n < first[i]; n += 1) cols[i].push(deck.pop());
+            }
+            stock = deck;
+            sel = null;
+            history = [];
+            collected = 0;
+            busy = false;
+            msgEl.classList.remove('mgc-show');
+            msgEl.textContent = '';
+            layout(true);
+        }
+
+        function layout(force) {
+            if (!force && !view.classList.contains('mgc-active')) return;
+            const avail = wrapEl.clientWidth || 360;
+            const gap = 3;
+            const next = Math.max(26, Math.floor((avail - gap * (COLS - 1)) / COLS));
+            if (force || next !== cardW) {
+                cardW = next;
+                cardH = Math.round(cardW * 1.36);
+                render();
+            }
+        }
+
+        function render() {
+            boardEl.innerHTML = '';
+            boardEl.style.gridTemplateColumns = `repeat(${COLS}, ${cardW}px)`;
+            boardEl.style.columnGap = '3px';
+            const step = Math.max(14, Math.round(cardH * 0.38));
+            for (let c = 0; c < COLS; c += 1) {
+                const colEl = document.createElement('div');
+                colEl.className = 'mgc-sp-col';
+                colEl.dataset.c = String(c);
+                const n = cols[c].length;
+                colEl.style.height = `${(Math.max(1, n) - 1) * step + cardH}px`;
+                colEl.style.width = `${cardW}px`;
+                cols[c].forEach((card, i) => {
+                    const el = document.createElement('div');
+                    const face = true; /* 蜘蛛纸牌桌面上的牌全部明牌，只有牌堆是背面 */
+                    el.className = 'mgc-sp-card' + (face ? ' face' : ' back')
+                        + (sel && sel.c === c && i >= sel.i ? ' sel' : '');
+                    el.dataset.i = String(i);
+                    el.style.top = `${i * step}px`;
+                    el.style.width = `${cardW}px`;
+                    el.style.height = `${cardH}px`;
+                    el.style.borderRadius = `${Math.max(4, Math.round(cardW * 0.16))}px`;
+                    if (face) {
+                        el.innerHTML = `<span class="r">${SP_RANK_CH[card.r - 1]}</span><span class="s ${card.s % 2 ? 'red' : ''}">${SP_SUIT_CH[card.s]}</span>`;
+                    }
+                    colEl.appendChild(el);
+                });
+                boardEl.appendChild(colEl);
+            }
+            doneEl.textContent = `${collected}/8`;
+            stockEl.textContent = String(stock.length);
+            undoBtn.disabled = !history.length || busy;
+            dealBtn.disabled = stock.length === 0 || busy;
+            suitBtn.textContent = `${suitCount} 花色`;
+        }
+
+        function runLen(c, i) {
+            const col = cols[c];
+            let len = 1;
+            for (let k = i; k < col.length - 1; k += 1) {
+                const a = col[k];
+                const b = col[k + 1];
+                if (a.s === b.s && a.r === b.r + 1) len += 1;
+                else break;
+            }
+            return len;
+        }
+
+        function snapshot() {
+            history.push({
+                cols: cols.map((x) => x.map((y) => ({ r: y.r, s: y.s }))),
+                stockArr: stock.slice(),
+                collected,
+            });
+            if (history.length > 120) history.shift();
+        }
+
+        function tryMove(toC) {
+            if (!sel) return;
+            const fromC = sel.c;
+            const fromI = sel.i;
+            const seg = cols[fromC].slice(fromI);
+            if (!seg.length) { sel = null; render(); return; }
+            if (toC === fromC) { sel = null; render(); return; }
+            const dst = cols[toC];
+            const top = dst.length ? dst[dst.length - 1] : null;
+            if (top && !(top.r === seg[0].r + 1)) {
+                flash('要放在大一点的牌上');
+                return;
+            }
+            snapshot();
+            cols[toC] = dst.concat(seg);
+            cols[fromC] = cols[fromC].slice(0, fromI);
+            sel = null;
+            render();
+            checkCollect();
+            if (cols.every((x) => x.length === 0) && stock.length === 0) {
+                /* 只可能是全部收完 */
+            }
+            if (collected >= 8) win();
+        }
+
+        function checkCollect() {
+            let removed = 0;
+            for (let c = 0; c < COLS; c += 1) {
+                const col = cols[c];
+                if (col.length < 13) continue;
+                const suit = col[col.length - 13].s;
+                let ok = true;
+                for (let k = 0; k < 13; k += 1) {
+                    const card = col[col.length - 13 + k];
+                    if (card.r !== 13 - k || card.s !== suit) { ok = false; break; }
+                }
+                if (ok) {
+                    cols[c] = col.slice(0, col.length - 13);
+                    removed += 1;
+                }
+            }
+            if (removed) {
+                collected += removed;
+                flash(removed > 1 ? `一次收走 ${removed} 组 🎉` : '收走一组 🎉');
+            }
+        }
+
+        function doDeal() {
+            if (busy || !stock.length) return;
+            if (cols.some((c) => c.length === 0)) {
+                flash('有空列时不能发牌');
+                return;
+            }
+            snapshot();
+            for (let c = 0; c < COLS && stock.length; c += 1) cols[c].push(stock.pop());
+            sel = null;
+            render();
+            checkCollect();
+            if (collected >= 8) win();
+        }
+
+        function doUndo() {
+            if (busy || !history.length) return;
+            const st = history.pop();
+            cols = st.cols.map((x) => x.map((y) => ({ r: y.r, s: y.s })));
+            stock = st.stockArr.slice();
+            collected = st.collected;
+            busy = false;
+            sel = null;
+            render();
+        }
+
+        function win() {
+            busy = true;
+            msgEl.innerHTML = '<span>🏆 8 组全收完，通关！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一局</button>';
+            msgEl.classList.add('mgc-show');
+            LS.set('spDone', LS.get('spDone', 0) + 1);
+        }
+
+        boardEl.addEventListener('click', (e) => {
+            const cardEl = e.target.closest('.mgc-sp-card');
+            const colEl = e.target.closest('.mgc-sp-col');
+            if (!colEl) return;
+            const c = Number(colEl.dataset.c);
+            if (sel && sel.c !== c) { tryMove(c); return; }
+            if (sel && sel.c === c) { sel = null; render(); return; }
+            if (!cols[c].length) { flash('这一列是空的'); return; }
+            const i = cardEl ? Number(cardEl.dataset.i) : cols[c].length - 1;
+            if (i !== cols[c].length - 1) {
+                const len = runLen(c, i);
+                if (i + len === cols[c].length && len > 1) { sel = { c, i }; render(); }
+                else { sel = { c, i: cols[c].length - 1 }; render(); }
+                return;
+            }
+            sel = { c, i };
+            render();
+        });
+
+        msgEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            msgEl.classList.remove('mgc-show');
+            startGame();
+        });
+
+        undoBtn.addEventListener('click', doUndo);
+        dealBtn.addEventListener('click', doDeal);
+        suitBtn.addEventListener('click', () => {
+            suitCount = suitCount === 1 ? 2 : suitCount === 2 ? 4 : 1;
+            LS.set('spSuit', suitCount);
+            startGame();
+            flash(`换成 ${suitCount} 花色`);
+        });
+        view.querySelector('[data-role="new"]').addEventListener('click', () => {
+            msgEl.classList.remove('mgc-show');
+            startGame();
+        });
+
+        if (typeof ResizeObserver === 'function') {
+            const ro = new ResizeObserver(() => layout(false));
+            ro.observe(wrapEl);
+        }
+
+        startGame();
+
+        return {
+            activate() { layout(true); },
+            deactivate() {},
+            onKey() { return false; },
+        };
+    }
+
     /* --------------------------------------------------------- 游戏注册 */
 
     const GAMES = [
@@ -3070,7 +3724,7 @@
             factory: createGameMineSweeper,
         },
         {
-            key: 'llk', label: '连连看', icon: '🧩', desc: '30 关闯关，越往后越叠',
+            key: 'llk', label: '连连看', icon: '🧩', desc: '36 关闯关，叠层来得更早',
             best: () => {
                 const v = Math.min(Math.max(LS.get('llkLevel', 1), 1), LLK_LEVELS.length);
                 return `进度 第 ${v} 关 / ${LLK_LEVELS.length}`;
@@ -3092,6 +3746,22 @@
                 return v >= WT_LEVELS.length ? `第 ${v} 关 / ${WT_LEVELS.length}` : `进度 第 ${v} 关 / ${WT_LEVELS.length}`;
             },
             factory: createGameWater,
+        },
+        {
+            key: 'pile', label: '堆叠三消', icon: '🧺', desc: '七槽压力，三张同消',
+            best: () => {
+                const v = Math.min(Math.max(LS.get('pileLevel', 1), 1), PILE_LEVELS.length);
+                return `进度 第 ${v} 关 / ${PILE_LEVELS.length}`;
+            },
+            factory: createGamePile,
+        },
+        {
+            key: 'spider', label: '蜘蛛纸牌', icon: '🕷️', desc: '同花递减，凑齐 K 到 A',
+            best: () => {
+                const d = LS.get('spDone', 0);
+                return d ? `通关 ${d} 次` : '还没通关';
+            },
+            factory: createGameSpider,
         },
         {
             key: 'memory', label: '记忆翻牌', icon: '🃏', desc: '翻出成对的水果，5 关递进',
@@ -3131,6 +3801,14 @@
         'water': 'water',
         'watersort': 'water',
         '倒水': 'water',
+        'pile': 'pile',
+        'stack': 'pile',
+        '堆叠': 'pile',
+        '堆叠三消': 'pile',
+        '羊了个羊': 'pile',
+        'spider': 'spider',
+        '蜘蛛': 'spider',
+        '蜘蛛纸牌': 'spider',
         'memory': 'memory',
         '翻牌': 'memory',
         '记忆翻牌': 'memory',
@@ -3149,7 +3827,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.6.6';
+    const MG_VER = '1.7.0';
     let diagShown = false;
     let lastOpenAt = 0;
 
@@ -3240,10 +3918,9 @@
                         top = (inside ? '面板内:' : '被遮挡:') + (hit.id ? '#' + hit.id : '') + (hit.className && typeof hit.className === 'string' ? '.' + hit.className.split(' ').slice(0, 2).join('.') : '');
                     }
                 } catch (err) { top = '取不到'; }
-                mgcDiag('已打开 · 屏幕 ' + vw + '×' + vh + ' · 窗口 ' + Math.round(r.width) + '×' + Math.round(r.height)
-                    + ' · 面板 ' + Math.round(pr.width) + '×' + Math.round(pr.height)
-                    + ' · ' + top
-                    + (cssOk ? '' : ' · 样式未加载,已兜底'), true);
+                console.log('[mgc] 已打开 · 屏幕 ' + vw + '×' + vh + ' · 面板 '
+                    + Math.round(pr.width) + '×' + Math.round(pr.height) + ' · ' + top
+                    + (cssOk ? '' : ' · 样式未加载,已兜底'));
             } catch (err) { /* 忽略 */ }
         }, 600);
     }
