@@ -3168,22 +3168,57 @@
     }
 
     /* --------------------------------------------------------- 堆叠三消 */
-    const PILE_ICONS = ['🍎', '🍋', '🍇', '🥝', '🍊', '🫐', '🍓', '🍑', '🥕', '🌽', '🍄', '🧁'];
+    const PILE_ICONS = [
+        '🍎', '🍋', '🍇', '🥝', '🍊', '🫐', '🍓', '🍑', '🍉', '🍍', '🍒', '🥥',
+        '🥕', '🌽', '🍄', '🥦', '🍅', '🌶️', '🍆', '🥑', '🌰', '🫑',
+        '🐱', '🐶', '🐼', '🐸', '🐵', '🐰', '🦊', '🐻', '🐨', '🐷',
+        '🍬', '🍭', '🍩', '🍪', '🍰', '🧁', '🍫', '🥤', '🍵', '🍯',
+    ];
     const PILE_SLOTS = 7;
 
     /* tiles 一定是 3 的倍数；layers 越多越叠；undoS / shuffles 是本关道具次数 */
-    const PILE_LEVELS = [
-        { id: 1, tiles: 24, types: 4, layers: 1, cols: 5, rows: 5, undoS: 3, shuffles: 2 },
-        { id: 2, tiles: 33, types: 5, layers: 2, cols: 5, rows: 5, undoS: 3, shuffles: 2 },
-        { id: 3, tiles: 42, types: 6, layers: 2, cols: 6, rows: 5, undoS: 3, shuffles: 1 },
-        { id: 4, tiles: 54, types: 6, layers: 3, cols: 6, rows: 6, undoS: 2, shuffles: 1 },
-        { id: 5, tiles: 63, types: 7, layers: 3, cols: 6, rows: 6, undoS: 2, shuffles: 1 },
-        { id: 6, tiles: 72, types: 8, layers: 3, cols: 7, rows: 6, undoS: 2, shuffles: 1 },
-        { id: 7, tiles: 84, types: 8, layers: 4, cols: 7, rows: 7, undoS: 2, shuffles: 1 },
-        { id: 8, tiles: 96, types: 9, layers: 4, cols: 7, rows: 7, undoS: 1, shuffles: 1 },
-        { id: 9, tiles: 108, types: 10, layers: 4, cols: 8, rows: 7, undoS: 1, shuffles: 0 },
-        { id: 10, tiles: 120, types: 12, layers: 5, cols: 8, rows: 8, undoS: 1, shuffles: 0 },
-    ];
+    const PILE_LEVELS = (() => {
+        const list = [
+            { tiles: 24, types: 4, layers: 1, cols: 5, rows: 5, undoS: 3, shuffles: 2 },
+            { tiles: 33, types: 5, layers: 2, cols: 5, rows: 5, undoS: 3, shuffles: 2 },
+            { tiles: 42, types: 6, layers: 2, cols: 6, rows: 5, undoS: 3, shuffles: 1 },
+            { tiles: 54, types: 6, layers: 3, cols: 6, rows: 6, undoS: 2, shuffles: 1 },
+            { tiles: 63, types: 7, layers: 3, cols: 6, rows: 6, undoS: 2, shuffles: 1 },
+            { tiles: 72, types: 8, layers: 3, cols: 7, rows: 6, undoS: 2, shuffles: 1 },
+            { tiles: 84, types: 8, layers: 4, cols: 7, rows: 7, undoS: 2, shuffles: 1 },
+            { tiles: 96, types: 9, layers: 4, cols: 7, rows: 7, undoS: 2, shuffles: 1 },
+            { tiles: 108, types: 10, layers: 4, cols: 8, rows: 7, undoS: 1, shuffles: 1 },
+            { tiles: 120, types: 12, layers: 5, cols: 8, rows: 8, undoS: 1, shuffles: 1 },
+        ];
+        for (let i = 11; i <= 30; i += 1) {
+            list.push({
+                tiles: Math.min(180, 120 + (i - 10) * 3),
+                types: Math.min(18, 12 + Math.floor((i - 10) / 3)),
+                layers: Math.min(6, 5 + Math.floor((i - 11) / 6)),
+                cols: i >= 24 ? 8 : 7,
+                rows: 8,
+                undoS: i <= 14 ? 1 : 0,
+                shuffles: i <= 17 ? 1 : 0,
+            });
+        }
+        list.forEach((lv, i) => { lv.id = i + 1; lv.name = `第 ${i + 1} 关`; });
+        return list;
+    })();
+
+    /* 无尽模式：一关比一关厚，没有终点 */
+    function pileEndlessCfg(stage) {
+        return {
+            id: 0,
+            name: '无尽',
+            tiles: Math.min(180, 96 + stage * 9),
+            types: Math.min(18, 6 + Math.floor(stage / 2)),
+            layers: Math.min(6, 3 + Math.floor(stage / 3)),
+            cols: 7,
+            rows: 8,
+            undoS: 2,
+            shuffles: stage % 4 === 0 ? 1 : 0,
+        };
+    }
 
     function createGamePile(view) {
         view.innerHTML = `
@@ -3192,6 +3227,7 @@
                     <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/10</b></div>
                     <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
                     <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="endless">♾ 无尽</button>
                     <button type="button" class="mgc-btn mgc-btn-sm" data-role="undo">↶ 撤销 3</button>
                     <button type="button" class="mgc-btn mgc-btn-sm" data-role="shuffle">🔀 洗牌 2</button>
                     <button type="button" class="mgc-icon-btn" data-role="new" title="重玩本关" aria-label="重玩本关">⟳</button>
@@ -3212,8 +3248,11 @@
         const leftEl = view.querySelector('[data-role="left"]');
         const undoBtn = view.querySelector('[data-role="undo"]');
         const shuffleBtn = view.querySelector('[data-role="shuffle"]');
+        const endlessBtn = view.querySelector('[data-role="endless"]');
 
         let level = Math.min(Math.max(LS.get('pileLevel', 1), 1), PILE_LEVELS.length);
+        let mode = 'levels';
+        let endlessStage = Math.max(1, Number(LS.get('pileEndless', 1)) || 1);
         let cfg = PILE_LEVELS[level - 1];
         let cell = 44;
         let tiles = [];
@@ -3236,7 +3275,9 @@
         }
 
         function updateBar() {
-            lvEl.textContent = `${level}/${PILE_LEVELS.length}`;
+            lvEl.textContent = mode === 'endless' ? `无尽 ${endlessStage}` : `${level}/${PILE_LEVELS.length}`;
+            endlessBtn.textContent = mode === 'endless' ? '♾ 退出' : '♾ 无尽';
+            endlessBtn.classList.toggle('on', mode === 'endless');
             leftEl.textContent = String(tiles.filter((t) => !t.gone).length);
             undoBtn.textContent = `↶ 撤销 ${undoLeft}`;
             shuffleBtn.textContent = `🔀 洗牌 ${shuffleLeft}`;
@@ -3383,48 +3424,62 @@
             return true;
         }
 
-        async function play(t) {
-            if (busy || done) return;
+        function finishLevel() {
+            done = true;
+            if (mode === 'endless') {
+                endlessStage += 1;
+                LS.set('pileEndless', endlessStage);
+                msgEl.innerHTML = `<span>🎉 无尽第 ${endlessStage - 1} 盘清空！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">继续第 ${endlessStage} 盘 →</button>`;
+                msgEl.classList.add('mgc-show');
+                return;
+            }
+            const last = level >= PILE_LEVELS.length;
+            if (!last) LS.set('pileLevel', level + 1);
+            msgEl.innerHTML = last
+                ? `<span>🏆 ${PILE_LEVELS.length} 关全通！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">从头再来</button>`
+                : `<span>🎉 第 ${level} 关清空！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关 →</button>`;
+            msgEl.classList.add('mgc-show');
+        }
+
+        function loseLevel() {
+            done = true;
+            msgEl.innerHTML = '<span>七个槽都满了……</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="undo">撤销一步</button><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">重玩本关</button>';
+            msgEl.classList.add('mgc-show');
+        }
+
+        /* 点一下立刻进槽：不再等动画结束，连点也不会被吞 */
+        function play(t) {
+            if (done) return;
             if (isCovered(t)) {
                 flash('上面还压着牌');
                 return;
             }
-            busy = true;
-            history.push({ tile: t, k: t.k });
-            t.sel = true;
+            if (slots.length >= PILE_SLOTS) return;
+
             const el = boardEl.querySelector(`.mgc-pile-t[data-id="${t.id}"]`);
-            if (el) el.classList.add('fly');
-            await new Promise((r) => setTimeout(r, 110));
+            if (el) {
+                const ghost = el.cloneNode(true);
+                ghost.classList.add('ghost');
+                boardEl.appendChild(ghost);
+                setTimeout(() => ghost.remove(), 200);
+            }
+
             t.gone = true;
             slots.push(t);
+            history.push({ tile: t });
+            if (history.length > 240) history.shift();
+            while (checkTriple()) { /* 连带消多组也一起消 */ }
             render();
-            await new Promise((r) => setTimeout(r, 120));
-            let cleared = false;
-            while (checkTriple()) cleared = true;
-            if (cleared) {
-                render();
-                await new Promise((r) => setTimeout(r, 160));
-            }
-            busy = false;
+
             if (tiles.every((x) => x.gone) && !slots.length) {
-                done = true;
-                const last = level >= PILE_LEVELS.length;
-                if (!last) LS.set('pileLevel', level + 1);
-                msgEl.innerHTML = last
-                    ? '<span>🏆 10 关全通！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">从头再来</button>'
-                    : `<span>🎉 第 ${level} 关清空！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关 →</button>`;
-                msgEl.classList.add('mgc-show');
+                finishLevel();
                 return;
             }
-            if (slots.length >= PILE_SLOTS) {
-                done = true;
-                msgEl.innerHTML = '<span>七个槽都满了……</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="undo">撤销一步</button><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">重玩本关</button>';
-                msgEl.classList.add('mgc-show');
-            }
+            if (slots.length >= PILE_SLOTS) loseLevel();
         }
 
         function startLevel() {
-            cfg = PILE_LEVELS[level - 1];
+            cfg = mode === 'endless' ? pileEndlessCfg(endlessStage) : PILE_LEVELS[level - 1];
             tiles = [];
             slots = [];
             history = [];
@@ -3439,9 +3494,26 @@
         }
 
         function nextLevel() {
+            if (mode === 'endless') {
+                startLevel();
+                return;
+            }
             if (level >= PILE_LEVELS.length) level = 1;
             else level += 1;
             LS.set('pileLevel', level);
+            startLevel();
+        }
+
+        function toggleEndless() {
+            msgEl.classList.remove('mgc-show');
+            msgEl.textContent = '';
+            if (mode === 'endless') {
+                mode = 'levels';
+                level = Math.min(Math.max(LS.get('pileLevel', 1), 1), PILE_LEVELS.length);
+            } else {
+                mode = 'endless';
+                endlessStage = Math.max(1, Number(LS.get('pileEndless', 1)) || 1);
+            }
             startLevel();
         }
 
@@ -3502,6 +3574,7 @@
 
         undoBtn.addEventListener('click', doUndo);
         shuffleBtn.addEventListener('click', doShuffle);
+        endlessBtn.addEventListener('click', toggleEndless);
         view.querySelector('[data-role="new"]').addEventListener('click', () => {
             msgEl.classList.remove('mgc-show');
             startLevel();
@@ -3747,7 +3820,9 @@
             if (removed) {
                 collected += removed;
                 flash(removed > 1 ? `一次收走 ${removed} 组 🎉` : '收走一组 🎉');
+                render();
             }
+            return removed;
         }
 
         function doDeal() {
@@ -3895,7 +3970,7 @@
             factory: createGameWater,
         },
         {
-            key: 'pile', label: '堆叠三消', icon: '🧺', desc: '七槽压力，三张同消',
+            key: 'pile', label: '堆叠三消', icon: '🧺', desc: '30 关 + 无尽，七槽压力三张同消',
             best: () => {
                 const v = Math.min(Math.max(LS.get('pileLevel', 1), 1), PILE_LEVELS.length);
                 return `进度 第 ${v} 关 / ${PILE_LEVELS.length}`;
@@ -3974,7 +4049,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.9.0';
+    const MG_VER = '1.9.1';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
@@ -3991,7 +4066,8 @@
 
     function themeSetting() {
         const v = LS.get('uiTheme', 'light');
-        return (v === 'dark' || v === 'light') ? v : 'auto';
+        if (v === 'dark' || v === 'light') return v;
+        return v === 'auto' ? 'auto' : 'light';
     }
 
     function effectiveTheme() {
@@ -4246,6 +4322,7 @@
 
     function showHome() {
         if (!panel) return;
+        try { applyTheme(); } catch (err) { /* 忽略 */ }
         if (activeInstance && activeInstance.deactivate) activeInstance.deactivate();
         activeInstance = null;
         activeKey = null;
@@ -4259,6 +4336,7 @@
 
     function switchGame(key) {
         if (!panel) return;
+        try { applyTheme(); } catch (err) { /* 忽略 */ }
         const entry = GAMES.find((g) => g.key === key);
         if (!entry) { showHome(); return; }
 
