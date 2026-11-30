@@ -355,10 +355,12 @@
 
         function draw() {
             ctx.clearRect(0, 0, size, size);
-            ctx.fillStyle = '#0f1319';
+            const darkBg = (typeof effectiveTheme === 'function' ? effectiveTheme() : 'dark') === 'dark';
+            const bgCol = darkBg ? '#0f1319' : '#eef1f6';
+            ctx.fillStyle = bgCol;
             ctx.fillRect(0, 0, size, size);
 
-            ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+            ctx.strokeStyle = darkBg ? 'rgba(255,255,255,0.05)' : 'rgba(20,24,32,0.09)';
             ctx.lineWidth = 1;
             for (let i = 1; i < GRID; i++) {
                 ctx.beginPath();
@@ -402,7 +404,7 @@
                 const ahead = cell * 0.12;
                 const spread = cell * 0.2;
                 const eyeR = cell * 0.085;
-                ctx.fillStyle = '#0f1319';
+                ctx.fillStyle = bgCol;
                 for (const s of [1, -1]) {
                     ctx.beginPath();
                     ctx.arc(
@@ -1574,11 +1576,12 @@
     /* -------------------------------------------------------------- 扫雷 */
 
     const MINE_LEVELS = [
-        { key: 'easy', name: '入门', rows: 8, cols: 8, mines: 10 },
-        { key: 'begin', name: '初级', rows: 9, cols: 9, mines: 16 },
-        { key: 'mid', name: '中级', rows: 12, cols: 12, mines: 34 },
-        { key: 'hard', name: '进阶', rows: 16, cols: 16, mines: 64 },
-        { key: 'expert', name: '专家', rows: 16, cols: 24, mines: 98 },
+        { key: 'easy', name: '入门', rows: 8, cols: 8, mines: 12 },
+        { key: 'begin', name: '初级', rows: 9, cols: 9, mines: 19 },
+        { key: 'mid', name: '中级', rows: 12, cols: 12, mines: 40 },
+        { key: 'hard', name: '进阶', rows: 16, cols: 16, mines: 76 },
+        { key: 'expert', name: '专家', rows: 16, cols: 24, mines: 130 },
+        { key: 'hell', name: '极限', rows: 20, cols: 15, mines: 110 },
     ];
 
     function createGameMineSweeper(view) {
@@ -1852,7 +1855,7 @@
         function start(key) {
             let lv;
             if (key === 'custom') {
-                const cfg = LS.get('mineCustom', null) || { rows: 12, cols: 12, mines: 24 };
+                const cfg = LS.get('mineCustom', null) || { rows: 12, cols: 12, mines: 40 };
                 lv = { key: 'custom', name: '自定义', rows: cfg.rows, cols: cfg.cols, mines: cfg.mines };
             } else {
                 lv = MINE_LEVELS.find((l) => l.key === key) || MINE_LEVELS[1];
@@ -3908,7 +3911,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.7.8';
+    const MG_VER = '1.8.0';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
@@ -3924,8 +3927,12 @@
     }
 
     function themeSetting() {
-        const v = LS.get('uiTheme', 'auto');
-        return (v === 'dark' || v === 'light') ? v : 'auto';
+        let v = LS.get('uiTheme', 'light');
+        if (v === 'dark') {
+            v = 'light';
+            LS.set('uiTheme', 'light');
+        }
+        return v === 'light' ? 'light' : 'auto';
     }
 
     function effectiveTheme() {
@@ -4127,7 +4134,6 @@
                         <div class="mgc-theme-row" data-role="theme">
                             <span class="lbl">底色</span>
                             <button type="button" class="mgc-theme-pill" data-t="auto">跟随酒馆</button>
-                            <button type="button" class="mgc-theme-pill" data-t="dark">深色</button>
                             <button type="button" class="mgc-theme-pill" data-t="light">浅色</button>
                         </div>
                         <div class="mgc-home" data-role="home"></div>
@@ -4357,8 +4363,8 @@
         btn.id = 'mgc_fab';
         btn.title = '小游戏合集 v' + MG_VER;
         btn.textContent = '🎮';
-        btn.style.cssText = 'position:fixed;left:0;top:0;z-index:2147482000;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;background:rgba(0,0,0,.58);border:1px solid rgba(255,255,255,.28);box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;';
-        const FAB = 46;
+        btn.style.cssText = 'position:fixed;left:0;top:0;z-index:2147482000;width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1;background:rgba(128,128,128,.16);border:1px solid rgba(128,128,128,.28);box-shadow:none;opacity:.9;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;';
+        const FAB = 36;
         let lastTap = 0;
         const tapFab = () => {
             const now = Date.now();
