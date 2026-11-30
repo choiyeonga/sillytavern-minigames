@@ -3905,7 +3905,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.7.4';
+    const MG_VER = '1.7.6';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
@@ -4311,7 +4311,8 @@
         btn.id = 'mgc_fab';
         btn.title = '小游戏合集 v' + MG_VER;
         btn.textContent = '🎮';
-        btn.style.cssText = 'position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom, 0px) + 96px);z-index:9000;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;user-select:none;-webkit-user-select:none;';
+        btn.style.cssText = 'position:fixed;left:0;top:0;z-index:2147482000;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;background:rgba(0,0,0,.58);border:1px solid rgba(255,255,255,.28);box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;';
+        const FAB = 46;
         let lastTap = 0;
         const tapFab = () => {
             const now = Date.now();
@@ -4324,10 +4325,96 @@
                 mgcDiag('悬浮钮操作失败：' + (e && e.message ? e.message : e));
             }
         };
-        btn.addEventListener('pointerdown', tapFab, { passive: true });
-        btn.addEventListener('touchend', tapFab, { passive: true });
-        btn.addEventListener('click', tapFab);
-        document.body.appendChild(btn);
+
+        /* 酒馆页面的外层可能有 transform，position:fixed 的包含块会被带偏（面板就是这么栽的）。
+           所以挂到 html 上，并且用像素坐标自己算位置。 */
+        document.documentElement.appendChild(btn);
+
+        const clampX = (v) => Math.max(2, Math.min(v, (window.innerWidth || 390) - FAB - 2));
+        const clampY = (v) => Math.max(2, Math.min(v, (window.innerHeight || 844) - FAB - 2));
+
+        const savedPos = () => {
+            const p = LS.get('fabPos', null);
+            if (p && typeof p.rx === 'number' && typeof p.ry === 'number') return p;
+            return null;
+        };
+
+        const placeFab = () => {
+            const w = window.innerWidth || 390;
+            const h = window.innerHeight || 844;
+            const sp = savedPos();
+            if (sp) {
+                btn.style.left = `${clampX(sp.rx * w)}px`;
+                btn.style.top = `${clampY(sp.ry * h)}px`;
+            } else {
+                btn.style.left = `${clampX(w - FAB - 10)}px`;
+                btn.style.top = `${clampY(h - FAB - 96)}px`;
+            }
+        };
+        placeFab();
+
+        /* 拖动：按住挪动 >6px 算拖动，否则算点击 */
+        let dragging = false;
+        let moved = false;
+        let startX = 0;
+        let startY = 0;
+        let baseL = 0;
+        let baseT = 0;
+        let pid = null;
+
+        const onDown = (e) => {
+            if (e.button && e.button !== 0) return;
+            dragging = true;
+            moved = false;
+            pid = e.pointerId;
+            startX = e.clientX;
+            startY = e.clientY;
+            baseL = parseFloat(btn.style.left) || 0;
+            baseT = parseFloat(btn.style.top) || 0;
+            if (btn.setPointerCapture) { try { btn.setPointerCapture(pid); } catch (err) { /* 忽略 */ } }
+            btn.style.opacity = '0.85';
+            if (e.cancelable) e.preventDefault();
+        };
+
+        const onMove = (e) => {
+            if (!dragging) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            if (!moved && Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+            moved = true;
+            btn.style.left = `${clampX(baseL + dx)}px`;
+            btn.style.top = `${clampY(baseT + dy)}px`;
+            if (e.cancelable) e.preventDefault();
+        };
+
+        const onUp = (e) => {
+            if (!dragging) return;
+            dragging = false;
+            btn.style.opacity = '1';
+            if (moved) {
+                const w = window.innerWidth || 390;
+                const h = window.innerHeight || 844;
+                LS.set('fabPos', {
+                    rx: clampX(parseFloat(btn.style.left)) / w,
+                    ry: clampY(parseFloat(btn.style.top)) / h,
+                    px: parseFloat(btn.style.left),
+                    py: parseFloat(btn.style.top),
+                });
+                return;
+            }
+            tapFab();
+        };
+
+        btn.addEventListener('pointerdown', onDown);
+        btn.addEventListener('pointermove', onMove);
+        btn.addEventListener('pointerup', onUp);
+        btn.addEventListener('pointercancel', onUp);
+        /* 老浏览器没有指针事件时退回点击 */
+        if (!window.PointerEvent) btn.addEventListener('click', tapFab);
+
+        window.addEventListener('resize', placeFab);
+        window.addEventListener('orientationchange', () => setTimeout(placeFab, 250));
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', placeFab);
     }
 
     function init() {
