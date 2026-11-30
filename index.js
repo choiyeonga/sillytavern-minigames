@@ -1588,7 +1588,7 @@
                     <div class="mgc-stat"><span>剩余雷</span><b data-role="left">10</b></div>
                     <div class="mgc-stat"><span>用时</span><b data-role="time">0s</b></div>
                     <div class="mgc-grow"></div>
-                    <button type="button" class="mgc-icon-btn" data-role="mode" title="点击切换插旗模式" aria-label="切换插旗模式">🚩</button>
+                    <button type="button" class="mgc-mode-btn" data-role="mode" title="点击切换插旗模式" aria-label="切换插旗模式"><span data-role="mode-label">⛏ 挖开</span></button>
                     <button type="button" class="mgc-btn" data-role="new">重新开始</button>
                 </div>
                 <div class="mgc-chips mgc-chips-row" data-role="levels"></div>
@@ -1602,7 +1602,7 @@
                     <div class="mgc-mgrid" data-role="grid"></div>
                 </div>
                 <div class="mgc-msg" data-role="msg"></div>
-                <p class="mgc-tip">点击翻开，长按或右键插旗；也可以切成「🚩 插旗」模式，点一下就插旗。</p>
+                <p class="mgc-tip">点击翻开，长按或右键插旗；点右上角按钮可切到「🚩 插旗中」，这时点一下格子就插旗、再点一下取消。</p>
             </div>`;
 
         const wrapEl = view.querySelector('[data-role="wrap"]');
@@ -1842,8 +1842,11 @@
         function setFlagMode(v) {
             flagMode = v;
             modeBtn.classList.toggle('on', v);
+            const labelEl = modeBtn.querySelector('[data-role="mode-label"]');
+            if (labelEl) labelEl.textContent = v ? '🚩 插旗中' : '⛏ 挖开';
             modeBtn.title = v ? '插旗模式：点一下即插旗（点击切回挖掘）' : '挖掘模式：点一下翻开（点击切到插旗）';
             gridEl.classList.toggle('flag-mode', v);
+            wrapEl.classList.toggle('mgc-flag-on', v);
         }
 
         function start(key) {
@@ -3905,7 +3908,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.7.6';
+    const MG_VER = '1.7.7';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
