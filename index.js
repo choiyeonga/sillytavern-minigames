@@ -2209,6 +2209,15 @@
         let cascade = 1;
         let lastSwap = null;
         let msgTimer = 0;
+        let iceSig = '';
+        const TILE_ELS = new Map();   /* 牌对象 -> DOM，复用而不是整盘重建 */
+
+        const iceLayer = document.createElement('div');
+        iceLayer.className = 'mgc-m3-ice-layer';
+        const tileLayer = document.createElement('div');
+        tileLayer.className = 'mgc-m3-tile-layer';
+        boardEl.appendChild(iceLayer);
+        boardEl.appendChild(tileLayer);
 
         const pos = (i) => i * (cell + GAP);
 
@@ -2263,26 +2272,41 @@
         }
 
         function render(anim) {
-            boardEl.innerHTML = '';
-            for (let r = 0; r < cfg.rows; r++) {
-                for (let c = 0; c < cfg.cols; c++) {
-                    const lvIce = ice[r] && ice[r][c];
-                    if (!lvIce) continue;
-                    const iv = document.createElement('div');
-                    iv.className = `mgc-m3-ice l${Math.min(2, lvIce)}`;
-                    iv.style.left = `${pos(c)}px`;
-                    iv.style.top = `${pos(r)}px`;
-                    iv.style.width = `${cell}px`;
-                    iv.style.height = `${cell}px`;
-                    boardEl.appendChild(iv);
+            /* 冰层只在真的变了才重画，避免每次都闪一下 */
+            const sig = cell + ':' + ice.map((row) => row.join('')).join('|');
+            if (sig !== iceSig) {
+                iceSig = sig;
+                iceLayer.innerHTML = '';
+                for (let r = 0; r < cfg.rows; r += 1) {
+                    for (let c = 0; c < cfg.cols; c += 1) {
+                        const lvIce = ice[r] && ice[r][c];
+                        if (!lvIce) continue;
+                        const iv = document.createElement('div');
+                        iv.className = `mgc-m3-ice l${Math.min(2, lvIce)}`;
+                        iv.style.left = `${pos(c)}px`;
+                        iv.style.top = `${pos(r)}px`;
+                        iv.style.width = `${cell}px`;
+                        iv.style.height = `${cell}px`;
+                        iceLayer.appendChild(iv);
+                    }
                 }
             }
-            for (let r = 0; r < cfg.rows; r++) {
-                for (let c = 0; c < cfg.cols; c++) {
+
+            const alive = new Set();
+            for (let r = 0; r < cfg.rows; r += 1) {
+                for (let c = 0; c < cfg.cols; c += 1) {
                     const t = board[r][c];
                     if (!t) continue;
-                    const el = document.createElement('div');
-                    el.className = `mgc-m3-t ${M3_KINDS[t.k].cls}${t.s ? ` sp sp-${t.s}` : ''}${anim ? ' in' : ''}`;
+                    alive.add(t);
+                    let el = TILE_ELS.get(t);
+                    const isNew = !el;
+                    if (isNew) {
+                        el = document.createElement('div');
+                        el.textContent = M3_KINDS[t.k].emoji;
+                        TILE_ELS.set(t, el);
+                        tileLayer.appendChild(el);
+                    }
+                    el.className = `mgc-m3-t ${M3_KINDS[t.k].cls}${t.s ? ` sp sp-${t.s}` : ''}${isNew && anim ? ' in' : ''}`;
                     el.dataset.r = r;
                     el.dataset.c = c;
                     el.dataset.k = t.k;
@@ -2291,10 +2315,15 @@
                     el.style.width = `${cell}px`;
                     el.style.height = `${cell}px`;
                     el.style.fontSize = Math.round(cell * 0.6) + 'px';
-                    el.textContent = M3_KINDS[t.k].emoji;
-                    boardEl.appendChild(el);
                 }
             }
+            /* 已经消掉的牌，把它的 DOM 收拾掉 */
+            TILE_ELS.forEach((el, t) => {
+                if (!alive.has(t)) {
+                    el.remove();
+                    TILE_ELS.delete(t);
+                }
+            });
             paintSel();
         }
 
@@ -2732,6 +2761,9 @@
             msgEl.textContent = '';
             genBoard();
             genIce();
+            TILE_ELS.forEach((el) => el.remove());
+            TILE_ELS.clear();
+            iceSig = '';
             layout(true);
             render(false);
             updateBar();
@@ -4049,7 +4081,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.9.1';
+    const MG_VER = '1.9.2';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {

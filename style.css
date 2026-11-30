@@ -1014,6 +1014,18 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
+.mgc-m3-ice-layer,
+.mgc-m3-tile-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+}
+
+.mgc-m3-tile-layer { z-index: 2; }
+
 .mgc-m3-t {
     position: absolute;
     display: flex;
@@ -1022,7 +1034,8 @@
     border-radius: 11px;
     background: #fff;
     box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(0, 0, 0, 0.05);
-    transition: transform 0.12s ease, box-shadow 0.12s ease;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, left 0.13s ease-out, top 0.13s ease-out;
+    pointer-events: auto;
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
