@@ -604,40 +604,64 @@
     const LLK_LEVELS = [
         { id: 1, name: '初次上手', rows: 6, cols: 6, kinds: 9, depth: 1, cover: 0, move: null },
         { id: 2, name: '轻车熟路', rows: 6, cols: 8, kinds: 10, depth: 1, cover: 0, move: null },
-        { id: 3, name: '开始滑动', rows: 8, cols: 8, kinds: 11, depth: 1, cover: 0, move: 'left' },
-        { id: 4, name: '反向而行', rows: 8, cols: 8, kinds: 12, depth: 1, cover: 0, move: 'right' },
-        { id: 5, name: '里外一层', rows: 8, cols: 8, kinds: 14, depth: 2, cover: 0.4, move: null },
-        { id: 6, name: '边叠边动', rows: 8, cols: 10, kinds: 16, depth: 2, cover: 0.5, move: 'left' },
-        { id: 7, name: '叠中叠', rows: 8, cols: 10, kinds: 18, depth: 2, cover: 0.65, move: 'random' },
-        { id: 8, name: '层层叠叠', rows: 10, cols: 10, kinds: 20, depth: 2, cover: 0.8, move: 'random' },
-        { id: 9, name: '扒开一层', rows: 10, cols: 10, kinds: 22, depth: 2, cover: 0.95, move: 'random' },
-        { id: 10, name: '三重叠嶂', rows: 10, cols: 10, kinds: 24, depth: 3, cover: 0.45, move: 'random' },
-        { id: 11, name: '深不见底', rows: 10, cols: 10, kinds: 26, depth: 3, cover: 0.6, move: 'random' },
-        { id: 12, name: '天旋地转', rows: 10, cols: 10, kinds: 28, depth: 3, cover: 0.75, move: 'random', step: 2 },
-        { id: 13, name: '满盘皆叠', rows: 10, cols: 12, kinds: 30, depth: 3, cover: 0.9, move: 'random', step: 2 },
-        { id: 14, name: '千层万层', rows: 10, cols: 12, kinds: 32, depth: 3, cover: 1, move: 'random', step: 2 },
-        { id: 15, name: '四层起步', rows: 10, cols: 10, kinds: 32, depth: 4, cover: 0.45, move: 'random' },
-        { id: 16, name: '越叠越深', rows: 10, cols: 10, kinds: 34, depth: 4, cover: 0.6, move: 'random' },
-        { id: 17, name: '四层叠满', rows: 10, cols: 10, kinds: 34, depth: 4, cover: 0.8, move: 'random', step: 2 },
-        { id: 18, name: '一移两格', rows: 10, cols: 12, kinds: 34, depth: 4, cover: 0.6, move: 'random' },
-        { id: 19, name: '叠满再动', rows: 10, cols: 12, kinds: 34, depth: 4, cover: 0.85, move: 'random', step: 2 },
-        { id: 20, name: '翻手为云', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.6, move: 'random' },
-        { id: 21, name: '乱中取胜', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.75, move: 'random', step: 2 },
-        { id: 22, name: '四面楚歌', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.9, move: 'random', step: 2, shuffles: 2 },
-        { id: 23, name: '满层乱局', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
-        { id: 24, name: '层峦叠嶂', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
-        { id: 25, name: '步步紧逼', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
-        { id: 26, name: '寸步难行', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
-        { id: 27, name: '眼花缭乱', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
-        { id: 28, name: '千钧一发', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
-        { id: 29, name: '背水一战', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
-        { id: 30, name: '登峰造极', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 2, hints: 0, shuffles: 2 },
-        { id: 31, name: '步步惊心', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
-        { id: 32, name: '绝处逢生', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
-        { id: 33, name: '背水列阵', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
-        { id: 34, name: '万军之中', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
-        { id: 35, name: '一线生机', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
-        { id: 36, name: '终局之战', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1, move: 'random', step: 3, hints: 0, shuffles: 2 },
+        { id: 3, name: '宽阔一些', rows: 8, cols: 8, kinds: 11, depth: 1, cover: 0, move: null },
+        { id: 4, name: '四角开花', rows: 8, cols: 8, kinds: 12, depth: 1, cover: 0, move: null },
+        { id: 5, name: '十格高', rows: 8, cols: 10, kinds: 14, depth: 1, cover: 0, move: null },
+        { id: 6, name: '大盘起步', rows: 10, cols: 10, kinds: 16, depth: 1, cover: 0, move: null },
+        { id: 7, name: '花样渐多', rows: 10, cols: 10, kinds: 18, depth: 1, cover: 0, move: null },
+        { id: 8, name: '满屏初现', rows: 10, cols: 12, kinds: 20, depth: 1, cover: 0, move: null },
+        { id: 9, name: '薄薄一层', rows: 8, cols: 8, kinds: 14, depth: 2, cover: 0.3, move: null },
+        { id: 10, name: '叠成一片', rows: 8, cols: 10, kinds: 16, depth: 2, cover: 0.4, move: null },
+        { id: 11, name: '半盘被盖', rows: 8, cols: 10, kinds: 18, depth: 2, cover: 0.5, move: null },
+        { id: 12, name: '越盖越多', rows: 10, cols: 10, kinds: 20, depth: 2, cover: 0.6, move: null },
+        { id: 13, name: '七成覆盖', rows: 10, cols: 10, kinds: 22, depth: 2, cover: 0.7, move: null },
+        { id: 14, name: '几乎全盖', rows: 10, cols: 10, kinds: 24, depth: 2, cover: 0.85, move: null },
+        { id: 15, name: '两层封顶', rows: 10, cols: 12, kinds: 26, depth: 2, cover: 0.95, move: null },
+        { id: 16, name: '第三层', rows: 10, cols: 10, kinds: 28, depth: 3, cover: 0.4, move: null },
+        { id: 17, name: '三层过半', rows: 10, cols: 10, kinds: 30, depth: 3, cover: 0.55, move: null },
+        { id: 18, name: '三层七成', rows: 10, cols: 12, kinds: 30, depth: 3, cover: 0.7, move: null },
+        { id: 19, name: '三成覆盖', rows: 10, cols: 12, kinds: 32, depth: 3, cover: 0.85, move: null },
+        { id: 20, name: '三满', rows: 12, cols: 12, kinds: 34, depth: 3, cover: 0.95, move: null },
+        { id: 21, name: '四层登场', rows: 10, cols: 12, kinds: 34, depth: 4, cover: 0.4, move: null },
+        { id: 22, name: '四层六成', rows: 10, cols: 12, kinds: 34, depth: 4, cover: 0.6, move: null },
+        { id: 23, name: '四层八成', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.8, move: null },
+        { id: 24, name: '四层封顶', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 0.95, move: null },
+        { id: 25, name: '向下掉', rows: 8, cols: 8, kinds: 12, depth: 1, cover: 0, move: 'down' },
+        { id: 26, name: '向上挤', rows: 8, cols: 8, kinds: 12, depth: 1, cover: 0, move: 'up' },
+        { id: 27, name: '往左滑', rows: 8, cols: 10, kinds: 14, depth: 1, cover: 0, move: 'left' },
+        { id: 28, name: '往右滑', rows: 8, cols: 10, kinds: 14, depth: 1, cover: 0, move: 'right' },
+        { id: 29, name: '掉得更高', rows: 8, cols: 10, kinds: 16, depth: 1, cover: 0, move: 'down' },
+        { id: 30, name: '挤得更高', rows: 8, cols: 10, kinds: 16, depth: 1, cover: 0, move: 'up' },
+        { id: 31, name: '大盘左滑', rows: 10, cols: 10, kinds: 18, depth: 1, cover: 0, move: 'left' },
+        { id: 32, name: '大盘右滑', rows: 10, cols: 10, kinds: 18, depth: 1, cover: 0, move: 'right' },
+        { id: 33, name: '大盘下落', rows: 10, cols: 10, kinds: 18, depth: 1, cover: 0, move: 'down' },
+        { id: 34, name: '大盘上挤', rows: 10, cols: 10, kinds: 20, depth: 1, cover: 0, move: 'up' },
+        { id: 35, name: '宽盘左滑', rows: 10, cols: 12, kinds: 22, depth: 1, cover: 0, move: 'left' },
+        { id: 36, name: '宽盘右滑', rows: 10, cols: 12, kinds: 22, depth: 1, cover: 0, move: 'right' },
+        { id: 37, name: '上下分离', rows: 10, cols: 12, kinds: 24, depth: 1, cover: 0, move: 'split-v' },
+        { id: 38, name: '左右分离', rows: 10, cols: 12, kinds: 24, depth: 1, cover: 0, move: 'split-h' },
+        { id: 39, name: '上下收拢', rows: 10, cols: 12, kinds: 26, depth: 1, cover: 0, move: 'converge-v' },
+        { id: 40, name: '左右收拢', rows: 10, cols: 12, kinds: 26, depth: 1, cover: 0, move: 'converge-h' },
+        { id: 41, name: '大盘下落', rows: 12, cols: 12, kinds: 28, depth: 1, cover: 0, move: 'down' },
+        { id: 42, name: '大盘上挤', rows: 12, cols: 12, kinds: 28, depth: 1, cover: 0, move: 'up' },
+        { id: 43, name: '大盘分离', rows: 12, cols: 12, kinds: 30, depth: 1, cover: 0, move: 'split-v' },
+        { id: 44, name: '大盘收拢', rows: 12, cols: 12, kinds: 30, depth: 1, cover: 0, move: 'converge-v' },
+        { id: 45, name: '四层满盖', rows: 12, cols: 12, kinds: 36, depth: 4, cover: 1.0, move: null, hints: 3, shuffles: 2 },
+        { id: 46, name: '第五层', rows: 12, cols: 12, kinds: 36, depth: 5, cover: 0.5, move: null, hints: 3, shuffles: 2 },
+        { id: 47, name: '五层七成', rows: 12, cols: 12, kinds: 36, depth: 5, cover: 0.7, move: null, hints: 3, shuffles: 2 },
+        { id: 48, name: '五层九成', rows: 12, cols: 12, kinds: 36, depth: 5, cover: 0.9, move: null, hints: 2, shuffles: 2 },
+        { id: 49, name: '五层宽盘', rows: 12, cols: 14, kinds: 36, depth: 5, cover: 0.95, move: null, hints: 2, shuffles: 2 },
+        { id: 50, name: '五层封顶', rows: 12, cols: 14, kinds: 36, depth: 5, cover: 1.0, move: null, hints: 2, shuffles: 1 },
+        { id: 51, name: '第六层', rows: 12, cols: 12, kinds: 36, depth: 6, cover: 0.5, move: null, hints: 2, shuffles: 1 },
+        { id: 52, name: '六层七成', rows: 12, cols: 12, kinds: 36, depth: 6, cover: 0.7, move: null, hints: 1, shuffles: 1 },
+        { id: 53, name: '六层九成', rows: 12, cols: 14, kinds: 36, depth: 6, cover: 0.85, move: null, hints: 1, shuffles: 1 },
+        { id: 54, name: '六层封顶', rows: 12, cols: 14, kinds: 36, depth: 6, cover: 1.0, move: null, hints: 1, shuffles: 1 },
+        { id: 55, name: '满盘乱局', rows: 12, cols: 14, kinds: 36, depth: 6, cover: 1.0, move: null, hints: 1, shuffles: 1 },
+        { id: 56, name: '只剩一次重排', rows: 12, cols: 14, kinds: 36, depth: 6, cover: 1.0, move: null, hints: 0, shuffles: 1 },
+        { id: 57, name: '无提示', rows: 12, cols: 14, kinds: 36, depth: 6, cover: 1.0, move: null, hints: 0, shuffles: 1 },
+        { id: 58, name: '硬碰硬', rows: 12, cols: 14, kinds: 36, depth: 6, cover: 1.0, move: null, hints: 0, shuffles: 0 },
+        { id: 59, name: '最后一格', rows: 12, cols: 14, kinds: 36, depth: 6, cover: 1.0, move: null, hints: 0, shuffles: 0 },
+        { id: 60, name: '终局之战', rows: 12, cols: 14, kinds: 36, depth: 6, cover: 1.0, move: null, hints: 0, shuffles: 0 },
     ];
 
     function createGameLink(view) {
@@ -946,52 +970,63 @@
         /* 每张牌沿方向一格一格挪，撞到别的牌或撞到墙就停（不循环、不重叠） */
         let shiftAnim = null;
 
-        function shiftBoard(dir, step) {
-            const [dr, dc] = DIRS[dir] || [0, 0];
-            const s = step || 1;
+        /* 消掉一对后，牌按这一关的规则往指定方向压实、把空位补掉（经典连连看的移动方式） */
+        function shiftBoard(mode) {
             const next = [];
             for (let r = 0; r < rows; r += 1) {
                 next[r] = [];
-                for (let c = 0; c < cols; c += 1) next[r][c] = { stack: [], dx: 0, dy: 0 };
+                for (let c = 0; c < cols; c += 1) next[r][c] = [];
             }
-            let moved = 0;
-
-            const rowSeq = dr > 0 ? [...Array(rows).keys()].reverse() : [...Array(rows).keys()];
-            const colSeq = dc > 0 ? [...Array(cols).keys()].reverse() : [...Array(cols).keys()];
-
-            rowSeq.forEach((r) => {
-                colSeq.forEach((c) => {
-                    const st = board[r][c];
-                    if (!st.length) return;
-                    let tr = r;
-                    let tc = c;
-                    let used = 0;
-                    while (used < s) {
-                        const nr = tr + dr;
-                        const nc = tc + dc;
-                        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) break;
-                        if (next[nr][nc].stack.length) break;
-                        tr = nr;
-                        tc = nc;
-                        used += 1;
-                    }
-                    if (used > 0) moved += 1;
-                    const obj = next[tr][tc];
-                    obj.stack = st.slice();
-                    obj.dx = -(tc - c);
-                    obj.dy = -(tr - r);
+            const movers = [];
+            const packLine = (cells, toEnd) => {
+                const items = cells.filter((p) => board[p.r][p.c].length);
+                if (!items.length) return;
+                const n = cells.length;
+                const startAt = toEnd ? n - items.length : 0;
+                items.forEach((p, i) => {
+                    const d = cells[startAt + i];
+                    next[d.r][d.c] = board[p.r][p.c].slice();
+                    if (d.r !== p.r || d.c !== p.c) movers.push([d.r, d.c, p.c - d.c, p.r - d.r]);
                 });
-            });
+            };
 
-            shiftAnim = new Map();
-            board = next.map((row) => row.map((o) => o.stack));
-            for (let r = 0; r < rows; r += 1) {
-                for (let c = 0; c < cols; c += 1) {
-                    const o = next[r][c];
-                    if (o.stack.length && (o.dx || o.dy)) shiftAnim.set(r + ',' + c, [o.dx, o.dy]);
-                }
+            const allR = [];
+            const allC = [];
+            for (let r = 0; r < rows; r += 1) allR.push(r);
+            for (let c = 0; c < cols; c += 1) allC.push(c);
+            const halfR = Math.floor(rows / 2);
+            const halfC = Math.floor(cols / 2);
+
+            if (mode === 'down' || mode === 'up') {
+                allC.forEach((c) => packLine(allR.map((r) => ({ r, c })), mode === 'down'));
+            } else if (mode === 'left' || mode === 'right') {
+                allR.forEach((r) => packLine(allC.map((c) => ({ r, c })), mode === 'right'));
+            } else if (mode === 'split-v') {
+                allC.forEach((c) => {
+                    packLine(allR.slice(0, halfR).map((r) => ({ r, c })), false);
+                    packLine(allR.slice(halfR).map((r) => ({ r, c })), true);
+                });
+            } else if (mode === 'split-h') {
+                allR.forEach((r) => {
+                    packLine(allC.slice(0, halfC).map((c) => ({ r, c })), false);
+                    packLine(allC.slice(halfC).map((c) => ({ r, c })), true);
+                });
+            } else if (mode === 'converge-v') {
+                allC.forEach((c) => {
+                    packLine(allR.slice(0, halfR).map((r) => ({ r, c })), true);
+                    packLine(allR.slice(halfR).map((r) => ({ r, c })), false);
+                });
+            } else if (mode === 'converge-h') {
+                allR.forEach((r) => {
+                    packLine(allC.slice(0, halfC).map((c) => ({ r, c })), true);
+                    packLine(allC.slice(halfC).map((c) => ({ r, c })), false);
+                });
             }
-            return moved > 0;
+
+            board = next;
+            shiftAnim = new Map();
+            movers.forEach(([r, c, dx, dy]) => shiftAnim.set(r + ',' + c, [dx, dy]));
+            return movers.length > 0;
         }
 
         /* 只动牌，不动棋盘背景 */
@@ -1025,23 +1060,19 @@
             });
         }
 
-        const DIR_LABEL = { left: '整体左移', right: '整体右移', up: '整体上移', down: '整体下落', random: '随机平移' };
+        const DIR_LABEL = {
+            left: '整体左移', right: '整体右移', up: '整体上移', down: '整体下落',
+            'split-v': '上下分离', 'split-h': '左右分离',
+            'converge-v': '上下收拢', 'converge-h': '左右收拢',
+        };
 
         function applyMove() {
-            const mv = level.move;
-            if (!mv) return Promise.resolve();
-            const dir = mv === 'random'
-                ? ['left', 'right', 'up', 'down'][randInt(4)]
-                : mv;
-            const want = level.step || 1;
-            const movedAny = shiftBoard(dir, want);
+            const mode = level.move;
+            if (!mode) return Promise.resolve();
+            const movedAny = shiftBoard(mode);
             render();
-            slideAnim();
-            if (!movedAny) {
-                showMsg('这一侧已经贴边，动不了了', false);
-                return lag(60);
-            }
-            return lag(150);
+            if (!movedAny) return lag(40);
+            return slideAnim().then(() => lag(30));
         }
 
         /* ---------- 消除 ---------- */
@@ -2769,16 +2800,29 @@
         '#4dabf7', '#9775fa', '#f065cd', '#c08a5a', '#9aa6b2',
     ];
     const WT_CAP = 4;
-    const WT_LEVELS = [
-        { id: 1, name: '四色入门', colors: 4, extra: 2 },
-        { id: 2, name: '五色', colors: 5, extra: 2 },
-        { id: 3, name: '六色', colors: 6, extra: 2 },
-        { id: 4, name: '六色窄杯', colors: 6, extra: 2, thin: true },
-        { id: 5, name: '七色', colors: 7, extra: 2 },
-        { id: 6, name: '八色', colors: 8, extra: 2 },
-        { id: 7, name: '八色加量', colors: 8, extra: 2, thin: true },
-        { id: 8, name: '九色', colors: 9, extra: 2 },
-    ];
+    /* 70 关：颜色从 4 涨到 10，空杯从 2 个减到 1 个 */
+    const WT_LEVELS = (() => {
+        const list = [];
+        const push = (colors, extra, thin) => {
+            list.push({
+                id: list.length + 1,
+                name: `${colors} 色${extra === 1 ? '·紧' : ''}${thin ? '·窄' : ''}`,
+                colors,
+                extra,
+                thin: !!thin,
+            });
+        };
+        const ramp = (from, to, extra, count, thin) => {
+            for (let i = 0; i < count; i += 1) {
+                const c = Math.round(from + ((to - from) * i) / Math.max(1, count - 1));
+                push(c, extra, thin);
+            }
+        };
+        ramp(4, 8, 2, 40);
+        ramp(6, 8, 2, 15, true);
+        ramp(8, 8, 2, 15);
+        return list;
+    })();
 
     function waterMoves(st, cap) {
         const out = [];
@@ -2858,6 +2902,24 @@
         return null;
     }
 
+    /* 贪心快速判定：能否一路倒完（大色数下比深搜快得多） */
+    function waterGreedy(st, cap) {
+        let cur = st.map((t) => t.slice());
+        const seen = new Set();
+        for (let step = 0; step < 260; step += 1) {
+            if (waterSolved(cur, cap)) return true;
+            const key = cur.map((t) => t.join(',')).sort().join('|');
+            if (seen.has(key)) return false;
+            seen.add(key);
+            const moves = waterMoves(cur, cap);
+            if (!moves.length) return false;
+            moves.sort((a, b) => b.score - a.score);
+            const mv = moves[0];
+            cur = waterApply(cur, mv.i, mv.j, cap);
+        }
+        return false;
+    }
+
     function genTubes(colorsN, extra) {
         for (let tries = 0; tries < 26; tries += 1) {
             const units = [];
@@ -2872,7 +2934,8 @@
             for (let i = 0; i < colorsN; i += 1) tubes.push(units.slice(i * WT_CAP, i * WT_CAP + WT_CAP));
             for (let i = 0; i < extra; i += 1) tubes.push([]);
             if (tubes.some((t) => t.length === WT_CAP && t.every((x) => x === t[0]))) continue;
-            if (!solveWaterPath(tubes.map((t) => t.slice()), WT_CAP, 6000)) continue;
+            if (!waterGreedy(tubes.map((t) => t.slice()), WT_CAP)) continue;
+            if (colorsN <= 7 && !solveWaterPath(tubes.map((t) => t.slice()), WT_CAP, 8000)) continue;
             return tubes;
         }
         const tubes = [];
@@ -3808,7 +3871,7 @@
             factory: createGameMineSweeper,
         },
         {
-            key: 'llk', label: '连连看', icon: '🧩', desc: '36 关闯关，叠层来得更早',
+            key: 'llk', label: '连连看', icon: '🧩', desc: '60 关，叠层关和移动关分开',
             best: () => {
                 const v = Math.min(Math.max(LS.get('llkLevel', 1), 1), LLK_LEVELS.length);
                 return `进度 第 ${v} 关 / ${LLK_LEVELS.length}`;
@@ -3824,7 +3887,7 @@
             factory: createGameMatch3,
         },
         {
-            key: 'water', label: '倒水', icon: '🧪', desc: '颜色分层，倒成一色一杯',
+            key: 'water', label: '倒水', icon: '🧪', desc: '70 关，颜色分层倒成一色一杯',
             best: () => {
                 const v = Math.min(Math.max(LS.get('waterLevel', 1), 1), WT_LEVELS.length);
                 return v >= WT_LEVELS.length ? `第 ${v} 关 / ${WT_LEVELS.length}` : `进度 第 ${v} 关 / ${WT_LEVELS.length}`;
@@ -3911,7 +3974,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.8.0';
+    const MG_VER = '1.9.0';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
@@ -3927,12 +3990,8 @@
     }
 
     function themeSetting() {
-        let v = LS.get('uiTheme', 'light');
-        if (v === 'dark') {
-            v = 'light';
-            LS.set('uiTheme', 'light');
-        }
-        return v === 'light' ? 'light' : 'auto';
+        const v = LS.get('uiTheme', 'light');
+        return (v === 'dark' || v === 'light') ? v : 'auto';
     }
 
     function effectiveTheme() {
@@ -4135,6 +4194,7 @@
                             <span class="lbl">底色</span>
                             <button type="button" class="mgc-theme-pill" data-t="auto">跟随酒馆</button>
                             <button type="button" class="mgc-theme-pill" data-t="light">浅色</button>
+                            <button type="button" class="mgc-theme-pill" data-t="dark">深色</button>
                         </div>
                         <div class="mgc-home" data-role="home"></div>
                     </div>
