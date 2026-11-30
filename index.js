@@ -1574,11 +1574,11 @@
     /* -------------------------------------------------------------- 扫雷 */
 
     const MINE_LEVELS = [
-        { key: 'easy', name: '入门', rows: 8, cols: 8, mines: 8 },
-        { key: 'begin', name: '初级', rows: 9, cols: 9, mines: 10 },
-        { key: 'mid', name: '中级', rows: 12, cols: 12, mines: 22 },
-        { key: 'hard', name: '进阶', rows: 16, cols: 16, mines: 40 },
-        { key: 'expert', name: '专家', rows: 16, cols: 24, mines: 60 },
+        { key: 'easy', name: '入门', rows: 8, cols: 8, mines: 10 },
+        { key: 'begin', name: '初级', rows: 9, cols: 9, mines: 16 },
+        { key: 'mid', name: '中级', rows: 12, cols: 12, mines: 34 },
+        { key: 'hard', name: '进阶', rows: 16, cols: 16, mines: 64 },
+        { key: 'expert', name: '专家', rows: 16, cols: 24, mines: 98 },
     ];
 
     function createGameMineSweeper(view) {
@@ -3908,7 +3908,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.7.7';
+    const MG_VER = '1.7.8';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
@@ -3933,6 +3933,35 @@
         return t === 'auto' ? detectStTheme() : t;
     }
 
+    const THEME_PALETTE = {
+        dark: {
+            '--mgc-surface': '#1b1d24',
+            '--mgc-surface-2': 'rgba(255,255,255,.07)',
+            '--mgc-surface-3': 'rgba(255,255,255,.12)',
+            '--mgc-text': '#e8eaee',
+            '--mgc-border': 'rgba(255,255,255,.16)',
+            '--mgc-dim': 'rgba(232,234,238,.62)',
+        },
+        light: {
+            '--mgc-surface': '#f7f8fa',
+            '--mgc-surface-2': '#ffffff',
+            '--mgc-surface-3': 'rgba(20,24,32,.06)',
+            '--mgc-text': '#1f2430',
+            '--mgc-border': 'rgba(20,24,32,.16)',
+            '--mgc-dim': 'rgba(31,36,48,.62)',
+        },
+    };
+
+    function paintTheme(target, pal) {
+        if (!target) return;
+        Object.keys(pal).forEach((k) => target.style.setProperty(k, pal[k]));
+    }
+
+    function clearTheme(target) {
+        if (!target) return;
+        Object.keys(THEME_PALETTE.dark).forEach((k) => target.style.removeProperty(k));
+    }
+
     function applyTheme() {
         if (!panel) return;
         const t = themeSetting();
@@ -3943,24 +3972,38 @@
         panel.querySelectorAll('[data-role="theme"] .mgc-theme-pill').forEach((b) => {
             b.classList.toggle('on', b.dataset.t === t);
         });
-        /* 跟随酒馆时，把酒馆主题变量搬到遮罩上（遮罩挂在 html 上，继承不到 body 的变量） */
+
+        const inner = panel.querySelector('.mgc-panel');
         if (t === 'auto') {
+            /* 跟随酒馆：把酒馆主题变量搬到遮罩和面板上（遮罩挂在 html 上，继承不到 body 的变量） */
+            clearTheme(panel);
+            clearTheme(inner);
+            if (inner) {
+                inner.style.backgroundColor = '';
+                inner.style.color = '';
+            }
             try {
                 const bs = getComputedStyle(document.body);
-                const pairs = [
-                    ['--SmartThemeBlurTintColor', '--mgc-surface'],
-                    ['--SmartThemeBodyColor', '--mgc-text'],
-                    ['--SmartThemeBorderColor', '--mgc-border'],
-                ];
-                pairs.forEach(([src, dst]) => {
-                    const v = bs.getPropertyValue(src).trim();
-                    if (v) panel.style.setProperty(dst, v);
+                const src = {
+                    '--mgc-surface': '--SmartThemeBlurTintColor',
+                    '--mgc-text': '--SmartThemeBodyColor',
+                    '--mgc-border': '--SmartThemeBorderColor',
+                };
+                Object.keys(src).forEach((dst) => {
+                    const v = bs.getPropertyValue(src[dst]).trim();
+                    if (!v) return;
+                    panel.style.setProperty(dst, v);
+                    if (inner) inner.style.setProperty(dst, v);
                 });
             } catch (err) { /* 忽略 */ }
         } else {
-            panel.style.removeProperty('--mgc-surface');
-            panel.style.removeProperty('--mgc-text');
-            panel.style.removeProperty('--mgc-border');
+            const pal = THEME_PALETTE[t];
+            paintTheme(panel, pal);
+            paintTheme(inner, pal);
+            if (inner) {
+                inner.style.backgroundColor = pal['--mgc-surface'];
+                inner.style.color = pal['--mgc-text'];
+            }
         }
 
         /* 连连看棋盘跟着走 */
