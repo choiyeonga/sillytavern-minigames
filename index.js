@@ -1607,12 +1607,12 @@
     /* -------------------------------------------------------------- 扫雷 */
 
     const MINE_LEVELS = [
-        { key: 'easy', name: '入门', rows: 8, cols: 8, mines: 12 },
-        { key: 'begin', name: '初级', rows: 9, cols: 9, mines: 19 },
-        { key: 'mid', name: '中级', rows: 12, cols: 12, mines: 40 },
-        { key: 'hard', name: '进阶', rows: 16, cols: 16, mines: 76 },
-        { key: 'expert', name: '专家', rows: 16, cols: 24, mines: 130 },
-        { key: 'hell', name: '极限', rows: 20, cols: 15, mines: 110 },
+        { key: 'easy', name: '入门', rows: 10, cols: 10, mines: 20 },
+        { key: 'begin', name: '初级', rows: 12, cols: 12, mines: 33 },
+        { key: 'mid', name: '中级', rows: 16, cols: 16, mines: 62 },
+        { key: 'hard', name: '进阶', rows: 18, cols: 20, mines: 96 },
+        { key: 'expert', name: '专家', rows: 20, cols: 24, mines: 138 },
+        { key: 'hell', name: '极限', rows: 24, cols: 28, mines: 210 },
     ];
 
     function createGameMineSweeper(view) {
@@ -4104,7 +4104,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.9.3';
+    const MG_VER = '1.9.5';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
