@@ -713,10 +713,54 @@
     touch-action: pan-x pan-y;
 }
 
+.mgc-zoom-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin: 6px 2px 2px;
+}
+
+.mgc-zoom-cap {
+    margin-right: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--mgc-dim, rgba(232, 234, 238, 0.62));
+}
+
+.mgc-zoom-btn {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 9px;
+    border: 1px solid var(--mgc-border, rgba(255, 255, 255, 0.16));
+    background: var(--mgc-surface-2, rgba(255, 255, 255, 0.08));
+    color: var(--mgc-text, #e8eaee);
+    font-size: 16px;
+    line-height: 1;
+    font-weight: 700;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mgc-zoom-btn:active {
+    transform: scale(0.94);
+}
+
+.mgc-zoom-val {
+    flex: 0 0 auto;
+    min-width: 38px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--mgc-dim, rgba(232, 234, 238, 0.62));
+}
+
 .mgc-mgrid {
     display: grid;
     grid-template-columns: repeat(var(--mcols, 9), var(--mcell, 28px));
-    gap: 2px;
+    gap: var(--mgap, 2px);
     width: max-content;
     user-select: none;
     -webkit-user-select: none;

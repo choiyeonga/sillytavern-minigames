@@ -1623,7 +1623,7 @@
                     <div class="mgc-stat"><span>用时</span><b data-role="time">0s</b></div>
                     <div class="mgc-grow"></div>
                     <button type="button" class="mgc-mode-btn" data-role="mode" title="点击切换插旗模式" aria-label="切换插旗模式"><span data-role="mode-label">⛏ 挖开</span></button>
-                    <button type="button" class="mgc-btn" data-role="new">重新开始</button>
+                    <button type="button" class="mgc-icon-btn" data-role="new" aria-label="重新开始" title="重新开始">⟳</button>
                 </div>
                 <div class="mgc-chips mgc-chips-row" data-role="levels"></div>
                 <div class="mgc-custom" data-role="custom" hidden>
@@ -1631,6 +1631,12 @@
                     <label>列 <input type="number" data-role="cols" min="5" max="30" inputmode="numeric"></label>
                     <label>雷 <input type="number" data-role="mines" min="1" inputmode="numeric"></label>
                     <button type="button" class="mgc-btn mgc-btn-sm mgc-primary" data-role="custom-start">开始</button>
+                </div>
+                <div class="mgc-zoom-row">
+                    <span class="mgc-zoom-cap">棋盘大小</span>
+                    <button type="button" class="mgc-zoom-btn" data-role="zoom-out" aria-label="缩小棋盘">－</button>
+                    <span class="mgc-zoom-val" data-role="zoom-label">100%</span>
+                    <button type="button" class="mgc-zoom-btn" data-role="zoom-in" aria-label="放大棋盘">＋</button>
                 </div>
                 <div class="mgc-mines-wrap" data-role="wrap">
                     <div class="mgc-mgrid" data-role="grid"></div>
@@ -1646,6 +1652,9 @@
         const timeEl = view.querySelector('[data-role="time"]');
         const msgEl = view.querySelector('[data-role="msg"]');
         const modeBtn = view.querySelector('[data-role="mode"]');
+        const zoomLabel = view.querySelector('[data-role="zoom-label"]');
+        const zoomInBtn = view.querySelector('[data-role="zoom-in"]');
+        const zoomOutBtn = view.querySelector('[data-role="zoom-out"]');
         const customEl = view.querySelector('[data-role="custom"]');
         const rowsInput = view.querySelector('[data-role="rows"]');
         const colsInput = view.querySelector('[data-role="cols"]');
@@ -1666,6 +1675,7 @@
         let sec = 0;
         let timer = null;
         let flagMode = false;
+        let zoom = Math.min(3, Math.max(0.5, Number(LS.get('mineZoom', 1)) || 1));
         let longPressed = false;
         let pressTimer = null;
 
@@ -1710,12 +1720,23 @@
 
         function layout() {
             if (!view.classList.contains('mgc-active')) return;
-            const avail = wrapEl.clientWidth - 12;
-            if (avail <= 0) return;
-            const cell = Math.max(22, Math.min(34, Math.floor(avail / cols)));
+            const avail = wrapEl.clientWidth - 18;
+            const fit = avail > 0 ? Math.min(34, Math.floor(avail / cols)) : 28;
+            const cell = Math.max(12, Math.min(84, Math.round(Math.max(12, fit) * zoom)));
             gridEl.style.setProperty('--mcell', `${cell}px`);
             gridEl.style.setProperty('--mfont', `${Math.round(cell * 0.54)}px`);
+            zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+            gridEl.style.setProperty('--mgap', `${cell >= 30 ? 2 : 1}px`);
         }
+
+        function setZoom(v) {
+            zoom = Math.min(3, Math.max(0.5, Math.round(v * 100) / 100));
+            LS.set('mineZoom', zoom);
+            layout();
+        }
+
+        zoomInBtn.addEventListener('click', () => setZoom(zoom + 0.15));
+        zoomOutBtn.addEventListener('click', () => setZoom(zoom - 0.15));
 
         if (typeof ResizeObserver === 'function') {
             const ro = new ResizeObserver(() => layout());
@@ -3846,6 +3867,8 @@
                 }
                 if (ok) {
                     cols[c] = col.slice(0, col.length - 13);
+                    /* 收走一组后，露出来的那张要自动翻开 */
+                    if (cols[c].length) cols[c][cols[c].length - 1].up = true;
                     removed += 1;
                 }
             }
@@ -4081,7 +4104,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.9.2';
+    const MG_VER = '1.9.3';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
