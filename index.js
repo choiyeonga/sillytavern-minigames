@@ -2406,8 +2406,13 @@
             return { runs, set };
         }
 
+        function icedAt(r, c) {
+            return !!(ice[r] && ice[r][c] > 0);
+        }
+
         function hasMove() {
             const test = (r1, c1, r2, c2) => {
+                if (icedAt(r1, c1) || icedAt(r2, c2)) return false;   /* 冻住的不算可动 */
                 const a = board[r1][c1];
                 const b = board[r2][c2];
                 if (!a || !b) return false;
@@ -2682,6 +2687,12 @@
 
         async function trySwap(a, b) {
             if (busy || done) return;
+            if (icedAt(a.r, a.c) || icedAt(b.r, b.c)) {
+                sel = null;
+                paintSel();
+                flash('结冰的格子冻住了，先敲碎它周围的冰');
+                return;
+            }
             const A = board[a.r][a.c];
             const B = board[b.r][b.c];
             if (!A || !B) return;
@@ -4104,7 +4115,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.9.5';
+    const MG_VER = '1.9.6';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
