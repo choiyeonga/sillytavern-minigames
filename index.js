@@ -1053,6 +1053,640 @@
         };
     }
 
+    /* -------------------------------------------------------------- 数字华容道 */
+    function createGameKlotski(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-kl">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>步数</span><b data-role="moves">0</b></div>
+                    <div class="mgc-stat"><span>用时</span><b data-role="time">0:00</b></div>
+                    <div class="mgc-stat"><span>最佳</span><b data-role="best">—</b></div>
+                    <div class="mgc-grow"></div>
+                    <div class="mgc-seg" data-role="sizes">
+                        <button type="button" data-n="4" class="on">4×4</button>
+                        <button type="button" data-n="5">5×5</button>
+                        <button type="button" data-n="6">6×6</button>
+                    </div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="undo">↶ 撤回</button>
+                    <button type="button" class="mgc-icon-btn" data-role="new" aria-label="重新打乱">⟳</button>
+                </div>
+                <div class="mgc-kl-wrap" data-role="wrap">
+                    <div class="mgc-kl-board" data-role="board"></div>
+                    <div class="mgc-msg" data-role="msg"></div>
+                </div>
+                <p class="mgc-tip">点空格旁边的数字让它滑进去；也可以用方向键，或直接在棋盘上朝想让它滑的方向划一下。把 1、2、3… 按顺序排好、空格回到右下角就完成。</p>
+            </div>`;
+
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const boardEl = view.querySelector('[data-role="board"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const movesEl = view.querySelector('[data-role="moves"]');
+        const timeEl = view.querySelector('[data-role="time"]');
+        const bestEl = view.querySelector('[data-role="best"]');
+        const undoBtn = view.querySelector('[data-role="undo"]');
+        const sizesEl = view.querySelector('[data-role="sizes"]');
+
+        let N = 4;
+        let tiles = [];
+        let moves = 0;
+        let startTs = 0;
+        let timerId = null;
+        let hist = [];
+        let done = false;
+        let cell = 70;
+        let els = new Map();
+        let msgTimer = 0;
+
+        function bestKey() { return `klotskiBest:${N}`; }
+
+        function readBest() { return Number(LS.get(bestKey(), 0)) || 0; }
+
+        function fmt(sec) {
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            return `${m}:${String(s).padStart(2, '0')}`;
+        }
+
+        function elapsed() {
+            return startTs ? Math.floor((Date.now() - startTs) / 1000) : 0;
+        }
+
+        function stopTimer() {
+            if (timerId) clearInterval(timerId);
+            timerId = null;
+        }
+
+        function tickTimer() {
+            timeEl.textContent = fmt(elapsed());
+        }
+
+        function flash(text, hold) {
+            msgEl.innerHTML = text;
+            msgEl.classList.add('mgc-show');
+            clearTimeout(msgTimer);
+            if (!hold) msgTimer = setTimeout(() => msgEl.classList.remove('mgc-show'), 1600);
+        }
+
+        function layout() {
+            const w = Math.max(240, Math.min(430, wrapEl.clientWidth || 320));
+            const gap = 4;
+            const availH = wrapEl.clientHeight > 200
+                ? wrapEl.clientHeight - 12
+                : Math.min(460, Math.max(300, window.innerHeight * 0.52));
+            cell = Math.max(28, Math.min(
+                Math.floor((w - (N + 1) * gap) / N),
+                Math.floor((availH - (N + 1) * gap) / N),
+                76,
+            ));
+            boardEl.style.width = `${N * cell + (N + 1) * gap}px`;
+            boardEl.style.height = `${N * cell + (N + 1) * gap}px`;
+            boardEl.style.setProperty('--kl-gap', gap + 'px');
+            boardEl.style.setProperty('--kl-cell', cell + 'px');
+        }
+
+        function indexOfBlank() { return tiles.indexOf(0); }
+
+        function posOf(idx) {
+            const gap = 4;
+            return {
+                left: gap + (idx % N) * (cell + gap),
+                top: gap + Math.floor(idx / N) * (cell + gap),
+            };
+        }
+
+        function render(animate) {
+            const gap = 4;
+            tiles.forEach((v, idx) => {
+                if (v === 0) return;
+                let el = els.get(v);
+                if (!el) {
+                    el = document.createElement('div');
+                    el.className = 'mgc-kl-t';
+                    el.dataset.v = String(v);
+                    el.textContent = String(v);
+                    boardEl.appendChild(el);
+                    els.set(v, el);
+                }
+                const p = posOf(idx);
+                if (!animate) el.style.transition = 'none';
+                el.style.width = `${cell}px`;
+                el.style.height = `${cell}px`;
+                el.style.left = `${p.left}px`;
+                el.style.top = `${p.top}px`;
+                el.style.fontSize = `${Math.round(cell * 0.36)}px`;
+                if (!animate) {
+                    void el.offsetWidth;
+                    el.style.transition = '';
+                }
+            });
+            movesEl.textContent = String(moves);
+            undoBtn.disabled = !hist.length || done;
+        }
+
+        function shuffle() {
+            tiles = [];
+            for (let i = 0; i < N * N - 1; i += 1) tiles.push(i + 1);
+            tiles.push(0);
+            let blank = N * N - 1;
+            let last = -1;
+            const steps = N === 4 ? 1200 : N === 5 ? 2000 : 2800;
+            for (let i = 0; i < steps; i += 1) {
+                const nb = [];
+                const r = Math.floor(blank / N);
+                const c = blank % N;
+                if (r > 0) nb.push(blank - N);
+                if (r < N - 1) nb.push(blank + N);
+                if (c > 0) nb.push(blank - 1);
+                if (c < N - 1) nb.push(blank + 1);
+                let pick = nb[randInt(nb.length)];
+                if (nb.length > 1 && pick === last) pick = nb[(nb.indexOf(pick) + 1) % nb.length];
+                const t = tiles[blank];
+                tiles[blank] = tiles[pick];
+                tiles[pick] = t;
+                last = blank;
+                blank = pick;
+            }
+            if (isSolved()) {
+                /* 极少数情况打乱回到完成态，再走一步 */
+                const b = indexOfBlank();
+                const nb = b > 0 ? b - 1 : b + 1;
+                const t = tiles[b];
+                tiles[b] = tiles[nb];
+                tiles[nb] = t;
+            }
+        }
+
+        function isSolved() {
+            for (let i = 0; i < N * N - 1; i += 1) if (tiles[i] !== i + 1) return false;
+            return tiles[N * N - 1] === 0;
+        }
+
+        function startGame(keepSize) {
+            if (!keepSize) { /* 尺寸不变 */ }
+            stopTimer();
+            done = false;
+            moves = 0;
+            hist = [];
+            startTs = 0;
+            timeEl.textContent = '0:00';
+            els.forEach((el) => el.remove());
+            els = new Map();
+            boardEl.innerHTML = '';
+            shuffle();
+            layout();
+            render(false);
+            bestEl.textContent = readBest() ? `${readBest()} 步` : '—';
+            msgEl.classList.remove('mgc-show');
+            undoBtn.disabled = true;
+        }
+
+        function moveTile(idx) {
+            if (done) return false;
+            const blank = indexOfBlank();
+            const r1 = Math.floor(idx / N);
+            const c1 = idx % N;
+            const r2 = Math.floor(blank / N);
+            const c2 = blank % N;
+            if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return false;
+            tiles[blank] = tiles[idx];
+            tiles[idx] = 0;
+            moves += 1;
+            hist.push({ from: idx, to: blank });
+            if (hist.length > 200) hist.shift();
+            if (!startTs) {
+                startTs = Date.now();
+                stopTimer();
+                timerId = setInterval(tickTimer, 1000);
+            }
+            render(true);
+            checkWin();
+            return true;
+        }
+
+        /* 方向：数字滑动的方向 */
+        function slideDir(dir) {
+            const blank = indexOfBlank();
+            const r = Math.floor(blank / N);
+            const c = blank % N;
+            let idx = -1;
+            if (dir === 'left') idx = c < N - 1 ? blank + 1 : -1;
+            if (dir === 'right') idx = c > 0 ? blank - 1 : -1;
+            if (dir === 'up') idx = r < N - 1 ? blank + N : -1;
+            if (dir === 'down') idx = r > 0 ? blank - N : -1;
+            if (idx < 0) return;
+            moveTile(idx);
+        }
+
+        function checkWin() {
+            if (!isSolved()) return;
+            done = true;
+            stopTimer();
+            const sec = elapsed();
+            const best = readBest();
+            const isBest = !best || moves < best;
+            if (isBest) LS.set(bestKey(), moves);
+            bestEl.textContent = `${moves} 步`;
+            flash(`<span>🎉 ${N}×${N} 完成 · ${moves} 步 · ${fmt(sec)}${isBest ? ' · 新纪录' : ''}</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">再来一局</button>`, true);
+            undoBtn.disabled = true;
+        }
+
+        boardEl.addEventListener('click', (e) => {
+            const t = e.target.closest('.mgc-kl-t');
+            if (!t) return;
+            const idx = tiles.indexOf(Number(t.dataset.v));
+            moveTile(idx);
+        });
+
+        msgEl.addEventListener('click', (e) => {
+            if (!e.target.closest('button[data-act]')) return;
+            msgEl.classList.remove('mgc-show');
+            startGame(true);
+        });
+
+        undoBtn.addEventListener('click', () => {
+            if (!hist.length || done) return;
+            const last = hist.pop();
+            tiles[last.from] = tiles[last.to];
+            tiles[last.to] = 0;
+            moves = Math.max(0, moves - 1);
+            render(true);
+        });
+
+        sizesEl.addEventListener('click', (e) => {
+            const b = e.target.closest('button[data-n]');
+            if (!b) return;
+            N = Number(b.dataset.n);
+            sizesEl.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+            startGame(true);
+        });
+
+        view.querySelector('[data-role="new"]').addEventListener('click', () => startGame(true));
+
+        /* 滑动 */
+        let sx = 0; let sy = 0; let tracking = false;
+        boardEl.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; tracking = true; });
+        boardEl.addEventListener('pointerup', (e) => {
+            if (!tracking) return;
+            tracking = false;
+            const dx = e.clientX - sx;
+            const dy = e.clientY - sy;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+            slideDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+        });
+
+        const onResize = () => {
+            if (!view.classList.contains('mgc-active')) return;
+            layout();
+            render(false);
+        };
+        window.addEventListener('resize', onResize);
+
+        function onKey(e) {
+            const map = {
+                ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+                a: 'left', d: 'right', w: 'up', s: 'down',
+                A: 'left', D: 'right', W: 'up', S: 'down',
+            };
+            const dir = map[e.key];
+            if (!dir) return false;
+            slideDir(dir);
+            return true;
+        }
+
+        startGame(false);
+
+        if (window.__MGC_DEBUG) {
+            window.__klotski = {
+                info: () => ({ N, moves, done, tiles: tiles.slice() }),
+                set: (arr) => {
+                    tiles = arr.slice();
+                    moves = 0;
+                    done = false;
+                    hist = [];
+                    stopTimer();
+                    startTs = 0;
+                    timeEl.textContent = '0:00';
+                    els.forEach((el) => el.remove());
+                    els = new Map();
+                    boardEl.innerHTML = '';
+                    layout();
+                    render(false);
+                },
+                moveTile,
+            };
+        }
+
+        return {
+            activate() { requestAnimationFrame(() => { layout(); render(false); }); },
+            deactivate() { stopTimer(); },
+            onKey,
+        };
+    }
+
+    /* -------------------------------------------------------------- 1010! */
+    function createGameT1010(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-t1010">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>分数</span><b data-role="score">0</b></div>
+                    <div class="mgc-stat"><span>最高</span><b data-role="best">0</b></div>
+                    <div class="mgc-stat"><span>消行</span><b data-role="lines">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">重新开始</button>
+                </div>
+                <div class="mgc-t1010-wrap" data-role="wrap">
+                    <div class="mgc-t1010-board" data-role="board"></div>
+                    <div class="mgc-msg" data-role="msg"></div>
+                </div>
+                <div class="mgc-t1010-tray" data-role="tray"></div>
+                <p class="mgc-tip">先点下面三个方块里的一个选中它，再点棋盘上要放的格子（方块以点到的那格为左上角）。整行或整列填满就会消除。</p>
+            </div>`;
+
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const boardEl = view.querySelector('[data-role="board"]');
+        const trayEl = view.querySelector('[data-role="tray"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const scoreEl = view.querySelector('[data-role="score"]');
+        const bestEl = view.querySelector('[data-role="best"]');
+        const linesEl = view.querySelector('[data-role="lines"]');
+
+        const SIZE = 10;
+        const COLORS = ['#7aa7ff', '#69c98d', '#f0a44b', '#e8779b', '#8f7bf0'];
+        const SHAPES = [
+            [[0, 0]],
+            [[0, 0], [0, 1]],
+            [[0, 0], [0, 1], [0, 2]],
+            [[0, 0], [0, 1], [0, 2], [0, 3]],
+            [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]],
+            [[0, 0], [1, 0]],
+            [[0, 0], [1, 0], [2, 0]],
+            [[0, 0], [1, 0], [2, 0], [3, 0]],
+            [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]],
+            [[0, 0], [0, 1], [1, 0], [1, 1]],
+            [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]],
+            [[0, 0], [0, 1], [1, 0]],
+            [[0, 1], [1, 0], [1, 1]],
+            [[0, 0], [1, 0], [1, 1]],
+            [[0, 0], [0, 1], [1, 1]],
+            [[0, 1], [0, 2], [1, 0], [1, 1], [1, 2]],
+            [[0, 0], [0, 1], [0, 2], [1, 1], [1, 2]],
+            [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1]],
+            [[0, 0], [0, 1], [1, 1], [1, 2]],
+            [[0, 1], [0, 2], [1, 0], [1, 1]],
+        ];
+
+        let grid = [];
+        let tray = [];
+        let sel = -1;
+        let score = 0;
+        let lines = 0;
+        let cell = 33;
+        let over = false;
+        let busy = false;
+        let msgTimer = 0;
+        let best = Math.max(0, Number(LS.get('t1010Best', 0)) || 0);
+
+        bestEl.textContent = String(best);
+
+        function flash(text, hold) {
+            msgEl.innerHTML = text;
+            msgEl.classList.add('mgc-show');
+            clearTimeout(msgTimer);
+            if (!hold) msgTimer = setTimeout(() => msgEl.classList.remove('mgc-show'), 1500);
+        }
+
+        function shapeBounds(shape) {
+            let r = 0;
+            let c = 0;
+            shape.forEach(([sr, sc]) => {
+                r = Math.max(r, sr);
+                c = Math.max(c, sc);
+            });
+            return { rows: r + 1, cols: c + 1 };
+        }
+
+        function makePiece() {
+            const shape = SHAPES[randInt(SHAPES.length)];
+            return { shape, color: COLORS[randInt(COLORS.length)], used: false };
+        }
+
+        function refillTray() {
+            tray = [makePiece(), makePiece(), makePiece()];
+            sel = -1;
+            renderTray();
+        }
+
+        function layout() {
+            const w = Math.max(240, Math.min(430, wrapEl.clientWidth || 320));
+            cell = Math.max(24, Math.floor((w - 26) / SIZE));
+            boardEl.style.setProperty('--t-cell', cell + 'px');
+        }
+
+        function renderBoard() {
+            boardEl.innerHTML = '';
+            for (let r = 0; r < SIZE; r += 1) {
+                for (let c = 0; c < SIZE; c += 1) {
+                    const d = document.createElement('div');
+                    const v = grid[r][c];
+                    d.className = 'mgc-t1010-cell' + (v ? ' fill' : '');
+                    d.dataset.r = String(r);
+                    d.dataset.c = String(c);
+                    if (v) d.style.background = v;
+                    boardEl.appendChild(d);
+                }
+            }
+        }
+
+        function renderTray() {
+            trayEl.innerHTML = '';
+            tray.forEach((p, i) => {
+                const slot = document.createElement('button');
+                slot.type = 'button';
+                slot.className = 'mgc-t1010-slot' + (p.used ? ' used' : '') + (i === sel ? ' sel' : '');
+                slot.dataset.i = String(i);
+                if (!p.used) {
+                    const b = shapeBounds(p.shape);
+                    const mini = document.createElement('div');
+                    mini.className = 'mgc-t1010-mini';
+                    mini.style.gridTemplateColumns = `repeat(${b.cols}, 1fr)`;
+                    mini.style.gridTemplateRows = `repeat(${b.rows}, 1fr)`;
+                    for (let r = 0; r < b.rows; r += 1) {
+                        for (let c = 0; c < b.cols; c += 1) {
+                            const on = p.shape.some(([sr, sc]) => sr === r && sc === c);
+                            const d = document.createElement('div');
+                            d.className = 'mgc-t1010-dot' + (on ? ' on' : '');
+                            if (on) d.style.background = p.color;
+                            mini.appendChild(d);
+                        }
+                    }
+                    slot.appendChild(mini);
+                }
+                trayEl.appendChild(slot);
+            });
+        }
+
+        function canPlace(shape, r0, c0) {
+            return shape.every(([sr, sc]) => {
+                const r = r0 + sr;
+                const c = c0 + sc;
+                return r >= 0 && r < SIZE && c >= 0 && c < SIZE && !grid[r][c];
+            });
+        }
+
+        function fitsAnywhere(p) {
+            const b = shapeBounds(p.shape);
+            for (let r = 0; r <= SIZE - b.rows; r += 1) {
+                for (let c = 0; c <= SIZE - b.cols; c += 1) {
+                    if (canPlace(p.shape, r, c)) return true;
+                }
+            }
+            return false;
+        }
+
+        function clearLines() {
+            const rows = [];
+            const cols = [];
+            for (let r = 0; r < SIZE; r += 1) {
+                if (grid[r].every((v) => v)) rows.push(r);
+            }
+            for (let c = 0; c < SIZE; c += 1) {
+                let full = true;
+                for (let r = 0; r < SIZE; r += 1) if (!grid[r][c]) { full = false; break; }
+                if (full) cols.push(c);
+            }
+            if (!rows.length && !cols.length) return 0;
+            rows.forEach((r) => { for (let c = 0; c < SIZE; c += 1) grid[r][c] = ''; });
+            cols.forEach((c) => { for (let r = 0; r < SIZE; r += 1) grid[r][c] = ''; });
+            const n = rows.length + cols.length;
+            lines += n;
+            linesEl.textContent = String(lines);
+            score += n * 100 + (n > 1 ? (n - 1) * 50 : 0);
+            scoreEl.textContent = String(score);
+            return n;
+        }
+
+        function endGame() {
+            over = true;
+            if (score > best) {
+                best = score;
+                LS.set('t1010Best', best);
+                bestEl.textContent = String(best);
+            }
+            flash(`<span>放不下了 · 本局 ${score} 分 · 消了 ${lines} 行</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">再来一局</button>`, true);
+        }
+
+        function place(idx, r0, c0) {
+            if (over || busy) return;
+            const p = tray[idx];
+            if (!p || p.used) return;
+            if (!canPlace(p.shape, r0, c0)) {
+                flash('这里放不下');
+                return;
+            }
+            p.used = true;
+            sel = -1;
+            let count = 0;
+            p.shape.forEach(([sr, sc]) => {
+                grid[r0 + sr][c0 + sc] = p.color;
+                count += 1;
+            });
+            score += count;
+            scoreEl.textContent = String(score);
+            renderBoard();
+            renderTray();
+            const cleared = clearLines();
+            if (cleared) {
+                busy = true;
+                setTimeout(() => {
+                    renderBoard();
+                    busy = false;
+                    afterTurn();
+                }, 160);
+            } else {
+                afterTurn();
+            }
+        }
+
+        function afterTurn() {
+            if (tray.every((p) => p.used)) refillTray();
+            const alive = tray.filter((p) => !p.used);
+            if (!alive.length) return;
+            if (!alive.some((p) => fitsAnywhere(p))) endGame();
+        }
+
+        function startGame() {
+            over = false;
+            busy = false;
+            score = 0;
+            lines = 0;
+            grid = [];
+            for (let r = 0; r < SIZE; r += 1) {
+                const row = [];
+                for (let c = 0; c < SIZE; c += 1) row.push('');
+                grid.push(row);
+            }
+            scoreEl.textContent = '0';
+            linesEl.textContent = '0';
+            msgEl.classList.remove('mgc-show');
+            layout();
+            renderBoard();
+            refillTray();
+        }
+
+        trayEl.addEventListener('click', (e) => {
+            const slot = e.target.closest('.mgc-t1010-slot');
+            if (!slot || over) return;
+            const i = Number(slot.dataset.i);
+            if (tray[i] && tray[i].used) return;
+            sel = sel === i ? -1 : i;
+            renderTray();
+        });
+
+        boardEl.addEventListener('click', (e) => {
+            const c = e.target.closest('.mgc-t1010-cell');
+            if (!c || over) return;
+            if (sel < 0) {
+                flash('先点下面选一个方块');
+                return;
+            }
+            const r = Number(c.dataset.r);
+            const col = Number(c.dataset.c);
+            place(sel, r, col);
+        });
+
+        msgEl.addEventListener('click', (e) => {
+            if (!e.target.closest('button[data-act]')) return;
+            msgEl.classList.remove('mgc-show');
+            startGame();
+        });
+
+        view.querySelector('[data-role="new"]').addEventListener('click', () => startGame());
+
+        const onResize = () => {
+            if (!view.classList.contains('mgc-active')) return;
+            layout();
+            renderBoard();
+        };
+        window.addEventListener('resize', onResize);
+
+        function onKey(e) {
+            if (e.key === 'Escape' && sel >= 0) {
+                sel = -1;
+                renderTray();
+                return true;
+            }
+            return false;
+        }
+
+        startGame();
+
+        return {
+            activate() { requestAnimationFrame(() => { layout(); renderBoard(); }); },
+            deactivate() {},
+            onKey,
+        };
+    }
+
     /* -------------------------------------------------------------- 连连看 */
 
     /* 图案池：六类同一画风（水果 / 蔬菜 / 小动物 / 甜点 / 饮品零食），按关卡逐批登场 */
@@ -3707,24 +4341,24 @@
     /* tiles 一定是 3 的倍数；layers 越多越叠；undoS / shuffles 是本关道具次数 */
     const PILE_LEVELS = (() => {
         const list = [
-            { tiles: 24, types: 4, layers: 1, cols: 5, rows: 5, undoS: 3, shuffles: 2 },
-            { tiles: 33, types: 5, layers: 2, cols: 5, rows: 5, undoS: 3, shuffles: 2 },
-            { tiles: 42, types: 6, layers: 2, cols: 6, rows: 5, undoS: 3, shuffles: 1 },
-            { tiles: 54, types: 6, layers: 3, cols: 6, rows: 6, undoS: 2, shuffles: 1 },
-            { tiles: 63, types: 7, layers: 3, cols: 6, rows: 6, undoS: 2, shuffles: 1 },
-            { tiles: 72, types: 8, layers: 3, cols: 7, rows: 6, undoS: 2, shuffles: 1 },
-            { tiles: 84, types: 8, layers: 4, cols: 7, rows: 7, undoS: 2, shuffles: 1 },
-            { tiles: 96, types: 9, layers: 4, cols: 7, rows: 7, undoS: 2, shuffles: 1 },
-            { tiles: 108, types: 10, layers: 4, cols: 8, rows: 7, undoS: 1, shuffles: 1 },
-            { tiles: 120, types: 12, layers: 5, cols: 8, rows: 8, undoS: 1, shuffles: 1 },
+            { tiles: 24, types: 4, layers: 1, cols: 6, rows: 6, undoS: 3, shuffles: 2 },
+            { tiles: 36, types: 5, layers: 2, cols: 6, rows: 6, undoS: 3, shuffles: 2 },
+            { tiles: 48, types: 6, layers: 2, cols: 7, rows: 7, undoS: 3, shuffles: 1 },
+            { tiles: 60, types: 6, layers: 3, cols: 7, rows: 7, undoS: 2, shuffles: 1 },
+            { tiles: 66, types: 7, layers: 3, cols: 7, rows: 7, undoS: 2, shuffles: 1 },
+            { tiles: 72, types: 8, layers: 4, cols: 8, rows: 8, undoS: 2, shuffles: 1 },
+            { tiles: 84, types: 8, layers: 4, cols: 8, rows: 8, undoS: 2, shuffles: 1 },
+            { tiles: 96, types: 9, layers: 5, cols: 8, rows: 8, undoS: 2, shuffles: 1 },
+            { tiles: 108, types: 10, layers: 5, cols: 9, rows: 9, undoS: 1, shuffles: 1 },
+            { tiles: 120, types: 12, layers: 6, cols: 9, rows: 9, undoS: 1, shuffles: 1 },
         ];
         for (let i = 11; i <= 30; i += 1) {
             list.push({
-                tiles: Math.min(180, 120 + (i - 10) * 3),
+                tiles: Math.min(216, 126 + (i - 10) * 6),
                 types: Math.min(18, 12 + Math.floor((i - 10) / 3)),
-                layers: Math.min(6, 5 + Math.floor((i - 11) / 6)),
-                cols: i >= 24 ? 8 : 7,
-                rows: 8,
+                layers: Math.min(10, 6 + Math.floor((i - 11) / 3)),
+                cols: i >= 22 ? 10 : 9,
+                rows: i >= 22 ? 10 : 9,
                 undoS: i <= 14 ? 1 : 0,
                 shuffles: i <= 17 ? 1 : 0,
             });
@@ -3738,11 +4372,11 @@
         return {
             id: 0,
             name: '无尽',
-            tiles: Math.min(180, 96 + stage * 9),
+            tiles: Math.min(240, 96 + stage * 9),
             types: Math.min(18, 6 + Math.floor(stage / 2)),
-            layers: Math.min(6, 3 + Math.floor(stage / 3)),
-            cols: 7,
-            rows: 8,
+            layers: Math.min(10, 3 + Math.floor(stage / 2)),
+            cols: stage >= 4 ? 10 : 9,
+            rows: stage >= 4 ? 10 : 9,
             undoS: 2,
             shuffles: stage % 4 === 0 ? 1 : 0,
         };
@@ -3807,8 +4441,12 @@
             endlessBtn.textContent = mode === 'endless' ? '♾ 退出' : '♾ 无尽';
             endlessBtn.classList.toggle('on', mode === 'endless');
             leftEl.textContent = String(tiles.filter((t) => !t.gone).length);
-            undoBtn.textContent = `↶ 撤销 ${undoLeft}`;
-            shuffleBtn.textContent = `🔀 洗牌 ${shuffleLeft}`;
+            undoBtn.textContent = `↶ ${undoLeft}`;
+            undoBtn.setAttribute('aria-label', `撤销 ${undoLeft} 次`);
+            undoBtn.title = `撤销（还剩 ${undoLeft} 次）`;
+            shuffleBtn.textContent = `🔀 ${shuffleLeft}`;
+            shuffleBtn.setAttribute('aria-label', `洗牌 ${shuffleLeft} 次`);
+            shuffleBtn.title = `洗牌（还剩 ${shuffleLeft} 次）`;
             undoBtn.disabled = undoLeft <= 0 || !history.length || busy;
             shuffleBtn.disabled = shuffleLeft <= 0 || busy;
         }
@@ -3827,7 +4465,7 @@
             const cols = cfg.cols;
             const rows = cfg.rows;
             const w = wrapEl.clientWidth || 340;
-            cell = Math.max(26, Math.min(56, Math.floor((w - 10) / (cols + 0.5))));
+            cell = Math.max(20, Math.min(40, Math.floor((w - 8) / (cols + 0.5))));
             const bw = cols * cell + cell * 0.5;
             const bh = rows * cell + cell * 0.45;
             boardEl.style.width = `${bw}px`;
@@ -3872,8 +4510,8 @@
                     cells[i] = cells[j];
                     cells[j] = tmp;
                 }
-                const shiftX = (l % 2) * cell * 0.42;
-                const shiftY = (l % 3) * cell * 0.3;
+                const shiftX = (l % 3) * cell * 0.26;
+                const shiftY = (l % 4) * cell * 0.2;
                 const count = perLayer[l];
                 for (let i = 0; i < count && i < cells.length; i += 1) {
                     const [c, r] = cells[i];
@@ -4476,6 +5114,22 @@
             factory: createGameFlappy,
         },
         {
+            key: 'klotski', label: '数字华容道', icon: '🔢', desc: '滑动数字，1 到 N 归位',
+            best: () => {
+                const b4 = Number(LS.get('klotskiBest:4', 0)) || 0;
+                return b4 ? `4×4 最佳 ${b4} 步` : '还没通关';
+            },
+            factory: createGameKlotski,
+        },
+        {
+            key: 't1010', label: '1010!', icon: '🧱', desc: '摆方块凑满行和列',
+            best: () => {
+                const b = Math.max(0, Number(LS.get('t1010Best', 0)) || 0);
+                return b ? `最高 ${b} 分` : '还没开始';
+            },
+            factory: createGameT1010,
+        },
+        {
             key: 'mines', label: '扫雷', icon: '🚩', desc: '长按插旗，避开所有雷',
             best: () => {
                 const lv = LS.get('mineLevel', 'begin');
@@ -4509,7 +5163,7 @@
             factory: createGameWater,
         },
         {
-            key: 'pile', label: '堆叠三消', icon: '🧺', desc: '30 关 + 无尽，七槽压力三张同消',
+            key: 'pile', label: '堆叠三消', icon: '🧺', desc: '30 关 + 无尽，最多 10 层叠三张同消',
             best: () => {
                 const v = Math.min(Math.max(LS.get('pileLevel', 1), 1), PILE_LEVELS.length);
                 return `进度 第 ${v} 关 / ${PILE_LEVELS.length}`;
@@ -4547,6 +5201,13 @@
         'g2048': 'g2048',
         'snake': 'snake',
         'flappy': 'flappy',
+        'klotski': 'klotski',
+        'huarong': 'klotski',
+        '数字华容道': 'klotski',
+        '华容道': 'klotski',
+        '1010': 't1010',
+        't1010': 't1010',
+        '1010!': 't1010',
         'flap': 'flappy',
         'bird': 'flappy',
         '小鸟': 'flappy',
@@ -4595,7 +5256,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.10.0';
+    const MG_VER = '1.11.0';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
@@ -4610,15 +5271,64 @@
         return 'dark';
     }
 
+    const SKINS = {
+        auto: { label: '跟随酒馆', mode: '' },
+        light: { label: '浅色', mode: 'light' },
+        dark: { label: '深色', mode: 'dark' },
+        mono: { label: '黑白像素', mode: 'light' },
+        spring: { label: '春野物语', mode: 'light' },
+        night: { label: '霓虹游戏舱', mode: 'dark' },
+        card: { label: '红黑牌剧场', mode: 'dark' },
+    };
+
+    const SKIN_PALETTES = {
+        mono: {
+            '--mgc-surface': '#f2f2f2',
+            '--mgc-surface-2': '#ffffff',
+            '--mgc-surface-3': 'rgba(0,0,0,.08)',
+            '--mgc-text': '#111111',
+            '--mgc-border': 'rgba(0,0,0,.32)',
+            '--mgc-dim': 'rgba(17,17,17,.58)',
+            '--mgc-accent': '#111111',
+        },
+        spring: {
+            '--mgc-surface': '#edf5e8',
+            '--mgc-surface-2': '#fbfff8',
+            '--mgc-surface-3': 'rgba(44,92,50,.09)',
+            '--mgc-text': '#1e3322',
+            '--mgc-border': 'rgba(44,92,50,.22)',
+            '--mgc-dim': 'rgba(30,51,34,.6)',
+            '--mgc-accent': '#3f8f5a',
+        },
+        night: {
+            '--mgc-surface': '#141a26',
+            '--mgc-surface-2': 'rgba(120,180,255,.10)',
+            '--mgc-surface-3': 'rgba(120,180,255,.16)',
+            '--mgc-text': '#e6ecff',
+            '--mgc-border': 'rgba(160,200,255,.24)',
+            '--mgc-dim': 'rgba(230,236,255,.6)',
+            '--mgc-accent': '#4fc3f7',
+        },
+        card: {
+            '--mgc-surface': '#1a1114',
+            '--mgc-surface-2': 'rgba(255,235,220,.07)',
+            '--mgc-surface-3': 'rgba(255,235,220,.13)',
+            '--mgc-text': '#f2e5d8',
+            '--mgc-border': 'rgba(255,220,200,.24)',
+            '--mgc-dim': 'rgba(242,229,216,.6)',
+            '--mgc-accent': '#c8102e',
+        },
+    };
+
     function themeSetting() {
         const v = LS.get('uiTheme', 'light');
-        if (v === 'dark' || v === 'light') return v;
-        return v === 'auto' ? 'auto' : 'light';
+        return Object.prototype.hasOwnProperty.call(SKINS, v) ? v : 'light';
     }
 
     function effectiveTheme() {
         const t = themeSetting();
-        return t === 'auto' ? detectStTheme() : t;
+        if (t === 'auto') return detectStTheme();
+        return SKINS[t] && SKINS[t].mode === 'dark' ? 'dark' : 'light';
     }
 
     const THEME_PALETTE = {
@@ -4629,6 +5339,7 @@
             '--mgc-text': '#e8eaee',
             '--mgc-border': 'rgba(255,255,255,.16)',
             '--mgc-dim': 'rgba(232,234,238,.62)',
+            '--mgc-accent': '#5b9bff',
         },
         light: {
             '--mgc-surface': '#f7f8fa',
@@ -4637,6 +5348,7 @@
             '--mgc-text': '#1f2430',
             '--mgc-border': 'rgba(20,24,32,.16)',
             '--mgc-dim': 'rgba(31,36,48,.62)',
+            '--mgc-accent': '#5b9bff',
         },
     };
 
@@ -4654,12 +5366,12 @@
         if (!panel) return;
         const t = themeSetting();
         const eff = effectiveTheme();
-        panel.classList.toggle('mgc-t-dark', t === 'dark');
-        panel.classList.toggle('mgc-t-light', t === 'light');
+        panel.classList.toggle('mgc-t-dark', eff === 'dark');
+        panel.classList.toggle('mgc-t-light', eff === 'light');
+        Object.keys(SKINS).forEach((k) => panel.classList.toggle('mgc-skin-' + k, k === t));
         panel.setAttribute('data-eff', eff);
-        panel.querySelectorAll('[data-role="theme"] .mgc-theme-pill').forEach((b) => {
-            b.classList.toggle('on', b.dataset.t === t);
-        });
+        const sel = panel.querySelector('[data-role="themeSel"]');
+        if (sel && sel.value !== t) sel.value = t;
 
         const inner = panel.querySelector('.mgc-panel');
         if (t === 'auto') {
@@ -4685,7 +5397,7 @@
                 });
             } catch (err) { /* 忽略 */ }
         } else {
-            const pal = THEME_PALETTE[t];
+            const pal = Object.assign({}, THEME_PALETTE[eff], SKIN_PALETTES[t] || {});
             paintTheme(panel, pal);
             paintTheme(inner, pal);
             if (inner) {
@@ -4813,10 +5525,16 @@
                 <div class="mgc-body">
                     <div class="mgc-view mgc-view-home mgc-active" data-view="${HOME}">
                         <div class="mgc-theme-row" data-role="theme">
-                            <span class="lbl">底色</span>
-                            <button type="button" class="mgc-theme-pill" data-t="auto">跟随酒馆</button>
-                            <button type="button" class="mgc-theme-pill" data-t="light">浅色</button>
-                            <button type="button" class="mgc-theme-pill" data-t="dark">深色</button>
+                            <span class="lbl">皮肤</span>
+                            <select class="mgc-theme-select" data-role="themeSel" aria-label="面板皮肤">
+                                <option value="auto">跟随酒馆</option>
+                                <option value="light">浅色</option>
+                                <option value="dark">深色</option>
+                                <option value="mono">黑白像素</option>
+                                <option value="spring">春野物语</option>
+                                <option value="night">霓虹游戏舱</option>
+                                <option value="card">红黑牌剧场</option>
+                            </select>
                         </div>
                         <div class="mgc-home" data-role="home"></div>
                     </div>
@@ -4832,10 +5550,8 @@
             closePanel();
         });
 
-        root.querySelector('[data-role="theme"]').addEventListener('click', (e) => {
-            const btn = e.target.closest('.mgc-theme-pill');
-            if (!btn) return;
-            LS.set('uiTheme', btn.dataset.t);
+        root.querySelector('[data-role="themeSel"]').addEventListener('change', (e) => {
+            LS.set('uiTheme', e.target.value);
             applyTheme();
         });
 

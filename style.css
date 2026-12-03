@@ -443,6 +443,173 @@
     z-index: 2;
 }
 
+/* -------------------------------------------------------------- 数字华容道 */
+
+.mgc-kl-wrap {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 6px 0 4px;
+}
+
+.mgc-kl-board {
+    position: relative;
+    margin: 0 auto;
+    border-radius: 12px;
+    background: var(--mgc-surface-3, rgba(127, 127, 127, 0.16));
+}
+
+.mgc-kl-t {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #1f2430;
+    background: #ffffff;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18), 0 4px 8px rgba(0, 0, 0, 0.12);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: left 0.12s ease, top 0.12s ease;
+}
+
+.mgc-overlay[data-eff="dark"] .mgc-kl-t {
+    color: #e8eaee;
+    background: #2a2f3c;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.mgc-kl .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    max-width: 92%;
+    border-radius: 14px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(10, 14, 20, 0.86);
+    z-index: 5;
+    pointer-events: none;
+}
+
+.mgc-kl .mgc-msg.mgc-show { display: flex; }
+.mgc-kl .mgc-msg button { pointer-events: auto; }
+
+/* -------------------------------------------------------------- 1010! */
+
+.mgc-t1010-wrap {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 6px 0 2px;
+}
+
+.mgc-t1010-board {
+    display: grid;
+    grid-template-columns: repeat(10, var(--t-cell, 33px));
+    grid-template-rows: repeat(10, var(--t-cell, 33px));
+    gap: 2px;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--mgc-surface-3, rgba(127, 127, 127, 0.16));
+}
+
+.mgc-t1010-cell {
+    border-radius: 4px;
+    background: var(--mgc-surface-2, rgba(255, 255, 255, 0.08));
+    cursor: pointer;
+}
+
+.mgc-t1010-cell.fill {
+    border-radius: 5px;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+}
+
+.mgc-t1010-tray {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0 2px;
+    flex: 0 0 auto;
+}
+
+.mgc-t1010-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 66px;
+    height: 60px;
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--mgc-border, rgba(255, 255, 255, 0.2));
+    background: var(--mgc-surface-2, rgba(255, 255, 255, 0.08));
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mgc-t1010-slot.sel {
+    border-color: var(--mgc-accent, #5b9bff);
+    box-shadow: 0 0 0 2px var(--mgc-accent, #5b9bff);
+}
+
+.mgc-t1010-slot.used { opacity: 0.28; }
+
+.mgc-t1010-mini {
+    display: grid;
+    gap: 1px;
+    width: 100%;
+    height: 100%;
+    place-items: center;
+}
+
+.mgc-t1010-dot {
+    width: 100%;
+    height: 100%;
+    border-radius: 3px;
+    background: transparent;
+}
+
+.mgc-t1010 .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 40%;
+    transform: translate(-50%, -40%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    max-width: 92%;
+    border-radius: 14px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(10, 14, 20, 0.86);
+    z-index: 5;
+    pointer-events: none;
+}
+
+.mgc-t1010 .mgc-msg.mgc-show { display: flex; }
+.mgc-t1010 .mgc-msg button { pointer-events: auto; }
+
 /* -------------------------------------------------------------- 像素小鸟 */
 
 .mgc-flappy .mgc-canvas-wrap {
@@ -1373,10 +1540,35 @@
 }
 
 .mgc-theme-pill.on {
-    background: #5b9bff;
-    border-color: #5b9bff;
+    background: var(--mgc-accent, #5b9bff);
+    border-color: var(--mgc-accent, #5b9bff);
     color: #fff;
 }
+
+.mgc-theme-select {
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--mgc-border, rgba(255, 255, 255, 0.2));
+    background: var(--mgc-surface-3, rgba(127, 127, 127, 0.16));
+    color: var(--mgc-text, inherit);
+    font-size: 11px;
+    font-family: inherit;
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 20px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 10px) 50%, calc(100% - 6px) 50%;
+    background-size: 4px 4px, 4px 4px;
+    background-repeat: no-repeat;
+}
+
+/* 几套皮肤的一点质感：卡片描边、按钮强调色 */
+.mgc-overlay.mgc-skin-mono .mgc-panel { border-color: rgba(0, 0, 0, 0.55); }
+.mgc-overlay.mgc-skin-spring .mgc-home-card { border-color: rgba(63, 143, 90, 0.28); }
+.mgc-overlay.mgc-skin-night .mgc-panel { border-color: rgba(79, 195, 247, 0.34); }
+.mgc-overlay.mgc-skin-night .mgc-btn { border-color: rgba(79, 195, 247, 0.45); }
+.mgc-overlay.mgc-skin-card .mgc-panel { border-color: rgba(200, 16, 46, 0.42); }
+.mgc-overlay.mgc-skin-card .mgc-stat b { color: #f3cfc8; }
 
 
 /* 浅色底色下，各游戏的深色棋盘也跟着变浅 */
