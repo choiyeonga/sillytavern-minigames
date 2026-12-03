@@ -443,6 +443,43 @@
     z-index: 2;
 }
 
+/* -------------------------------------------------------------- 像素小鸟 */
+
+.mgc-flappy .mgc-canvas-wrap {
+    padding: 4px 0 2px;
+}
+
+.mgc-flappy .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 92%;
+    padding: 10px 16px;
+    text-align: center;
+    border-radius: 14px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.5;
+    color: #fff;
+    background: rgba(10, 14, 20, 0.86);
+    z-index: 3;
+    pointer-events: none;
+}
+
+.mgc-flappy .mgc-msg button {
+    pointer-events: auto;
+}
+
+.mgc-flappy .mgc-msg.mgc-show {
+    display: flex;
+}
+
 /* -------------------------------------------------------------- 贪吃蛇 */
 
 .mgc-canvas-wrap {

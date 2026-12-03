@@ -589,6 +589,470 @@
         };
     }
 
+    /* -------------------------------------------------------------- 像素小鸟 */
+    const FL_MAX = 30;
+
+    function createGameFlappy(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-flappy">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/30</b></div>
+                    <div class="mgc-stat"><span>得分</span><b data-role="score">0</b></div>
+                    <div class="mgc-stat"><span>最高</span><b data-role="best">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="endless">♾ 无尽</button>
+                    <button type="button" class="mgc-icon-btn" data-role="new" aria-label="重新开始">⟳</button>
+                </div>
+                <div class="mgc-canvas-wrap mgc-fl-wrap" data-role="wrap">
+                    <canvas data-role="canvas"></canvas>
+                    <div class="mgc-msg mgc-show" data-role="msg">点一下让小鸟起飞</div>
+                </div>
+                <p class="mgc-tip">点一下屏幕（或空格）让小鸟往上飞，穿过水管之间的缝隙。撞到水管或掉到地面就失败，过够本关要求的水管数就通关。</p>
+            </div>`;
+
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const canvas = view.querySelector('[data-role="canvas"]');
+        const ctx = canvas.getContext('2d');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const lvEl = view.querySelector('[data-role="lv"]');
+        const scoreEl = view.querySelector('[data-role="score"]');
+        const bestEl = view.querySelector('[data-role="best"]');
+        const endlessBtn = view.querySelector('[data-role="endless"]');
+
+        let W = 360;
+        let H = 440;
+        let scale = 1;             /* 供跳跃/重力按高度缩放 */
+        let groundH = 26;
+
+        let mode = 'levels';
+        let level = Math.min(Math.max(LS.get('flappyLevel', 1), 1), FL_MAX);
+        let best = Math.max(0, Number(LS.get('flappyBest', 0)) || 0);
+
+        let state = 'ready';       /* ready | playing | paused | dead | won */
+        let bird = { x: 90, y: 200, vy: 0, r: 13, rot: 0 };
+        let pipes = [];
+        let passed = 0;
+        let target = 8;
+        let gapH = 120;
+        let speed = 2.6;
+        let spacing = 190;
+        let pipeW = 50;
+        let gravity = 0.4;
+        let flapV = -6.4;
+        let rafId = null;
+        let lastTs = 0;
+        let acc = 0;
+        let msgTimer = 0;
+        let groundY = 0;
+
+        bestEl.textContent = String(best);
+
+        function cfg() {
+            if (mode === 'endless') {
+                const stage = Math.floor(passed / 6);
+                return {
+                    gap: Math.max(96, 176 - stage * 6),
+                    speed: 2.5 + Math.min(2.4, stage * 0.22),
+                    spacingFrac: Math.max(0.44, 0.66 - stage * 0.008),
+                    target: Infinity,
+                };
+            }
+            const n = level;
+            return {
+                gap: Math.max(100, 174 - n * 2.2),
+                speed: 2.35 + n * 0.045,
+                spacingFrac: Math.max(0.42, 0.70 - n * 0.009),
+                target: Math.min(40, 6 + n),
+            };
+        }
+
+        function applySizes() {
+            const w = wrapEl.clientWidth || 320;
+            W = Math.max(260, Math.min(460, w));
+            H = Math.max(300, Math.min(468, Math.round(W * 1.26)));
+            scale = H / 512;
+            groundY = H - groundH;
+            const dpr = window.devicePixelRatio || 1;
+            canvas.style.width = W + 'px';
+            canvas.style.height = H + 'px';
+            canvas.width = Math.floor(W * dpr);
+            canvas.height = Math.floor(H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function makePipe(x) {
+            const margin = 54 * scale;
+            const minY = margin + gapH / 2;
+            const maxY = groundY - gapH / 2 - margin;
+            const gapY = Math.round(minY + Math.random() * Math.max(1, maxY - minY));
+            return { x, gapY, scored: false };
+        }
+
+        function reset() {
+            const c = cfg();
+            applySizes();
+            pipeW = Math.max(40, Math.round(W * 0.14));
+            gapH = c.gap * scale;
+            speed = c.speed * (W / 288);
+            spacing = Math.round(c.spacingFrac * W);
+            target = c.target;
+            gravity = 0.44 * scale;
+            flapV = -7.3 * scale;
+            bird.r = Math.max(10, 14 * scale);
+            bird.x = Math.round(W * 0.26);
+            bird.y = Math.round(H * 0.4);
+            bird.vy = 0;
+            bird.rot = 0;
+            pipes = [];
+            let x = W + Math.round(pipeW * 1.2);
+            for (let i = 0; i < 3; i += 1) {
+                pipes.push(makePipe(x + i * spacing));
+            }
+            passed = 0;
+            stopLoop();
+            state = 'ready';
+            setMsg('点一下让小鸟起飞', true);
+            updateBar();
+            draw();
+        }
+
+        function updateBar() {
+            lvEl.textContent = mode === 'endless' ? '无尽' : `${level}/${FL_MAX}`;
+            scoreEl.textContent = mode === 'endless'
+                ? String(passed)
+                : `${Math.min(passed, target)}/${target}`;
+            bestEl.textContent = String(best);
+            endlessBtn.textContent = mode === 'endless' ? '♾ 退出' : '♾ 无尽';
+            endlessBtn.classList.toggle('on', mode === 'endless');
+        }
+
+        function setMsg(text, show) {
+            clearTimeout(msgTimer);
+            if (text && /^</.test(text)) {
+                msgEl.innerHTML = text;
+            } else {
+                msgEl.textContent = text || '';
+            }
+            msgEl.classList.toggle('mgc-show', !!show);
+            if (show && !/^</.test(text || '')) {
+                msgTimer = setTimeout(() => {
+                    if (state === 'playing') msgEl.classList.remove('mgc-show');
+                }, 1600);
+            }
+        }
+
+        function draw() {
+            const dark = (typeof effectiveTheme === 'function' ? effectiveTheme() : 'dark') === 'dark';
+            ctx.clearRect(0, 0, W, H);
+
+            const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+            if (dark) {
+                sky.addColorStop(0, '#101725');
+                sky.addColorStop(1, '#1a2333');
+            } else {
+                sky.addColorStop(0, '#bcdcff');
+                sky.addColorStop(1, '#eaf5ff');
+            }
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, W, groundY);
+
+            /* 云：两层小圆，随管子速度慢慢飘 */
+            ctx.fillStyle = dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.75)';
+            const drift = (passed * 12 + (pipes.length ? pipes[0].x * 0.08 : 0)) % (W + 120);
+            [[W * 0.18, H * 0.16, 1], [W * 0.62, H * 0.1, 0.82], [W * 0.85, H * 0.3, 0.66]].forEach(([cx, cy, k], i) => {
+                const x = ((cx - drift * (0.5 + i * 0.2)) % (W + 140) + (W + 140)) % (W + 140) - 70;
+                ctx.beginPath();
+                ctx.arc(x, cy, 22 * k, 0, Math.PI * 2);
+                ctx.arc(x + 22 * k, cy + 4 * k, 16 * k, 0, Math.PI * 2);
+                ctx.arc(x - 22 * k, cy + 5 * k, 14 * k, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            /* 水管 */
+            const body = dark ? '#2f8f4e' : '#5fc46f';
+            const edge = dark ? '#1e6236' : '#3aa653';
+            const cap = dark ? '#39a75c' : '#7bd489';
+            pipes.forEach((p) => {
+                const topH = Math.max(0, p.gapY - gapH / 2);
+                const botY = p.gapY + gapH / 2;
+                ctx.fillStyle = body;
+                ctx.fillRect(p.x, 0, pipeW, topH);
+                ctx.fillRect(p.x, botY, pipeW, groundY - botY);
+                ctx.fillStyle = edge;
+                ctx.fillRect(p.x, 0, 4, topH);
+                ctx.fillRect(p.x, botY, 4, groundY - botY);
+                ctx.fillStyle = cap;
+                ctx.fillRect(p.x - 4, Math.max(0, topH - 14 * scale), pipeW + 8, 14 * scale);
+                ctx.fillRect(p.x - 4, botY, pipeW + 8, 14 * scale);
+            });
+
+            /* 地面 */
+            ctx.fillStyle = dark ? '#202b3a' : '#cbb58a';
+            ctx.fillRect(0, groundY, W, groundH);
+            ctx.fillStyle = dark ? '#2b3a4d' : '#bda471';
+            for (let x = 0; x < W; x += 18) ctx.fillRect(x, groundY, 9, 4);
+
+            /* 小鸟 */
+            ctx.save();
+            ctx.translate(bird.x, bird.y);
+            ctx.rotate(Math.max(-0.35, Math.min(0.9, bird.rot)));
+            ctx.font = `${Math.round(bird.r * 2.3)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🐤', 0, 0);
+            ctx.restore();
+
+            /* 分数 */
+            if (state === 'playing' || state === 'paused' || state === 'dead' || state === 'won') {
+                ctx.fillStyle = dark ? '#ffffff' : '#1f2937';
+                ctx.font = `800 ${Math.round(34 * scale)}px system-ui,-apple-system,sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(String(passed), W / 2, 14);
+            }
+        }
+
+        function stopLoop() {
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = null;
+            lastTs = 0;
+            acc = 0;
+        }
+
+        function flap() {
+            if (state === 'ready') {
+                state = 'playing';
+                setMsg('', false);
+                startLoop();
+            } else if (state === 'paused') {
+                state = 'playing';
+                setMsg('', false);
+                startLoop();
+            } else if (state === 'dead' || state === 'won') {
+                reset();
+                state = 'playing';
+                setMsg('', false);
+                startLoop();
+            } else if (state === 'playing') {
+                /* 正常扇翅膀 */
+            } else {
+                return;
+            }
+            bird.vy = flapV;
+        }
+
+        function startLoop() {
+            stopLoop();
+            rafId = requestAnimationFrame(loop);
+        }
+
+        function loop(ts) {
+            if (state !== 'playing') {
+                stopLoop();
+                return;
+            }
+            rafId = requestAnimationFrame(loop);
+            if (!lastTs) lastTs = ts;
+            let dt = Math.min(ts - lastTs, 60);
+            lastTs = ts;
+            acc += dt;
+            let guard = 0;
+            while (acc >= 16.7 && guard < 6) {
+                acc -= 16.7;
+                guard += 1;
+                tick();
+                if (state !== 'playing') break;
+            }
+            draw();
+            if (state !== 'playing') stopLoop();
+        }
+
+        function tick() {
+            bird.vy += gravity;
+            bird.y += bird.vy;
+            bird.rot = Math.max(-0.35, Math.min(0.9, bird.vy / (10 * scale)));
+
+            if (bird.y < bird.r) {
+                bird.y = bird.r;
+                bird.vy = 0.6;
+            }
+            if (bird.y + bird.r * 0.8 > groundY) {
+                bird.y = groundY - bird.r * 0.8;
+                bird.rot = 1.2;
+                die('掉到地上啦');
+                return;
+            }
+
+            pipes.forEach((p) => { p.x -= speed; });
+
+            const last = pipes[pipes.length - 1];
+            if (!last || last.x < W - spacing) pipes.push(makePipe(last ? last.x + spacing : W + pipeW));
+
+            while (pipes.length && pipes[0].x + pipeW < -8) pipes.shift();
+
+            /* 过管计分 */
+            pipes.forEach((p) => {
+                if (!p.scored && p.x + pipeW < bird.x - bird.r) {
+                    p.scored = true;
+                    passed += 1;
+                    updateBar();
+                    if (mode === 'endless' && passed % 6 === 0) {
+                        const c2 = cfg();
+                        gapH = c2.gap * scale;
+                        speed = c2.speed * (W / 288);
+                        spacing = Math.round(c2.spacingFrac * W);
+                    }
+                    if (mode === 'levels' && passed >= target) {
+                        winLevel();
+                    }
+                }
+            });
+
+            /* 碰撞：鸟按矩形近似 */
+            const bl = bird.x - bird.r * 0.82;
+            const br = bird.x + bird.r * 0.82;
+            const bt = bird.y - bird.r * 0.7;
+            const bb = bird.y + bird.r * 0.7;
+            for (let i = 0; i < pipes.length; i += 1) {
+                const p = pipes[i];
+                if (br < p.x || bl > p.x + pipeW) continue;
+                const gapTop = p.gapY - gapH / 2;
+                const gapBot = p.gapY + gapH / 2;
+                if (bt < gapTop || bb > gapBot) {
+                    die('撞到水管了');
+                    return;
+                }
+            }
+        }
+
+        function recordBest() {
+            if (passed > best) {
+                best = passed;
+                LS.set('flappyBest', best);
+                bestEl.textContent = String(best);
+            }
+        }
+
+        function die(reason) {
+            state = 'dead';
+            stopLoop();
+            recordBest();
+            draw();
+            setMsg(`<span>${reason} · 过了 ${passed} 根</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">重来</button>`, true);
+        }
+
+        function winLevel() {
+            state = 'won';
+            stopLoop();
+            recordBest();
+            level = Math.min(FL_MAX, level + 1);
+            if (level > FL_MAX) level = FL_MAX;
+            LS.set('flappyLevel', level);
+            draw();
+            const last = level >= FL_MAX && passed >= target;
+            setMsg(last
+                ? '<span>🏆 30 关全通！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">再飞一次</button>'
+                : `<span>🎉 第 ${level} 关前的目标达成！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关 →</button>`, true);
+            updateBar();
+        }
+
+        function nextLevel() {
+            if (mode === 'endless') {
+                /* 无尽：过关即继续，不重置分数 */
+                state = 'playing';
+                setMsg('', false);
+                startLoop();
+                return;
+            }
+            reset();
+        }
+
+        function toggleEndless() {
+            mode = mode === 'endless' ? 'levels' : 'endless';
+            if (mode === 'endless') passed = 0;
+            reset();
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            flap();
+        });
+
+        msgEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            msgEl.classList.remove('mgc-show');
+            if (btn.dataset.act === 'next') nextLevel();
+            else { reset(); state = 'playing'; setMsg('', false); startLoop(); bird.vy = flapV; }
+        });
+
+        endlessBtn.addEventListener('click', toggleEndless);
+        view.querySelector('[data-role="new"]').addEventListener('click', () => { reset(); });
+
+        function onKey(e) {
+            if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+                flap();
+                return true;
+            }
+            return false;
+        }
+
+        const onResize = () => {
+            if (!view.classList.contains('mgc-active')) return;
+            const prevW = W;
+            const prevH = H;
+            applySizes();
+            if (prevW && prevH && (Math.abs(W - prevW) > 2 || Math.abs(H - prevH) > 2)) {
+                const kx = W / prevW;
+                const ky = H / prevH;
+                pipes.forEach((p) => { p.x *= kx; p.gapY *= ky; });
+                bird.x = Math.round(bird.x * kx);
+                bird.y = Math.round(bird.y * ky);
+                bird.r = Math.max(10, 14 * scale);
+                draw();
+            }
+        };
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', onResize);
+
+        reset();
+
+        if (window.__MGC_DEBUG) {
+            window.__flappy = {
+                flap,
+                reset,
+                info: () => ({
+                    state, mode, level, passed, target, gapH, W, H, groundY,
+                    bird: { x: bird.x, y: bird.y, vy: bird.vy, r: bird.r },
+                    pipes: pipes.map((p) => ({ x: p.x, gapY: p.gapY, scored: p.scored })),
+                }),
+            };
+        }
+
+        return {
+            activate() {
+                requestAnimationFrame(() => {
+                    applySizes();
+                    draw();
+                });
+                if (state === 'playing') {
+                    startLoop();
+                }
+            },
+            deactivate() {
+                if (state === 'playing') {
+                    state = 'paused';
+                    stopLoop();
+                    draw();
+                    setMsg('已暂停 · 点一下继续', true);
+                } else {
+                    stopLoop();
+                }
+            },
+            onKey,
+        };
+    }
+
     /* -------------------------------------------------------------- 连连看 */
 
     /* 图案池：六类同一画风（水果 / 蔬菜 / 小动物 / 甜点 / 饮品零食），按关卡逐批登场 */
@@ -4003,6 +4467,15 @@
             factory: createGameSnake,
         },
         {
+            key: 'flappy', label: '像素小鸟', icon: '🐤', desc: '点一下往上飞，穿水管别撞',
+            best: () => {
+                const b = Math.max(0, Number(LS.get('flappyBest', 0)) || 0);
+                const l = Math.min(Math.max(LS.get('flappyLevel', 1), 1), FL_MAX);
+                return b ? `最高 ${b} 根 · 第 ${l} 关` : `进度 第 ${l} 关`;
+            },
+            factory: createGameFlappy,
+        },
+        {
             key: 'mines', label: '扫雷', icon: '🚩', desc: '长按插旗，避开所有雷',
             best: () => {
                 const lv = LS.get('mineLevel', 'begin');
@@ -4073,6 +4546,13 @@
         '2048': 'g2048',
         'g2048': 'g2048',
         'snake': 'snake',
+        'flappy': 'flappy',
+        'flap': 'flappy',
+        'bird': 'flappy',
+        '小鸟': 'flappy',
+        '像素小鸟': 'flappy',
+        '小鸟跳水': 'flappy',
+        '跳水': 'flappy',
         '蛇': 'snake',
         '贪吃蛇': 'snake',
         'mines': 'mines',
@@ -4115,7 +4595,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.9.6';
+    const MG_VER = '1.10.0';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
