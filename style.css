@@ -219,7 +219,7 @@
     justify-content: center;
     font-size: 24px;
     border-radius: 11px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--mgc-surface-3, rgba(255, 255, 255, 0.08));
 }
 
 .mgc-home-main {
@@ -242,8 +242,7 @@
 
 .mgc-home-meta {
     font-size: 11.5px;
-    opacity: 0.85;
-    color: #8fc2ff;
+    color: var(--mgc-accent, #8fc2ff);
 }
 
 .mgc-game {
@@ -528,6 +527,7 @@
     padding: 3px;
     border-radius: 12px;
     background: var(--mgc-surface-3, rgba(127, 127, 127, 0.16));
+    touch-action: none;
 }
 
 .mgc-t1010-cell {
@@ -560,8 +560,27 @@
     border-radius: 10px;
     border: 1px solid var(--mgc-border, rgba(255, 255, 255, 0.2));
     background: var(--mgc-surface-2, rgba(255, 255, 255, 0.08));
-    cursor: pointer;
+    cursor: grab;
+    touch-action: none;
     -webkit-tap-highlight-color: transparent;
+}
+
+.mgc-t1010-ghost {
+    position: fixed;
+    display: grid;
+    gap: 2px;
+    z-index: 2147483002;
+    pointer-events: none;
+    opacity: 0.92;
+    filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
+}
+
+.mgc-t1010-cell.prev-ok {
+    box-shadow: inset 0 0 0 2px rgba(90, 200, 130, 0.9);
+}
+
+.mgc-t1010-cell.prev-bad {
+    box-shadow: inset 0 0 0 2px rgba(230, 90, 90, 0.9);
 }
 
 .mgc-t1010-slot.sel {
@@ -1518,14 +1537,18 @@
 .mgc-theme-row {
     display: flex;
     align-items: center;
+    flex-wrap: nowrap;
     gap: 6px;
     margin-bottom: 10px;
     font-size: 11px;
     color: var(--mgc-dim, inherit);
+    min-width: 0;
 }
 
 .mgc-theme-row .lbl {
     opacity: 0.75;
+    flex: 0 0 auto;
+    white-space: nowrap;
 }
 
 .mgc-theme-pill {
@@ -1545,31 +1568,104 @@
     color: #fff;
 }
 
-.mgc-theme-select {
-    padding: 4px 8px;
-    border-radius: 8px;
-    border: 1px solid var(--mgc-border, rgba(255, 255, 255, 0.2));
-    background: var(--mgc-surface-3, rgba(127, 127, 127, 0.16));
-    color: var(--mgc-text, inherit);
-    font-size: 11px;
-    font-family: inherit;
-    appearance: none;
-    -webkit-appearance: none;
-    padding-right: 20px;
-    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-    background-position: calc(100% - 10px) 50%, calc(100% - 6px) 50%;
-    background-size: 4px 4px, 4px 4px;
-    background-repeat: no-repeat;
+.mgc-skin-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 2px 3px;
 }
 
-/* 几套皮肤的一点质感：卡片描边、按钮强调色 */
-.mgc-overlay.mgc-skin-mono .mgc-panel { border-color: rgba(0, 0, 0, 0.55); }
-.mgc-overlay.mgc-skin-spring .mgc-home-card { border-color: rgba(63, 143, 90, 0.28); }
-.mgc-overlay.mgc-skin-night .mgc-panel { border-color: rgba(79, 195, 247, 0.34); }
-.mgc-overlay.mgc-skin-night .mgc-btn { border-color: rgba(79, 195, 247, 0.45); }
-.mgc-overlay.mgc-skin-card .mgc-panel { border-color: rgba(200, 16, 46, 0.42); }
-.mgc-overlay.mgc-skin-card .mgc-stat b { color: #f3cfc8; }
+.mgc-skin-row::-webkit-scrollbar { display: none; }
 
+.mgc-skin-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+    padding: 3px 9px 3px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--mgc-border, rgba(255, 255, 255, 0.2));
+    background: var(--mgc-surface-3, rgba(127, 127, 127, 0.16));
+    color: inherit;
+    font-size: 10.5px;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mgc-skin-chip.on {
+    border-color: var(--mgc-accent, #5b9bff);
+    box-shadow: inset 0 0 0 1px var(--mgc-accent, #5b9bff);
+    font-weight: 700;
+}
+
+.mgc-skin-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.18);
+    background: linear-gradient(135deg, #8f9bb3 50%, #e6e9ef 50%);
+}
+
+.mgc-skin-chip[data-t="light"] .mgc-skin-dot { background: #f7f8fa; }
+.mgc-skin-chip[data-t="dark"] .mgc-skin-dot { background: #22262f; }
+.mgc-skin-chip[data-t="mono"] .mgc-skin-dot { background: linear-gradient(135deg, #111 50%, #fff 50%); }
+.mgc-skin-chip[data-t="spring"] .mgc-skin-dot { background: #7fb88c; }
+.mgc-skin-chip[data-t="night"] .mgc-skin-dot { background: #48c6ff; }
+.mgc-skin-chip[data-t="card"] .mgc-skin-dot { background: #d3493f; }
+
+/* 各套皮肤的质感 */
+.mgc-overlay.mgc-skin-spring .mgc-panel {
+    background-image: radial-gradient(120% 70% at 50% -10%, rgba(127, 184, 140, 0.18), transparent 62%);
+    border-color: rgba(79, 154, 104, 0.36);
+}
+
+.mgc-overlay.mgc-skin-night .mgc-panel {
+    background-image: radial-gradient(120% 75% at 50% -12%, rgba(72, 198, 255, 0.16), transparent 64%);
+    border-color: rgba(72, 198, 255, 0.4);
+}
+
+.mgc-overlay.mgc-skin-night .mgc-home-card {
+    background-image: linear-gradient(180deg, rgba(72, 198, 255, 0.08), transparent 70%);
+}
+
+.mgc-overlay.mgc-skin-night .mgc-home-card:hover {
+    border-color: rgba(72, 198, 255, 0.7);
+}
+
+.mgc-overlay.mgc-skin-card .mgc-panel {
+    background-image: radial-gradient(110% 65% at 50% -8%, rgba(211, 73, 63, 0.2), transparent 66%);
+    border-color: rgba(211, 73, 63, 0.45);
+}
+
+.mgc-overlay.mgc-skin-card .mgc-home-card:hover {
+    border-color: rgba(211, 73, 63, 0.7);
+}
+
+.mgc-overlay.mgc-skin-mono .mgc-panel {
+    border: 2px solid #101010;
+    border-radius: 10px;
+}
+
+.mgc-overlay.mgc-skin-mono .mgc-home-card {
+    border: 1.5px solid #101010;
+    border-radius: 6px;
+    box-shadow: 3px 3px 0 #101010;
+}
+
+.mgc-overlay.mgc-skin-mono .mgc-home-card:hover {
+    background: #fff;
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 #101010;
+}
+
+.mgc-overlay.mgc-skin-mono .mgc-home-pill,
+.mgc-overlay.mgc-skin-mono .mgc-btn { border-radius: 4px; }
 
 /* 浅色底色下，各游戏的深色棋盘也跟着变浅 */
 .mgc-overlay[data-eff="light"] .mgc-board {

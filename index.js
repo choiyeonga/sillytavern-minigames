@@ -792,14 +792,67 @@
             ctx.fillStyle = dark ? '#2b3a4d' : '#bda471';
             for (let x = 0; x < W; x += 18) ctx.fillRect(x, groundY, 9, 4);
 
-            /* 小鸟 */
+            /* 小鸟：圆润卡通造型，头朝右 */
             ctx.save();
             ctx.translate(bird.x, bird.y);
-            ctx.rotate(Math.max(-0.35, Math.min(0.9, bird.rot)));
-            ctx.font = `${Math.round(bird.r * 2.3)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('🐤', 0, 0);
+            ctx.rotate(Math.max(-0.25, Math.min(0.55, bird.rot)));
+            const u = bird.r / 10;             /* 单位：以半径为基准 */
+            const bodyC = dark ? '#ffd76a' : '#f7c948';
+            const bodyD = dark ? '#e6ae2b' : '#dfa31f';
+            const bellyC = dark ? '#fff0b8' : '#ffe9a3';
+            const beakC = '#f4822c';
+            const dark2 = '#2a2f3a';
+            /* 尾巴 */
+            ctx.fillStyle = bodyD;
+            ctx.beginPath();
+            ctx.moveTo(-8.6 * u, -2.2 * u);
+            ctx.lineTo(-12.4 * u, -5.4 * u);
+            ctx.lineTo(-11.2 * u, 0.2 * u);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-8.6 * u, 1.4 * u);
+            ctx.lineTo(-12.2 * u, 4.2 * u);
+            ctx.lineTo(-10.4 * u, 0.6 * u);
+            ctx.closePath();
+            ctx.fill();
+            /* 身体 */
+            ctx.fillStyle = bodyC;
+            ctx.beginPath();
+            ctx.ellipse(-1.6 * u, 0.6 * u, 8.6 * u, 7.2 * u, -0.12, 0, Math.PI * 2);
+            ctx.fill();
+            /* 肚皮 */
+            ctx.fillStyle = bellyC;
+            ctx.beginPath();
+            ctx.ellipse(0.2 * u, 2.6 * u, 5.6 * u, 4.2 * u, -0.1, 0, Math.PI * 2);
+            ctx.fill();
+            /* 翅膀 */
+            ctx.fillStyle = bodyD;
+            ctx.beginPath();
+            ctx.ellipse(-4.2 * u, -0.4 * u, 4.2 * u, 2.6 * u, -0.45, 0, Math.PI * 2);
+            ctx.fill();
+            /* 头 */
+            ctx.fillStyle = bodyC;
+            ctx.beginPath();
+            ctx.arc(5.6 * u, -4.2 * u, 5.4 * u, 0, Math.PI * 2);
+            ctx.fill();
+            /* 喙：朝右的三角 */
+            ctx.fillStyle = beakC;
+            ctx.beginPath();
+            ctx.moveTo(9.8 * u, -3.6 * u);
+            ctx.lineTo(15.2 * u, -1.9 * u);
+            ctx.lineTo(9.6 * u, -0.2 * u);
+            ctx.closePath();
+            ctx.fill();
+            /* 眼睛：白眼球 + 黑瞳 */
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(7.4 * u, -5.8 * u, 2.3 * u, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = dark2;
+            ctx.beginPath();
+            ctx.arc(8.2 * u, -5.8 * u, 1.25 * u, 0, Math.PI * 2);
+            ctx.fill();
             ctx.restore();
 
             /* 分数 */
@@ -870,7 +923,7 @@
         function tick() {
             bird.vy += gravity;
             bird.y += bird.vy;
-            bird.rot = Math.max(-0.35, Math.min(0.9, bird.vy / (10 * scale)));
+            bird.rot = Math.max(-0.25, Math.min(0.55, bird.vy / (13 * scale)));
 
             if (bird.y < bird.r) {
                 bird.y = bird.r;
@@ -1633,13 +1686,119 @@
             refillTray();
         }
 
-        trayEl.addEventListener('click', (e) => {
+        let drag = null;
+
+        function ghostFor(p) {
+            const b = shapeBounds(p.shape);
+            const g = document.createElement('div');
+            g.className = 'mgc-t1010-ghost';
+            g.style.gridTemplateColumns = `repeat(${b.cols}, ${cell}px)`;
+            g.style.gridTemplateRows = `repeat(${b.rows}, ${cell}px)`;
+            for (let r = 0; r < b.rows; r += 1) {
+                for (let c = 0; c < b.cols; c += 1) {
+                    const on = p.shape.some(([sr, sc]) => sr === r && sc === c);
+                    const d = document.createElement('div');
+                    d.className = 'mgc-t1010-dot' + (on ? ' on' : '');
+                    if (on) d.style.background = p.color;
+                    g.appendChild(d);
+                }
+            }
+            document.body.appendChild(g);
+            return g;
+        }
+
+        function clearPreview() {
+            boardEl.querySelectorAll('.mgc-t1010-cell.prev-ok, .mgc-t1010-cell.prev-bad').forEach((el) => {
+                el.classList.remove('prev-ok');
+                el.classList.remove('prev-bad');
+            });
+        }
+
+        function cellAt(clientX, clientY) {
+            const b = boardEl.getBoundingClientRect();
+            const step = cell + 2;
+            const x = clientX - b.left - 3;
+            const y = clientY - b.top - 3;
+            if (x < 0 || y < 0) return null;
+            const cc = Math.floor(x / step);
+            const rr = Math.floor(y / step);
+            if (cc < 0 || cc >= SIZE || rr < 0 || rr >= SIZE) return null;
+            return { r: rr, c: cc };
+        }
+
+        function anchorFor(p, at) {
+            const b = shapeBounds(p.shape);
+            return {
+                r0: at.r - Math.floor((b.rows - 1) / 2),
+                c0: at.c - Math.floor((b.cols - 1) / 2),
+            };
+        }
+
+        function showPreview(p, at) {
+            clearPreview();
+            if (!at) return { r0: 0, c0: 0, ok: false };
+            const a = anchorFor(p, at);
+            const ok = canPlace(p.shape, a.r0, a.c0);
+            p.shape.forEach(([sr, sc]) => {
+                const rr = a.r0 + sr;
+                const cc = a.c0 + sc;
+                if (rr < 0 || rr >= SIZE || cc < 0 || cc >= SIZE) return;
+                const el = boardEl.querySelector(`.mgc-t1010-cell[data-r="${rr}"][data-c="${cc}"]`);
+                if (el) el.classList.add(ok ? 'prev-ok' : 'prev-bad');
+            });
+            return { r0: a.r0, c0: a.c0, ok };
+        }
+
+        trayEl.addEventListener('pointerdown', (e) => {
             const slot = e.target.closest('.mgc-t1010-slot');
-            if (!slot || over) return;
+            if (!slot || over || busy) return;
             const i = Number(slot.dataset.i);
-            if (tray[i] && tray[i].used) return;
-            sel = sel === i ? -1 : i;
+            if (!tray[i] || tray[i].used) return;
+            sel = i;
             renderTray();
+            drag = { idx: i, moved: false, sx: e.clientX, sy: e.clientY, ghost: null, target: null };
+            e.preventDefault();
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!drag) return;
+            if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) return;
+            drag.moved = true;
+            const p = tray[drag.idx];
+            if (!p) return;
+            if (!drag.ghost) drag.ghost = ghostFor(p);
+            const b = shapeBounds(p.shape);
+            const at = cellAt(e.clientX, e.clientY);
+            drag.target = showPreview(p, at);
+            const step = cell + 2;
+            const br = boardEl.getBoundingClientRect();
+            if (at && drag.target) {
+                /* 拖影吸附到格子，和落点预览完全对齐 */
+                drag.ghost.style.left = `${br.left + 3 + drag.target.c0 * step}px`;
+                drag.ghost.style.top = `${br.top + 3 + drag.target.r0 * step}px`;
+            } else {
+                drag.ghost.style.left = `${e.clientX - (b.cols * cell + (b.cols - 1) * 1) / 2}px`;
+                drag.ghost.style.top = `${e.clientY - (b.rows * cell + (b.rows - 1) * 1) / 2}px`;
+            }
+        });
+
+        window.addEventListener('pointerup', (e) => {
+            if (!drag) return;
+            const d = drag;
+            drag = null;
+            if (d.ghost) d.ghost.remove();
+            clearPreview();
+            if (!d.moved) return;       /* 只是点了一下：保持选中，等点击棋盘 */
+            if (!d.target) return;
+            if (d.target.ok) place(d.idx, d.target.r0, d.target.c0);
+            else flash('这里放不下');
+        });
+
+        window.addEventListener('pointercancel', () => {
+            if (!drag) return;
+            if (drag.ghost) drag.ghost.remove();
+            clearPreview();
+            drag = null;
         });
 
         boardEl.addEventListener('click', (e) => {
@@ -5256,7 +5415,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.11.0';
+    const MG_VER = '1.11.1';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
@@ -5283,40 +5442,40 @@
 
     const SKIN_PALETTES = {
         mono: {
-            '--mgc-surface': '#f2f2f2',
+            '--mgc-surface': '#f4f4f4',
             '--mgc-surface-2': '#ffffff',
-            '--mgc-surface-3': 'rgba(0,0,0,.08)',
-            '--mgc-text': '#111111',
-            '--mgc-border': 'rgba(0,0,0,.32)',
-            '--mgc-dim': 'rgba(17,17,17,.58)',
-            '--mgc-accent': '#111111',
+            '--mgc-surface-3': 'rgba(0,0,0,.10)',
+            '--mgc-text': '#101010',
+            '--mgc-border': 'rgba(0,0,0,.42)',
+            '--mgc-dim': 'rgba(16,16,16,.56)',
+            '--mgc-accent': '#101010',
         },
         spring: {
-            '--mgc-surface': '#edf5e8',
-            '--mgc-surface-2': '#fbfff8',
-            '--mgc-surface-3': 'rgba(44,92,50,.09)',
-            '--mgc-text': '#1e3322',
-            '--mgc-border': 'rgba(44,92,50,.22)',
-            '--mgc-dim': 'rgba(30,51,34,.6)',
-            '--mgc-accent': '#3f8f5a',
+            '--mgc-surface': '#f2f7ec',
+            '--mgc-surface-2': '#fffdf6',
+            '--mgc-surface-3': 'rgba(74,120,78,.12)',
+            '--mgc-text': '#24382a',
+            '--mgc-border': 'rgba(74,120,78,.30)',
+            '--mgc-dim': 'rgba(36,56,42,.6)',
+            '--mgc-accent': '#4f9a68',
         },
         night: {
-            '--mgc-surface': '#141a26',
-            '--mgc-surface-2': 'rgba(120,180,255,.10)',
-            '--mgc-surface-3': 'rgba(120,180,255,.16)',
-            '--mgc-text': '#e6ecff',
-            '--mgc-border': 'rgba(160,200,255,.24)',
-            '--mgc-dim': 'rgba(230,236,255,.6)',
-            '--mgc-accent': '#4fc3f7',
+            '--mgc-surface': '#111827',
+            '--mgc-surface-2': '#1a2438',
+            '--mgc-surface-3': 'rgba(120,190,255,.14)',
+            '--mgc-text': '#e2eafc',
+            '--mgc-border': 'rgba(110,190,255,.34)',
+            '--mgc-dim': 'rgba(226,234,252,.62)',
+            '--mgc-accent': '#48c6ff',
         },
         card: {
-            '--mgc-surface': '#1a1114',
-            '--mgc-surface-2': 'rgba(255,235,220,.07)',
-            '--mgc-surface-3': 'rgba(255,235,220,.13)',
-            '--mgc-text': '#f2e5d8',
-            '--mgc-border': 'rgba(255,220,200,.24)',
-            '--mgc-dim': 'rgba(242,229,216,.6)',
-            '--mgc-accent': '#c8102e',
+            '--mgc-surface': '#1a1211',
+            '--mgc-surface-2': '#251917',
+            '--mgc-surface-3': 'rgba(240,210,190,.12)',
+            '--mgc-text': '#f4e7da',
+            '--mgc-border': 'rgba(235,195,170,.30)',
+            '--mgc-dim': 'rgba(244,231,218,.6)',
+            '--mgc-accent': '#d3493f',
         },
     };
 
@@ -5370,8 +5529,9 @@
         panel.classList.toggle('mgc-t-light', eff === 'light');
         Object.keys(SKINS).forEach((k) => panel.classList.toggle('mgc-skin-' + k, k === t));
         panel.setAttribute('data-eff', eff);
-        const sel = panel.querySelector('[data-role="themeSel"]');
-        if (sel && sel.value !== t) sel.value = t;
+        panel.querySelectorAll('[data-role="theme"] .mgc-skin-chip').forEach((b) => {
+            b.classList.toggle('on', b.dataset.t === t);
+        });
 
         const inner = panel.querySelector('.mgc-panel');
         if (t === 'auto') {
@@ -5526,15 +5686,15 @@
                     <div class="mgc-view mgc-view-home mgc-active" data-view="${HOME}">
                         <div class="mgc-theme-row" data-role="theme">
                             <span class="lbl">皮肤</span>
-                            <select class="mgc-theme-select" data-role="themeSel" aria-label="面板皮肤">
-                                <option value="auto">跟随酒馆</option>
-                                <option value="light">浅色</option>
-                                <option value="dark">深色</option>
-                                <option value="mono">黑白像素</option>
-                                <option value="spring">春野物语</option>
-                                <option value="night">霓虹游戏舱</option>
-                                <option value="card">红黑牌剧场</option>
-                            </select>
+                            <div class="mgc-skin-row" data-role="theme">
+                                <button type="button" class="mgc-skin-chip" data-t="auto"><i class="mgc-skin-dot"></i>跟随酒馆</button>
+                                <button type="button" class="mgc-skin-chip" data-t="light"><i class="mgc-skin-dot"></i>浅色</button>
+                                <button type="button" class="mgc-skin-chip" data-t="dark"><i class="mgc-skin-dot"></i>深色</button>
+                                <button type="button" class="mgc-skin-chip" data-t="mono"><i class="mgc-skin-dot"></i>黑白像素</button>
+                                <button type="button" class="mgc-skin-chip" data-t="spring"><i class="mgc-skin-dot"></i>春野</button>
+                                <button type="button" class="mgc-skin-chip" data-t="night"><i class="mgc-skin-dot"></i>霓虹</button>
+                                <button type="button" class="mgc-skin-chip" data-t="card"><i class="mgc-skin-dot"></i>红黑牌</button>
+                            </div>
                         </div>
                         <div class="mgc-home" data-role="home"></div>
                     </div>
@@ -5550,8 +5710,10 @@
             closePanel();
         });
 
-        root.querySelector('[data-role="themeSel"]').addEventListener('change', (e) => {
-            LS.set('uiTheme', e.target.value);
+        root.querySelector('[data-role="theme"]').addEventListener('click', (e) => {
+            const btn = e.target.closest('.mgc-skin-chip');
+            if (!btn) return;
+            LS.set('uiTheme', btn.dataset.t);
             applyTheme();
         });
 
