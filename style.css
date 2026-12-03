@@ -592,7 +592,7 @@
 
 .mgc-t1010-mini {
     display: grid;
-    gap: 0;
+    gap: 1px;
     width: auto;
     height: auto;
     place-items: center;
@@ -610,8 +610,12 @@
 .mgc-t1010-dot {
     width: 100%;
     height: 100%;
-    border-radius: 3px;
+    border-radius: 2px;
     background: transparent;
+}
+
+.mgc-t1010-slot {
+    padding: 8px 10px;
 }
 
 .mgc-t1010 .mgc-msg {
@@ -2229,102 +2233,61 @@
 .mgc-screw-boxes {
     display: flex;
     justify-content: center;
-    gap: 8px;
+    gap: 10px;
     padding: 6px 0 4px;
 }
 
 .mgc-screw-box {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    border-radius: 10px;
-    border: 1px solid var(--mgc-border, rgba(20, 24, 32, 0.16));
+    gap: 7px;
+    padding: 6px 10px 6px 8px;
+    border-radius: 12px;
+    border: 1px solid var(--mgc-border, rgba(20, 24, 32, 0.14));
     background: var(--mgc-surface-2, #fff);
-    font-size: 11px;
-    font-weight: 700;
+    box-shadow: 0 2px 0 rgba(20, 24, 32, 0.08);
 }
 
-.mgc-screw-dot {
-    width: 12px;
-    height: 12px;
+.mgc-screw-box > i {
+    display: block;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
-    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2), inset 0 2px 1px rgba(255, 255, 255, 0.5);
 }
 
-.mgc-screw-wrap {
+.mgc-screw-box-dots {
     display: flex;
-    justify-content: center;
-    padding: 2px 0;
+    gap: 4px;
+}
+
+.mgc-screw-box-dots b {
+    display: block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgba(20, 24, 32, 0.12);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.mgc-screw-box-dots b.on {
+    background: var(--c, #e58aa8);
+    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.6);
 }
 
 .mgc-screw-stage {
     position: relative;
+    display: flex;
+    justify-content: center;
+    padding: 2px 0;
     border-radius: 14px;
-    background: var(--mgc-surface-3, rgba(20, 24, 32, 0.06));
-    box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.12));
     overflow: hidden;
 }
 
-.mgc-screw-panel {
-    position: absolute;
-    border-radius: 16px;
-    border: 1px solid var(--mgc-border, rgba(20, 24, 32, 0.2));
-    background: linear-gradient(155deg, rgba(255, 255, 255, 0.92), rgba(226, 238, 246, 0.92));
-    box-shadow: 0 8px 16px rgba(20, 24, 32, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.85);
-}
-
-.mgc-screw-panel.fall {
-    animation: mgcScrewFall 0.4s ease-in forwards;
-}
-
-@keyframes mgcScrewFall {
-    to { transform: translateY(60px) rotate(6deg); opacity: 0; }
-}
-
-.mgc-screw-panel.swing {
-    transition: transform 0.3s ease;
-}
-
-.mgc-t-dark .mgc-screw-panel {
-    background: linear-gradient(160deg, #2a3140, #222936);
-}
-
-.mgc-screw-btn {
-    position: absolute;
-    width: 30px;
-    height: 30px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    transform: translate(-50%, -50%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-}
-
-.mgc-screw-head {
+.mgc-screw-stage canvas {
     display: block;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22), inset 0 2px 2px rgba(255, 255, 255, 0.55), 0 2px 4px rgba(0, 0, 0, 0.2);
-    position: relative;
-}
-
-.mgc-screw-head::after {
-    content: '';
-    position: absolute;
-    left: 18%;
-    right: 18%;
-    top: 46%;
-    height: 2px;
-    background: rgba(255, 255, 255, 0.75);
-    transform: rotate(-24deg);
-    border-radius: 2px;
+    border-radius: 14px;
+    touch-action: manipulation;
 }
 
 .mgc-screw-tray {
@@ -2335,19 +2298,27 @@
 }
 
 .mgc-screw-slot {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
     border: 1px dashed var(--mgc-border, rgba(20, 24, 32, 0.2));
     display: flex;
     align-items: center;
     justify-content: center;
+    background: var(--mgc-surface-2, rgba(255, 255, 255, 0.5));
 }
 
 .mgc-screw-slot.on {
     border-style: solid;
-    border-color: var(--mgc-accent, #5b9bff);
-    background: var(--mgc-surface-2, rgba(255, 255, 255, 0.6));
+    border-color: var(--mgc-border, rgba(20, 24, 32, 0.28));
+}
+
+.mgc-screw-slot i {
+    display: block;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.55);
 }
 
 /* ------------------------------------------------- 合成大西瓜 / 泡泡龙 / 祖玛 */
@@ -2534,6 +2505,63 @@
 
 .mgc-tape .mgc-msg span {
     white-space: nowrap;
+}
+
+.mgc-tape-boxes {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 0 2px;
+}
+
+.mgc-tape-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--mgc-border, rgba(20, 24, 32, 0.16));
+    background: var(--mgc-surface-2, #fff);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.mgc-tape-box i {
+    display: block;
+    width: 16px;
+    height: 9px;
+    border-radius: 3px;
+}
+
+.mgc-tape-tray {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 0 2px;
+}
+
+.mgc-tape-slot {
+    width: 42px;
+    height: 32px;
+    border-radius: 9px;
+    border: 1px dashed var(--mgc-border, rgba(20, 24, 32, 0.22));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mgc-tape-slot.on {
+    border-style: solid;
+    border-color: var(--mgc-border, rgba(20, 24, 32, 0.3));
+    background: var(--mgc-surface-2, rgba(255, 255, 255, 0.7));
+}
+
+.mgc-tape-slot i {
+    display: block;
+    width: 30px;
+    height: 14px;
+    border-radius: 4px;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.15);
 }
 
 /* ------------------------------------------------------------- 撕胶带 */
