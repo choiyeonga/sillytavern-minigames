@@ -554,9 +554,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 66px;
-    height: 60px;
-    padding: 4px;
+    width: 70px;
+    height: 66px;
+    padding: 6px;
     border-radius: 10px;
     border: 1px solid var(--mgc-border, rgba(255, 255, 255, 0.2));
     background: var(--mgc-surface-2, rgba(255, 255, 255, 0.08));
@@ -592,10 +592,19 @@
 
 .mgc-t1010-mini {
     display: grid;
-    gap: 1px;
-    width: 100%;
-    height: 100%;
+    gap: 0;
+    width: auto;
+    height: auto;
     place-items: center;
+}
+
+.mgc-t1010-dot {
+    border-radius: 2px;
+    background: transparent;
+}
+
+.mgc-t1010-dot.on {
+    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.16);
 }
 
 .mgc-t1010-dot {
@@ -1301,7 +1310,7 @@
     border-radius: 11px;
     background: #fff;
     box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(0, 0, 0, 0.05);
-    transition: transform 0.12s ease, box-shadow 0.12s ease, left 0.13s ease-out, top 0.13s ease-out;
+    transition: transform 0.2s cubic-bezier(0.25, 0.8, 0.4, 1), box-shadow 0.12s ease, left 0.13s ease-out, top 0.13s ease-out;
     pointer-events: auto;
     cursor: pointer;
     user-select: none;
@@ -1621,8 +1630,25 @@
 
 /* 各套皮肤的质感 */
 .mgc-overlay.mgc-skin-spring .mgc-panel {
-    background-image: radial-gradient(120% 70% at 50% -10%, rgba(127, 184, 140, 0.18), transparent 62%);
-    border-color: rgba(79, 154, 104, 0.36);
+    background-color: #e7f2df;
+    background-image:
+        radial-gradient(120% 70% at 50% -10%, rgba(63, 138, 91, 0.26), transparent 64%),
+        repeating-linear-gradient(90deg, rgba(63, 138, 91, 0.035) 0 1px, transparent 1px 24px);
+    border-color: rgba(63, 138, 91, 0.42);
+    color: #1f3326;
+}
+
+.mgc-overlay.mgc-skin-spring .mgc-home-card {
+    background-image: linear-gradient(180deg, #fffef8, #edf6e5);
+    border-color: rgba(63, 138, 91, 0.26);
+}
+
+.mgc-overlay.mgc-skin-spring .mgc-home-card:hover {
+    border-color: rgba(63, 138, 91, 0.72);
+}
+
+.mgc-overlay.mgc-skin-spring .mgc-home-card .mgc-home-name {
+    color: #1f3326;
 }
 
 .mgc-overlay.mgc-skin-night .mgc-panel {
@@ -1857,22 +1883,23 @@
 }
 
 .mgc-pile-slot {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
     border: 1.5px solid var(--mgc-border, rgba(20, 24, 32, 0.18));
     background: var(--mgc-surface-3, rgba(20, 24, 32, 0.06));
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.08);
     display: flex;
     align-items: center;
     justify-content: center;
+    position: relative;
 }
 
 @media (max-width: 520px) {
     .mgc-pile-slot {
-        width: 36px;
-        height: 36px;
-        border-radius: 9px;
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
     }
 }
 
@@ -1883,8 +1910,15 @@
 }
 
 .mgc-pile-st {
-    font-size: 22px;
+    font-size: 26px;
     line-height: 1;
+    width: 100%;
+    height: 100%;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 1px 3px rgba(0, 0, 0, 0.12);
     animation: mgcPileIn 0.16s ease-out;
 }
 
@@ -2097,4 +2131,442 @@
         padding: 4px 8px;
         font-size: 12px;
     }
+}
+
+/* ------------------------------------------------- 合成大西瓜 / 泡泡龙 / 祖玛 */
+
+.mgc-merge .mgc-msg,
+.mgc-bubble .mgc-msg,
+.mgc-zuma .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: rgba(20, 24, 32, 0.82);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    pointer-events: none;
+    max-width: 90%;
+    text-align: center;
+}
+
+.mgc-merge .mgc-msg.mgc-show,
+.mgc-bubble .mgc-msg.mgc-show,
+.mgc-zuma .mgc-msg.mgc-show {
+    display: flex;
+}
+
+/* ------------------------------------------------------------ 消灭星星 */
+
+.mgc-pop-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 4px 0 2px;
+}
+
+.mgc-pop-board {
+    display: grid;
+    grid-template-columns: repeat(var(--pop-size, 10), var(--pop-cell, 32px));
+    grid-template-rows: repeat(var(--pop-size, 10), var(--pop-cell, 32px));
+    gap: 2px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--mgc-surface-3, rgba(20, 24, 32, 0.06));
+}
+
+.mgc-pop-cell {
+    border-radius: 6px;
+    transition: transform 0.08s ease;
+}
+
+.mgc-pop-cell:active {
+    transform: scale(0.92);
+}
+
+.mgc-pop-cell.empty {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.12));
+    opacity: 0.35;
+}
+
+/* -------------------------------------------------------------- 拧螺丝 */
+
+.mgc-screw {
+    position: relative;
+}
+
+.mgc-screw .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: rgba(20, 24, 32, 0.82);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    z-index: 5;
+}
+
+.mgc-screw .mgc-msg.mgc-show {
+    display: flex;
+}
+
+.mgc-screw .mgc-msg span {
+    white-space: nowrap;
+}
+
+.mgc-screw-boxes {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px 0 4px;
+}
+
+.mgc-screw-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--mgc-border, rgba(20, 24, 32, 0.16));
+    background: var(--mgc-surface-2, #fff);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.mgc-screw-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+}
+
+.mgc-screw-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 2px 0;
+}
+
+.mgc-screw-stage {
+    position: relative;
+    border-radius: 14px;
+    background: var(--mgc-surface-3, rgba(20, 24, 32, 0.06));
+    box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.12));
+    overflow: hidden;
+}
+
+.mgc-screw-panel {
+    position: absolute;
+    border-radius: 16px;
+    border: 1px solid var(--mgc-border, rgba(20, 24, 32, 0.2));
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.92), rgba(226, 238, 246, 0.92));
+    box-shadow: 0 8px 16px rgba(20, 24, 32, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.85);
+}
+
+.mgc-screw-panel.fall {
+    animation: mgcScrewFall 0.4s ease-in forwards;
+}
+
+@keyframes mgcScrewFall {
+    to { transform: translateY(60px) rotate(6deg); opacity: 0; }
+}
+
+.mgc-screw-panel.swing {
+    transition: transform 0.3s ease;
+}
+
+.mgc-t-dark .mgc-screw-panel {
+    background: linear-gradient(160deg, #2a3140, #222936);
+}
+
+.mgc-screw-btn {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mgc-screw-head {
+    display: block;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22), inset 0 2px 2px rgba(255, 255, 255, 0.55), 0 2px 4px rgba(0, 0, 0, 0.2);
+    position: relative;
+}
+
+.mgc-screw-head::after {
+    content: '';
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    top: 46%;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.75);
+    transform: rotate(-24deg);
+    border-radius: 2px;
+}
+
+.mgc-screw-tray {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 0 2px;
+}
+
+.mgc-screw-slot {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px dashed var(--mgc-border, rgba(20, 24, 32, 0.2));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mgc-screw-slot.on {
+    border-style: solid;
+    border-color: var(--mgc-accent, #5b9bff);
+    background: var(--mgc-surface-2, rgba(255, 255, 255, 0.6));
+}
+
+/* ------------------------------------------------- 合成大西瓜 / 泡泡龙 / 祖玛 */
+
+.mgc-merge .mgc-msg,
+.mgc-bubble .mgc-msg,
+.mgc-zuma .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: rgba(20, 24, 32, 0.82);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    pointer-events: none;
+    max-width: 90%;
+    text-align: center;
+}
+
+.mgc-merge .mgc-msg.mgc-show,
+.mgc-bubble .mgc-msg.mgc-show,
+.mgc-zuma .mgc-msg.mgc-show {
+    display: flex;
+}
+
+/* ------------------------------------------------------------ 消灭星星 */
+
+.mgc-pop-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 4px 0 2px;
+}
+
+.mgc-pop-board {
+    display: grid;
+    grid-template-columns: repeat(var(--pop-size, 10), var(--pop-cell, 32px));
+    grid-template-rows: repeat(var(--pop-size, 10), var(--pop-cell, 32px));
+    gap: 2px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--mgc-surface-3, rgba(20, 24, 32, 0.06));
+}
+
+.mgc-pop-cell {
+    border-radius: 6px;
+    transition: transform 0.08s ease;
+}
+
+.mgc-pop-cell:active {
+    transform: scale(0.92);
+}
+
+.mgc-pop-cell.empty {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.12));
+    opacity: 0.35;
+}
+
+/* ------------------------------------------------------------- 毛线团 */
+
+.mgc-yarn-reels {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px 0 4px;
+}
+
+.mgc-yarn-reel {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--mgc-border, rgba(20, 24, 32, 0.16));
+    background: var(--mgc-surface-2, #fff);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.mgc-yarn-reel i,
+.mgc-yarn-slot i {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+}
+
+.mgc-yarn-wrap {
+    position: relative;
+    display: flex;
+    justify-content: center;
+}
+
+.mgc-yarn-wrap canvas {
+    border-radius: 14px;
+    display: block;
+    touch-action: manipulation;
+}
+
+.mgc-yarn .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: rgba(20, 24, 32, 0.82);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.mgc-yarn .mgc-msg.mgc-show {
+    display: flex;
+}
+
+.mgc-yarn-tray {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 0 2px;
+}
+
+.mgc-yarn-slot {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px dashed var(--mgc-border, rgba(20, 24, 32, 0.2));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mgc-yarn-slot.on {
+    border-style: solid;
+    border-color: var(--mgc-accent, #5b9bff);
+    background: var(--mgc-surface-2, rgba(255, 255, 255, 0.6));
+}
+
+/* ------------------------------------------------------------- 撕胶带 */
+
+.mgc-tape-wrap {
+    position: relative;
+    display: flex;
+    justify-content: center;
+}
+
+.mgc-tape-wrap canvas {
+    display: block;
+    border-radius: 16px;
+    touch-action: none;
+}
+
+.mgc-tape .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: rgba(20, 24, 32, 0.82);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.mgc-tape .mgc-msg.mgc-show {
+    display: flex;
+}
+
+.mgc-tape .mgc-msg span {
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------- 撕胶带 */
+
+.mgc-tape-wrap {
+    position: relative;
+    display: flex;
+    justify-content: center;
+}
+
+.mgc-tape-wrap canvas {
+    display: block;
+    border-radius: 16px;
+    touch-action: none;
+}
+
+.mgc-tape .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: rgba(20, 24, 32, 0.82);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.mgc-tape .mgc-msg.mgc-show {
+    display: flex;
 }

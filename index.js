@@ -1561,8 +1561,11 @@
                     const b = shapeBounds(p.shape);
                     const mini = document.createElement('div');
                     mini.className = 'mgc-t1010-mini';
-                    mini.style.gridTemplateColumns = `repeat(${b.cols}, 1fr)`;
-                    mini.style.gridTemplateRows = `repeat(${b.rows}, 1fr)`;
+                    const box = Math.max(b.cols, b.rows);
+                    const ms = box >= 5 ? 10 : (box >= 4 ? 11 : (box >= 3 ? 13 : 15));
+                    mini.style.gridTemplateColumns = `repeat(${b.cols}, ${ms}px)`;
+                    mini.style.gridTemplateRows = `repeat(${b.rows}, ${ms}px)`;
+                    mini.dataset.s = String(ms);
                     for (let r = 0; r < b.rows; r += 1) {
                         for (let c = 0; c < b.cols; c += 1) {
                             const on = p.shape.some(([sr, sc]) => sr === r && sc === c);
@@ -3549,6 +3552,23 @@
             if (el) el.classList.add('sel');
         }
 
+        /* 用两步 rAF 把“从旧位置/上方”的偏移收回 0，形成滑动而非跳变 */
+        function nudge(items) {
+            if (!items.length) return;
+            items.forEach(({ el, dx, dy }) => {
+                el.style.transition = 'none';
+                el.style.transform = `translate(${dx}px, ${dy}px)`;
+            });
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    items.forEach(({ el }) => {
+                        el.style.transition = '';
+                        el.style.transform = '';
+                    });
+                });
+            });
+        }
+
         function render(anim) {
             /* 冰层只在真的变了才重画，避免每次都闪一下 */
             const sig = cell + ':' + ice.map((row) => row.join('')).join('|');
@@ -3571,6 +3591,7 @@
             }
 
             const alive = new Set();
+            const fallers = [];
             for (let r = 0; r < cfg.rows; r += 1) {
                 for (let c = 0; c < cfg.cols; c += 1) {
                     const t = board[r][c];
@@ -3584,7 +3605,7 @@
                         TILE_ELS.set(t, el);
                         tileLayer.appendChild(el);
                     }
-                    el.className = `mgc-m3-t ${M3_KINDS[t.k].cls}${t.s ? ` sp sp-${t.s}` : ''}${isNew && anim ? ' in' : ''}`;
+                    el.className = `mgc-m3-t ${M3_KINDS[t.k].cls}${t.s ? ` sp sp-${t.s}` : ''}`;
                     el.dataset.r = r;
                     el.dataset.c = c;
                     el.dataset.k = t.k;
@@ -3593,8 +3614,19 @@
                     el.style.width = `${cell}px`;
                     el.style.height = `${cell}px`;
                     el.style.fontSize = Math.round(cell * 0.6) + 'px';
+                    if (anim) {
+                        if (t._fx || t._fy) {
+                            fallers.push({ el, dx: t._fx || 0, dy: t._fy || 0 });
+                            t._fx = 0;
+                            t._fy = 0;
+                        } else if (isNew) {
+                            const drop = Math.min(r + 1, 3) * (cell + GAP);
+                            fallers.push({ el, dx: 0, dy: -drop });
+                        }
+                    }
                 }
             }
+            if (anim) nudge(fallers);
             /* 已经消掉的牌，把它的 DOM 收拾掉 */
             TILE_ELS.forEach((el, t) => {
                 if (!alive.has(t)) {
@@ -3802,13 +3834,17 @@
                 for (let r = cfg.rows - 1; r >= 0; r -= 1) {
                     if (board[r][c]) {
                         if (write !== r) {
-                            board[write][c] = board[r][c];
+                            const t = board[r][c];
+                            t._fy = (r - write) * (cell + GAP);   /* 从原来的位置滑下来 */
+                            board[write][c] = t;
                             board[r][c] = null;
                         }
                         write -= 1;
                     }
                 }
-                for (let r = write; r >= 0; r -= 1) board[r][c] = { k: randInt(cfg.colors), s: null };
+                for (let r = write; r >= 0; r -= 1) {
+                    board[r][c] = { k: randInt(cfg.colors), s: null, _fx: 0, _fy: (r - write) * (cell + GAP) };
+                }
             }
         }
 
@@ -3892,7 +3928,6 @@
                 cascade += 1;
                 dropRefill();
                 lastSwap = null;
-                layout(true);
                 render(true);
                 updateBar();
                 await sleep(130);
@@ -3968,13 +4003,21 @@
             busy = true;
             board[a.r][a.c] = B;
             board[b.r][b.c] = A;
+            B._fx = (b.c - a.c) * (cell + GAP);
+            B._fy = (b.r - a.r) * (cell + GAP);
+            A._fx = (a.c - b.c) * (cell + GAP);
+            A._fy = (a.r - b.r) * (cell + GAP);
             sel = null;
             render(true);
             const found = findRuns();
             if (!found.set.size) {
-                await sleep(110);
+                await sleep(150);
                 board[a.r][a.c] = A;
                 board[b.r][b.c] = B;
+                A._fx = (b.c - a.c) * (cell + GAP);
+                A._fy = (b.r - a.r) * (cell + GAP);
+                B._fx = (a.c - b.c) * (cell + GAP);
+                B._fy = (a.r - b.r) * (cell + GAP);
                 render(true);
                 busy = false;
                 flash('这两个换过来凑不成三个');
@@ -4494,6 +4537,14 @@
         '🥕', '🌽', '🍄', '🥦', '🍅', '🌶️', '🍆', '🥑', '🌰', '🫑',
         '🐱', '🐶', '🐼', '🐸', '🐵', '🐰', '🦊', '🐻', '🐨', '🐷',
         '🍬', '🍭', '🍩', '🍪', '🍰', '🧁', '🍫', '🥤', '🍵', '🍯',
+        '🌻', '🌷', '🌵', '🍁', '🌰', '🍀', '⭐', '🌙', '☂️', '🎈',
+        '🚗', '🚀', '⚽', '🎲', '🎁', '🔔', '🧸', '🪁', '🎸', '🛵',
+    ];
+    const PILE_BG = [
+        'linear-gradient(#fff,#ffe3df)', 'linear-gradient(#fff,#fff4c8)',
+        'linear-gradient(#fff,#ece0ff)', 'linear-gradient(#fff,#ddf5d8)',
+        'linear-gradient(#fff,#ffe9d0)', 'linear-gradient(#fff,#dbe7ff)',
+        'linear-gradient(#fff,#ffe0f0)', 'linear-gradient(#fff,#d9f2f7)',
     ];
     const PILE_SLOTS = 7;
 
@@ -4511,11 +4562,11 @@
             { tiles: 108, types: 10, layers: 5, cols: 9, rows: 9, undoS: 1, shuffles: 1 },
             { tiles: 120, types: 12, layers: 6, cols: 9, rows: 9, undoS: 1, shuffles: 1 },
         ];
-        for (let i = 11; i <= 30; i += 1) {
+        for (let i = 11; i <= 40; i += 1) {
             list.push({
-                tiles: Math.min(216, 126 + (i - 10) * 6),
-                types: Math.min(18, 12 + Math.floor((i - 10) / 3)),
-                layers: Math.min(10, 6 + Math.floor((i - 11) / 3)),
+                tiles: Math.min(240, 126 + (i - 10) * 6),
+                types: Math.min(24, 12 + Math.floor((i - 10) / 3)),
+                layers: Math.min(11, 6 + Math.floor((i - 11) / 3)),
                 cols: i >= 22 ? 10 : 9,
                 rows: i >= 22 ? 10 : 9,
                 undoS: i <= 14 ? 1 : 0,
@@ -4584,6 +4635,7 @@
         let busy = false;
         let done = false;
         let msgTimer = 0;
+        const PILE_ELS = new Map();   /* 牌对象 -> DOM，避免每次整盘重建 */
 
         function flash(text) {
             msgEl.textContent = text;
@@ -4691,23 +4743,30 @@
         }
 
         function render() {
-            boardEl.innerHTML = '';
-            const sorted = tiles.slice().sort((a, b) => a.layer - b.layer);
-            sorted.forEach((t) => {
-                if (t.gone) return;
-                const el = document.createElement('div');
+            tiles.forEach((t) => {
+                if (t.gone) {
+                    const old = PILE_ELS.get(t);
+                    if (old) { old.remove(); PILE_ELS.delete(t); }
+                    return;
+                }
+                let el = PILE_ELS.get(t);
+                if (!el) {
+                    el = document.createElement('div');
+                    el.dataset.id = t.id;
+                    PILE_ELS.set(t, el);
+                    boardEl.appendChild(el);
+                }
                 const covered = isCovered(t);
-                el.className = `mgc-pile-t${covered ? ' dim' : ''}${t.sel ? ' sel' : ''}`;
-                el.dataset.id = t.id;
+                el.className = `mgc-pile-t${covered ? ' dim' : ''}`;
                 el.dataset.k = t.k;
-                el.style.left = `${t.x}px`;
+                if (el.style.left !== `${t.x}px`) el.style.left = `${t.x}px`;
                 el.style.top = `${t.y}px`;
                 el.style.width = `${t.w}px`;
                 el.style.height = `${t.h}px`;
                 el.style.zIndex = String(10 + t.layer * 8);
                 el.style.fontSize = `${Math.round(t.w * 0.52)}px`;
-                el.textContent = PILE_ICONS[t.k % PILE_ICONS.length];
-                boardEl.appendChild(el);
+                const icon = PILE_ICONS[t.k % PILE_ICONS.length];
+                if (el.textContent !== icon) el.textContent = icon;
             });
             renderSlots();
             updateBar();
@@ -4723,6 +4782,7 @@
                     const el = document.createElement('div');
                     el.className = 'mgc-pile-st';
                     el.dataset.k = t.k;
+                    el.style.background = PILE_BG[t.k % PILE_BG.length];
                     el.textContent = PILE_ICONS[t.k % PILE_ICONS.length];
                     cellEl.appendChild(el);
                 }
@@ -4779,7 +4839,10 @@
                 flash('上面还压着牌');
                 return;
             }
-            if (slots.length >= PILE_SLOTS) return;
+            if (slots.length >= PILE_SLOTS) {
+                flash('卡槽满了，先撤销一步');
+                return;
+            }
 
             const el = boardEl.querySelector(`.mgc-pile-t[data-id="${t.id}"]`);
             if (el) {
@@ -4814,6 +4877,9 @@
             busy = false;
             msgEl.classList.remove('mgc-show');
             msgEl.textContent = '';
+            PILE_ELS.forEach((el) => el.remove());
+            PILE_ELS.clear();
+            boardEl.innerHTML = '';
             prepare();
             render();
         }
@@ -5124,10 +5190,14 @@
                 /* 只可能是全部收完 */
             }
             if (collected >= 8) win();
+            else if (!hasMove()) flash('没步可走了，点「⟳」重开一局');
         }
 
         function checkCollect() {
             let removed = 0;
+            let again = true;
+            while (again) {
+            again = false;
             for (let c = 0; c < COLS; c += 1) {
                 const col = cols[c];
                 if (col.length < 13) continue;
@@ -5142,7 +5212,10 @@
                     /* 收走一组后，露出来的那张要自动翻开 */
                     if (cols[c].length) cols[c][cols[c].length - 1].up = true;
                     removed += 1;
+                    again = true;
+                    break;
                 }
+            }
             }
             if (removed) {
                 collected += removed;
@@ -5154,20 +5227,39 @@
 
         function doDeal() {
             if (busy || !stock.length) return;
-            if (cols.some((c) => c.length === 0)) {
-                flash('有空列时不能发牌');
-                return;
-            }
+            /* 有空列也允许发牌：先给非空列，余下的牌补到空列，避免中途死局 */
+
             snapshot();
-            for (let c = 0; c < COLS && stock.length; c += 1) {
+            const order = cols.map((col, i) => ({ i, n: col.length }))
+                .sort((a, b) => b.n - a.n)
+                .map((x) => x.i);
+            for (let k = 0; k < order.length && stock.length; k += 1) {
                 const card = stock.pop();
                 card.up = true;
-                cols[c].push(card);
+                cols[order[k]].push(card);
             }
             sel = null;
             render();
             checkCollect();
             if (collected >= 8) win();
+            else if (!hasMove()) flash('没步可走了，点「⟳」重开一局');
+        }
+
+        function hasMove() {
+            if (stock.length) return true;
+            for (let c = 0; c < COLS; c += 1) {
+                const i = firstUp(c);
+                if (i >= cols[c].length) continue;
+                const head = cols[c][i];
+                if (!head) continue;
+                for (let d = 0; d < COLS; d += 1) {
+                    if (d === c) continue;
+                    const ds = cols[d];
+                    if (!ds.length) return true;
+                    if (ds[ds.length - 1].r === head.r + 1 && ds[ds.length - 1].up) return true;
+                }
+            }
+            return false;
         }
 
         function doUndo() {
@@ -5235,11 +5327,2107 @@
             ro.observe(wrapEl);
         }
 
+        if (typeof window !== 'undefined' && window.__MGC_DEBUG) {
+            window.__spider = {
+                info: () => ({ collected, stock: stock.length, cols: cols.map((c) => c.length) }),
+                /* 造一列 K..A 同花，验证收牌与自动翻牌 */
+                makeRun: (c) => {
+                    cols[c] = [{ r: 12, s: 1, up: false }];
+                    for (let r = 13; r >= 1; r -= 1) cols[c].push({ r, s: 0, up: true });
+                    render();
+                    checkCollect();
+                    return { collected, len: cols[c].length, lastUp: cols[c].length ? !!cols[c][cols[c].length - 1].up : null };
+                },
+            };
+        }
+
         startGame();
 
         return {
             activate() { layout(true); },
             deactivate() {},
+            onKey() { return false; },
+        };
+    }
+
+    /* ------------------------------------------------------- 合成大西瓜 */
+
+    function createGameMerge(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-merge">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>分数</span><b data-role="score">0</b></div>
+                    <div class="mgc-stat"><span>最高</span><b data-role="best">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">重新开始</button>
+                </div>
+                <div class="mgc-canvas-wrap mgc-merge-wrap" data-role="wrap">
+                    <canvas data-role="canvas"></canvas>
+                    <div class="mgc-msg mgc-show" data-role="msg">按住左右移动，松手丢水果</div>
+                </div>
+                <p class="mgc-tip">移动手指决定落点，松手丢下水果。两个同级水果碰到一起就合成更大的一级，一路合到大西瓜；堆过顶线就结束。</p>
+            </div>`;
+
+        const wrap = view.querySelector('[data-role="wrap"]');
+        const canvas = view.querySelector('[data-role="canvas"]');
+        const ctx = canvas.getContext('2d');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const scoreEl = view.querySelector('[data-role="score"]');
+        const bestEl = view.querySelector('[data-role="best"]');
+
+        const FRUITS = [
+            { n: '🍒', c: '#f87171', k: 0.9 },
+            { n: '🍓', c: '#fb7185', k: 1.1 },
+            { n: '🍊', c: '#fb923c', k: 1.32 },
+            { n: '🍋', c: '#facc15', k: 1.56 },
+            { n: '🍐', c: '#a3e635', k: 1.82 },
+            { n: '🍏', c: '#4ade80', k: 2.1 },
+            { n: '🍑', c: '#f9a8d4', k: 2.4 },
+            { n: '🍇', c: '#a78bfa', k: 2.74 },
+            { n: '🍈', c: '#86efac', k: 3.1 },
+            { n: '🍉', c: '#ef4444', k: 3.5 },
+        ];
+
+        const LINE = 64;                 /* 顶线（px） */
+        let W = 320;
+        let H = 520;
+        let unit = 12;                   /* 最小半径基准 */
+        let balls = [];
+        let aim = 160;
+        let holder = null;
+        let score = 0;
+        let best = Math.max(0, Number(LS.get('mergeBest', 0)) || 0);
+        let over = false;
+        let raf = 0;
+        let last = 0;
+        let overTimer = 0;
+        let touchX = null;
+
+        bestEl.textContent = String(best);
+
+        function resize() {
+            if (!view.classList.contains('mgc-active')) return;
+            W = Math.max(240, Math.min(420, wrap.clientWidth || 320));
+            H = Math.max(360, Math.min(560, Math.round(window.innerHeight * 0.5)));
+            unit = W / 26;
+            const dpr = window.devicePixelRatio || 1;
+            canvas.style.width = W + 'px';
+            canvas.style.height = H + 'px';
+            canvas.width = Math.floor(W * dpr);
+            canvas.height = Math.floor(H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            aim = Math.min(aim, W - unit);
+        }
+
+        function radius(lv) {
+            return unit * FRUITS[lv].k;
+        }
+
+        function spawnHolder() {
+            holder = { lv: Math.min(4, randInt(5)), x: Math.min(W - radius(0) * 2, Math.max(radius(0) * 2, W / 2)) };
+            aim = holder.x;
+        }
+
+        function drop() {
+            if (!holder || over) return;
+            const r = radius(holder.lv);
+            balls.push({ x: Math.min(W - r, Math.max(r, holder.x)), y: LINE + r + 2, vx: 0, vy: 20, lv: holder.lv, r, age: 0 });
+            holder = null;
+            setTimeout(() => { if (!over) spawnHolder(); }, 420);
+        }
+
+        function merge(a, b) {
+            const lv = a.lv + 1;
+            if (lv >= FRUITS.length) {
+                balls = balls.filter((x) => x !== a && x !== b);
+                score += 500;
+                return true;
+            }
+            const r = radius(lv);
+            const nb = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 2, vx: 0, vy: -30, lv, r, age: 0 };
+            balls = balls.filter((x) => x !== a && x !== b);
+            balls.push(nb);
+            score += (lv + 1) * 12;
+            return true;
+        }
+
+        function step(dt) {
+            if (over) return;
+            balls.forEach((b) => {
+                b.vy += 520 * dt;
+                b.x += b.vx * dt;
+                b.y += b.vy * dt;
+                b.age += dt;
+                if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.4; }
+                if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.4; }
+                if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy) * 0.45; b.vx *= 0.86; }
+            });
+            for (let i = 0; i < balls.length; i += 1) {
+                for (let j = i + 1; j < balls.length; j += 1) {
+                    const a = balls[i];
+                    const b = balls[j];
+                    const dx = b.x - a.x;
+                    const dy = b.y - a.y;
+                    const dist = Math.hypot(dx, dy) || 0.01;
+                    const need = a.r + b.r;
+                    if (dist >= need) continue;
+                    if (a.lv === b.lv) { merge(a, b); i = -1; break; }
+                    const push = (need - dist) / 2;
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+                    a.x -= nx * push; a.y -= ny * push;
+                    b.x += nx * push; b.y += ny * push;
+                    const damp = 0.35;
+                    a.vx -= nx * 40 * damp; a.vy -= ny * 40 * damp;
+                    b.vx += nx * 40 * damp; b.vy += ny * 40 * damp;
+                }
+            }
+            /* 顶线判负 */
+            const high = balls.some((b) => b.age > 0.6 && b.y - b.r < LINE + 4 && Math.abs(b.vy) < 60);
+            overTimer = high ? overTimer + dt : 0;
+            if (overTimer > 1.2) {
+                over = true;
+                msgEl.innerHTML = '<span>堆过顶线了 😵</span>';
+                msgEl.classList.add('mgc-show');
+                if (score > best) { best = score; LS.set('mergeBest', best); bestEl.textContent = String(best); }
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+            const dark = (typeof effectiveTheme === 'function' ? effectiveTheme() : 'light') === 'dark';
+            const g = ctx.createLinearGradient(0, 0, 0, H);
+            g.addColorStop(0, dark ? '#101722' : '#eef3fb');
+            g.addColorStop(1, dark ? '#182231' : '#fdfefe');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = dark ? 'rgba(255,120,120,.55)' : 'rgba(230,90,90,.5)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, LINE);
+            ctx.lineTo(W, LINE);
+            ctx.stroke();
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            balls.forEach((b) => {
+                ctx.fillStyle = FRUITS[b.lv].c;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.font = `${Math.round(b.r * 1.15)}px system-ui,-apple-system,"Apple Color Emoji","Segoe UI Emoji",sans-serif`;
+                ctx.fillText(FRUITS[b.lv].n, b.x, b.y + b.r * 0.02);
+            });
+
+            if (holder) {
+                const r = radius(holder.lv);
+                ctx.setLineDash([5, 5]);
+                ctx.strokeStyle = dark ? 'rgba(255,255,255,.4)' : 'rgba(30,40,60,.35)';
+                ctx.beginPath();
+                ctx.moveTo(holder.x, LINE + 6);
+                ctx.lineTo(holder.x, H - 8);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = FRUITS[holder.lv].c;
+                ctx.beginPath();
+                ctx.arc(holder.x, LINE - r - 2 + (r * 0.0), r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.font = `${Math.round(r * 1.15)}px system-ui,-apple-system,"Apple Color Emoji","Segoe UI Emoji",sans-serif`;
+                ctx.fillText(FRUITS[holder.lv].n, holder.x, LINE - r - 2);
+            }
+        }
+
+        function loop(ts) {
+            raf = requestAnimationFrame(loop);
+            if (!last) last = ts;
+            let dt = Math.min(0.05, (ts - last) / 1000);
+            last = ts;
+            step(dt);
+            draw();
+            scoreEl.textContent = String(score);
+        }
+
+        function pointerPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            return (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+        }
+
+        function moveAim(e) {
+            if (!holder) return;
+            aim = Math.min(W - radius(holder.lv), Math.max(radius(holder.lv), pointerPos(e)));
+            holder.x = aim;
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+            touchX = true;
+            moveAim(e);
+        });
+        canvas.addEventListener('pointermove', (e) => {
+            if (touchX) moveAim(e);
+        });
+        canvas.addEventListener('pointerup', () => {
+            if (touchX) { touchX = null; drop(); }
+        });
+        canvas.addEventListener('pointercancel', () => { touchX = null; });
+
+        function start() {
+            resize();
+            balls = [];
+            score = 0;
+            over = false;
+            overTimer = 0;
+            spawnHolder();
+            msgEl.classList.remove('mgc-show');
+            last = 0;
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(loop);
+        }
+
+        view.querySelector('[data-role="new"]').addEventListener('click', start);
+
+        if (typeof ResizeObserver === 'function') {
+            const ro = new ResizeObserver(() => resize());
+            ro.observe(wrap);
+        }
+
+        if (typeof window !== 'undefined' && window.__MGC_DEBUG) {
+            window.__merge = {
+                info: () => ({ W, H, score, over, n: balls.length, balls: balls.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), vy: Math.round(b.vy), lv: b.lv })) }),
+                drop: () => drop(),
+            };
+        }
+
+        start();
+
+        return {
+            activate() { resize(); },
+            deactivate() { cancelAnimationFrame(raf); raf = 0; },
+            onKey() { return false; },
+        };
+    }
+
+    /* --------------------------------------------------------- 消灭星星 */
+
+    const POP_LEVELS = 20;
+
+    function createGamePop(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-pop">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/20</b></div>
+                    <div class="mgc-stat"><span>分数</span><b data-role="score">0</b></div>
+                    <div class="mgc-stat"><span>目标</span><b data-role="target">1000</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
+                </div>
+                <div class="mgc-pop-wrap" data-role="wrap"><div class="mgc-pop-board" data-role="board"></div></div>
+                <div class="mgc-msg" data-role="msg"></div>
+                <p class="mgc-tip">点两个以上同色相邻的星星就会一起消掉，上面的星星落下来、空掉的列往左合。分数达标即过关。</p>
+            </div>`;
+
+        const COLORS = ['#f87171', '#fbbf24', '#4ade80', '#38bdf8', '#c084fc'];
+        const boardEl = view.querySelector('[data-role="board"]');
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const lvEl = view.querySelector('[data-role="lv"]');
+        const scoreEl = view.querySelector('[data-role="score"]');
+        const targetEl = view.querySelector('[data-role="target"]');
+
+        let level = Math.min(Math.max(LS.get('popLevel', 1), 1), POP_LEVELS);
+        let grid = [];
+        let score = 0;
+        let target = 0;
+        let busy = false;
+        let size = 10;
+        let cell = 32;
+        let msgTimer = 0;
+
+        function flash(text) {
+            msgEl.textContent = text;
+            msgEl.classList.add('mgc-show');
+            clearTimeout(msgTimer);
+            msgTimer = setTimeout(() => { msgEl.classList.remove('mgc-show'); msgEl.textContent = ''; }, 1500);
+        }
+
+        function layout() {
+            if (!view.classList.contains('mgc-active')) return;
+            const w = wrapEl.clientWidth || 340;
+            cell = Math.max(20, Math.floor((w - 8) / size));
+            boardEl.style.setProperty('--pop-cell', cell + 'px');
+        }
+
+        function newRound() {
+            size = 10;
+            target = 800 + level * 350;
+            score = 0;
+            busy = false;
+            grid = [];
+            for (let r = 0; r < size; r += 1) {
+                const row = [];
+                for (let c = 0; c < size; c += 1) row.push(randInt(COLORS.length));
+                grid.push(row);
+            }
+            lvEl.textContent = `${level}/${POP_LEVELS}`;
+            targetEl.textContent = String(target);
+            scoreEl.textContent = '0';
+            msgEl.classList.remove('mgc-show');
+            render();
+            layout();
+        }
+
+        function render() {
+            boardEl.innerHTML = '';
+            boardEl.style.setProperty('--pop-size', String(size));
+            for (let r = 0; r < size; r += 1) {
+                for (let c = 0; c < size; c += 1) {
+                    const v = grid[r][c];
+                    const d = document.createElement('div');
+                    d.className = 'mgc-pop-cell' + (v < 0 ? ' empty' : '');
+                    d.dataset.r = String(r);
+                    d.dataset.c = String(c);
+                    if (v >= 0) d.style.background = COLORS[v];
+                    boardEl.appendChild(d);
+                }
+            }
+        }
+
+        function group(r, c) {
+            const color = grid[r][c];
+            if (color < 0) return [];
+            const seen = new Set();
+            const stack = [[r, c]];
+            const out = [];
+            while (stack.length) {
+                const [y, x] = stack.pop();
+                const key = y * size + x;
+                if (seen.has(key)) continue;
+                if (y < 0 || x < 0 || y >= size || x >= size) continue;
+                if (grid[y][x] !== color) continue;
+                seen.add(key);
+                out.push([y, x]);
+                stack.push([y + 1, x], [y - 1, x], [y, x + 1], [y, x - 1]);
+            }
+            return out;
+        }
+
+        function collapse() {
+            for (let c = 0; c < size; c += 1) {
+                const col = [];
+                for (let r = size - 1; r >= 0; r -= 1) if (grid[r][c] >= 0) col.push(grid[r][c]);
+                for (let r = size - 1, k = 0; r >= 0; r -= 1, k += 1) grid[r][c] = k < col.length ? col[k] : -1;
+            }
+            let write = 0;
+            for (let c = 0; c < size; c += 1) {
+                let has = false;
+                for (let r = 0; r < size; r += 1) if (grid[r][c] >= 0) { has = true; break; }
+                if (!has) continue;
+                if (write !== c) {
+                    for (let r = 0; r < size; r += 1) grid[r][write] = grid[r][c];
+                }
+                write += 1;
+            }
+            for (let c = write; c < size; c += 1) for (let r = 0; r < size; r += 1) grid[r][c] = -1;
+        }
+
+        function hasMove() {
+            for (let r = 0; r < size; r += 1) for (let c = 0; c < size; c += 1) {
+                if (grid[r][c] < 0) continue;
+                if (group(r, c).length >= 2) return true;
+            }
+            return false;
+        }
+
+        function finish() {
+            if (score >= target) {
+                if (level >= POP_LEVELS) {
+                    msgEl.innerHTML = '<span>🏆 20 关全部通过！</span>';
+                } else {
+                    msgEl.innerHTML = '<span>✅ 过关！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关</button>';
+                }
+                if (level >= POP_LEVELS) LS.set('popLevel', POP_LEVELS);
+            } else {
+                msgEl.innerHTML = '<span>差一点，再来一次？</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">重玩本关</button>';
+            }
+            msgEl.classList.add('mgc-show');
+            busy = true;
+        }
+
+        boardEl.addEventListener('click', (e) => {
+            if (busy) return;
+            const cellEl = e.target.closest('.mgc-pop-cell');
+            if (!cellEl) return;
+            const r = Number(cellEl.dataset.r);
+            const c = Number(cellEl.dataset.c);
+            const g = group(r, c);
+            if (g.length < 2) { flash('至少要两个连在一起'); return; }
+            const gain = g.length * g.length * 5;
+            score += gain;
+            scoreEl.textContent = String(score);
+            g.forEach(([y, x]) => { grid[y][x] = -1; });
+            collapse();
+            render();
+            if (!hasMove()) { setTimeout(finish, 260); return; }
+            if (score >= target) { setTimeout(finish, 300); }
+        });
+
+        msgEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            msgEl.classList.remove('mgc-show');
+            if (btn.dataset.act === 'next') {
+                level = Math.min(POP_LEVELS, level + 1);
+                LS.set('popLevel', level);
+            }
+            newRound();
+        });
+
+        view.querySelector('[data-role="new"]').addEventListener('click', newRound);
+
+        if (typeof ResizeObserver === 'function') new ResizeObserver(() => layout()).observe(wrapEl);
+
+        newRound();
+
+        return {
+            activate() { layout(); },
+            deactivate() {},
+            onKey() { return false; },
+        };
+    }
+
+    /* ----------------------------------------------------------- 拧螺丝 */
+
+    function createGameScrew(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-screw">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1</b></div>
+                    <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
+                </div>
+                <div class="mgc-screw-boxes" data-role="boxes"></div>
+                <div class="mgc-screw-wrap" data-role="wrap"><div class="mgc-screw-stage" data-role="stage"></div></div>
+                <div class="mgc-screw-tray" data-role="tray"></div>
+                <div class="mgc-msg" data-role="msg"></div>
+                <p class="mgc-tip">拧下来的螺丝先看颜色：跟上面三个盒子对得上就进盒子，凑够三颗打包、盒子换下一个颜色；对不上就进下面五格候补槽。候补槽塞满、露着的螺丝又一颗都进不了盒时这局才结束。上层的板子会挡住下面的螺丝，板子上的螺丝全拧掉板子就会掉下去。</p>
+            </div>`;
+
+        const COLORS = ['#ef6461', '#f0a83c', '#4ba3e3', '#66c08a', '#a884d8'];
+        const TRAY_MAX = 5;
+        const MAX_LEVEL = 30;
+
+        const stageEl = view.querySelector('[data-role="stage"]');
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const boxesEl = view.querySelector('[data-role="boxes"]');
+        const trayEl = view.querySelector('[data-role="tray"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const lvEl = view.querySelector('[data-role="lv"]');
+        const leftEl = view.querySelector('[data-role="left"]');
+
+        let level = Math.min(Math.max(LS.get('screwLevel', 1), 1), MAX_LEVEL);
+        let colorN = 3;
+        let panels = [];
+        let boxes = [];
+        let tray = [];
+        let left = 0;
+        let W = 320;
+        let H = 400;
+        let busy = false;
+        let msgTimer = 0;
+        let finished = false;
+        let stageH = 0;
+
+        function flash(text) {
+            msgEl.textContent = text;
+            msgEl.classList.add('mgc-show');
+            clearTimeout(msgTimer);
+            msgTimer = setTimeout(() => {
+                msgEl.classList.remove('mgc-show');
+                msgEl.textContent = '';
+            }, 1600);
+        }
+
+        function measure() {
+            if (!view.classList.contains('mgc-active')) return;
+            W = Math.max(260, Math.min(420, wrapEl.clientWidth || 320));
+            H = Math.max(300, Math.min(430, Math.round(window.innerHeight * 0.44)));
+            stageEl.style.width = W + 'px';
+            stageEl.style.height = (stageH || H) + 'px';
+        }
+
+        function pad(n) { return Math.round(n * 10) / 10; }
+
+        function remaining() {
+            return panels.reduce((a, p) => a + (p.gone ? 0 : p.screws.filter((s) => !s.gone).length), 0);
+        }
+
+        function buildLevel() {
+            measure();
+            colorN = Math.min(COLORS.length, 3 + Math.floor((level - 1) / 12));
+            const panelCount = Math.min(9, 4 + Math.floor((level - 1) / 3));
+            const screwTotal = Math.min(45, 12 + level * 2) - (Math.min(45, 12 + level * 2) % 3);
+
+            panels = [];
+            /* 从下往上摞板子：后加的在上层，尺寸和位置都错开 */
+            for (let i = 0; i < panelCount; i += 1) {
+                const pw = pad(W * (0.6 - i * 0.012));
+                const ph = pad(H * (0.42 - i * 0.016));
+                /* 左右交错摞，保证下层板子露出来一截，不会完全被盖住 */
+                const left = i % 2 === 0;
+                const x = pad(left
+                    ? 6 + (i >> 1) * W * 0.045
+                    : W - pw - 6 - (i >> 1) * W * 0.045);
+                const y = pad(Math.max(6, Math.min(H - ph - 6, 10 + i * H * 0.075)));
+                panels.push({ x, y, w: pw, h: ph, screws: [], gone: false, fall: false, idx: i });
+            }
+
+            /* 螺丝位置：先平均铺到各层，再从上层往下补充 */
+            const perPanel = [];
+            let rest = screwTotal;
+            for (let i = panelCount - 1; i >= 0; i -= 1) {
+                const base = Math.floor(screwTotal / panelCount);
+                const extra = rest - base * (i + 1) > 0 ? 1 : 0;
+                perPanel[i] = Math.max(3, Math.min(9, base + extra));
+                rest -= perPanel[i];
+            }
+            let sum = perPanel.reduce((a, b) => a + b, 0);
+            while (sum > screwTotal) {
+                const idx = perPanel.findIndex((n) => n > 3);
+                if (idx < 0) break;
+                perPanel[idx] -= 1;
+                sum -= 1;
+            }
+            while (sum < screwTotal) {
+                perPanel[0] += 1;
+                sum += 1;
+            }
+
+            const list = [];
+            for (let g = 0; g < screwTotal / 3; g += 1) {
+                const color = g % colorN;
+                list.push(color, color, color);
+            }
+            for (let i = list.length - 1; i > 0; i -= 1) {
+                const j = randInt(i + 1);
+                const t = list[i];
+                list[i] = list[j];
+                list[j] = t;
+            }
+
+            let k = 0;
+            panels.forEach((p, i) => {
+                const n = perPanel[i] || 0;
+                for (let s = 0; s < n && k < list.length; s += 1) {
+                    p.screws.push({
+                        rx: pad(0.14 + Math.random() * 0.72),
+                        ry: pad(0.16 + Math.random() * 0.68),
+                        color: list[k],
+                        gone: false,
+                    });
+                    k += 1;
+                }
+                /* 每层至少留两颗露在外面的螺丝，不至于整层都被上层盖死 */
+                const px = (screw) => p.x + screw.rx * p.w;
+                const py = (screw) => p.y + screw.ry * p.h;
+                const covered = (screw) => panels.slice(i + 1).some((q) => {
+                    const x = px(screw);
+                    const y = py(screw);
+                    return x > q.x + 3 && x < q.x + q.w - 3 && y > q.y + 3 && y < q.y + q.h - 3;
+                });
+                let vis = p.screws.filter((sc) => !covered(sc)).length;
+                let tries = 0;
+                while (vis < 2 && tries < 60) {
+                    tries += 1;
+                    const cand = { rx: pad(0.14 + Math.random() * 0.72), ry: pad(0.16 + Math.random() * 0.68) };
+                    if (covered(cand)) continue;
+                    const hidden = p.screws.find((sc) => covered(sc));
+                    if (!hidden) break;
+                    hidden.rx = cand.rx;
+                    hidden.ry = cand.ry;
+                    vis += 1;
+                }
+            });
+
+            const bottom = panels.reduce((m, p) => Math.max(m, p.y + p.h), 0);
+            stageH = Math.round(bottom + 12);
+            stageEl.style.height = stageH + 'px';
+
+            left = panels.reduce((a, p) => a + p.screws.length, 0);
+            tray = [];
+            boxes = [];
+            for (let b = 0; b < 3; b += 1) boxes.push({ color: nextBoxColor(b), filled: 0 });
+            busy = false;
+            finished = false;
+            msgEl.classList.remove('mgc-show');
+            msgEl.textContent = '';
+            lvEl.textContent = `${level}/${MAX_LEVEL}`;
+            leftEl.textContent = String(left);
+            render();
+        }
+
+        function remainingColors() {
+            const used = new Set(tray);
+            panels.forEach((p) => p.screws.forEach((s) => { if (!s.gone) used.add(s.color); }));
+            return Array.from(used);
+        }
+
+        /* 盒子上出现已经没货的颜色会卡死，这里自动换成还有的颜色 */
+        function refreshBoxes() {
+            boxes.forEach((b, i) => {
+                if (b.filled >= 3) return;
+                if (remainingColors().includes(b.color)) return;
+                b.color = nextBoxColor(i);
+                let guard = 0;
+                while (b.filled < 3 && pullFromTray(b.color) && guard < 5) {
+                    b.filled += 1;
+                    guard += 1;
+                }
+            });
+        }
+
+        function nextBoxColor(exceptIdx) {
+            const pool = remainingColors();
+            const taken = new Set(boxes.filter((_, i) => i !== exceptIdx).map((b) => b.color));
+            const free = pool.filter((c) => !taken.has(c));
+            if (!free.length) return pool.length ? pool[randInt(pool.length)] : randInt(colorN);
+            return free[randInt(free.length)];
+        }
+
+        function aliveScrews(p) {
+            return p.screws.filter((s) => !s.gone);
+        }
+
+        function pivotOf(p) {
+            const list = aliveScrews(p);
+            if (list.length !== 1) return null;
+            return { x: p.x + list[0].rx * p.w, y: p.y + list[0].ry * p.h };
+        }
+
+        function panelAngle(p) {
+            if (!pivotOf(p)) return 0;
+            return (p.idx % 2 ? 1 : -1) * 0.32;
+        }
+
+        /* 判断 (px,py) 是否落在板子的实际范围内（板子可能已经绕着最后一颗螺丝转下来） */
+        function insidePanel(q, px, py) {
+            const pv = pivotOf(q);
+            const a = panelAngle(q);
+            let lx = px;
+            let ly = py;
+            if (pv && a) {
+                const cos = Math.cos(-a);
+                const sin = Math.sin(-a);
+                const dx = px - pv.x;
+                const dy = py - pv.y;
+                lx = pv.x + dx * cos - dy * sin;
+                ly = pv.y + dx * sin + dy * cos;
+            }
+            return lx > q.x + 3 && lx < q.x + q.w - 3 && ly > q.y + 3 && ly < q.y + q.h - 3;
+        }
+
+        function visible(p, s) {
+            if (p.gone) return false;
+            const px = p.x + s.rx * p.w;
+            const py = p.y + s.ry * p.h;
+            for (let j = panels.indexOf(p) + 1; j < panels.length; j += 1) {
+                const q = panels[j];
+                if (q.gone) continue;
+                if (insidePanel(q, px, py)) return false;
+            }
+            return true;
+        }
+
+        function render() {
+            stageEl.innerHTML = '';
+            panels.forEach((p, i) => {
+                if (p.gone) return;
+                const el = document.createElement('div');
+                el.className = 'mgc-screw-panel' + (p.screws.filter((s) => !s.gone).length <= 1 ? ' weak' : '');
+                el.style.left = p.x + 'px';
+                el.style.top = p.y + 'px';
+                el.style.width = p.w + 'px';
+                el.style.height = p.h + 'px';
+                el.style.zIndex = String(i + 1);
+                el.dataset.p = String(i);
+                const pv = pivotOf(p);
+                const ang = panelAngle(p);
+                if (pv && ang) {
+                    el.style.transformOrigin = `${((pv.x - p.x) / p.w) * 100}% ${((pv.y - p.y) / p.h) * 100}%`;
+                    el.style.transform = `rotate(${ang}rad)`;
+                    el.classList.add('swing');
+                }
+                p.screws.forEach((s) => {
+                    if (s.gone) return;
+                    if (!visible(p, s)) return;
+                    const d = document.createElement('button');
+                    d.type = 'button';
+                    d.className = 'mgc-screw-btn';
+                    d.style.left = (s.rx * 100) + '%';
+                    d.style.top = (s.ry * 100) + '%';
+                    d.dataset.color = String(s.color);
+                    const head = document.createElement('i');
+                    head.className = 'mgc-screw-head';
+                    head.style.background = COLORS[s.color];
+                    d.appendChild(head);
+                    d.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        takeScrew(p, s);
+                    });
+                    el.appendChild(d);
+                });
+                stageEl.appendChild(el);
+            });
+            renderBoxes();
+            renderTray();
+            left = remaining();
+            leftEl.textContent = String(left);
+        }
+
+        function renderBoxes() {
+            boxesEl.innerHTML = '';
+            boxes.forEach((b) => {
+                const box = document.createElement('div');
+                box.className = 'mgc-screw-box';
+                const dot = document.createElement('i');
+                dot.className = 'mgc-screw-dot';
+                dot.style.background = COLORS[b.color];
+                box.appendChild(dot);
+                const count = document.createElement('span');
+                count.textContent = `${b.filled}/3`;
+                box.appendChild(count);
+                boxesEl.appendChild(box);
+            });
+        }
+
+        function renderTray() {
+            trayEl.innerHTML = '';
+            for (let i = 0; i < TRAY_MAX; i += 1) {
+                const slot = document.createElement('div');
+                slot.className = 'mgc-screw-slot' + (tray[i] !== undefined ? ' on' : '');
+                if (tray[i] !== undefined) {
+                    const head = document.createElement('i');
+                    head.className = 'mgc-screw-head';
+                    head.style.background = COLORS[tray[i]];
+                    slot.appendChild(head);
+                }
+                trayEl.appendChild(slot);
+            }
+        }
+
+        function pullFromTray(color) {
+            for (let i = tray.length - 1; i >= 0; i -= 1) {
+                if (tray[i] === color) { tray.splice(i, 1); return true; }
+            }
+            return false;
+        }
+
+        function packIfReady(idx) {
+            const box = boxes[idx];
+            if (box.filled < 3) return;
+            box.filled = 0;
+            box.color = nextBoxColor(idx);
+            /* 新颜色如果候补槽里有，就先把它从槽里收进盒子 */
+            let guard = 0;
+            while (box.filled < 3 && pullFromTray(box.color) && guard < 5) {
+                box.filled += 1;
+                guard += 1;
+            }
+        }
+
+        function takeScrew(panel, screw) {
+            if (busy || finished || screw.gone) return;
+            screw.gone = true;
+            left -= 1;
+
+            const idx = boxes.findIndex((b) => b.color === screw.color && b.filled < 3);
+            if (idx >= 0) {
+                boxes[idx].filled += 1;
+                packIfReady(idx);
+            } else {
+                tray.push(screw.color);
+            }
+
+            refreshBoxes();
+
+            /* 板子螺丝全没了就掉下去 */
+            const cleared = !panel.screws.some((s) => !s.gone);
+            if (cleared) {
+                panel.gone = true;
+                const el = stageEl.querySelector(`[data-p="${panel.idx}"]`);
+                if (el) {
+                    el.classList.add('fall');
+                    setTimeout(() => render(), 380);
+                } else {
+                    render();
+                }
+            } else {
+                render();
+            }
+            if (!left) { finish(true); return; }
+        }
+
+        /* 托盘满了之后，只要还有一颗露着的螺丝能进盒就还能救 */
+        function canReachBox() {
+            return panels.some((p) => p.screws.some((s2) => !s2.gone && visible(p, s2)
+                && boxes.some((b) => b.color === s2.color && b.filled < 3)));
+        }
+
+        function finish(win) {
+            finished = true;
+            busy = true;
+            if (win) {
+                if (level >= MAX_LEVEL) msgEl.innerHTML = '<span>🏆 30 关全部通过！</span>';
+                else msgEl.innerHTML = '<span>✅ 全部拧完</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关</button>';
+            } else {
+                msgEl.innerHTML = '<span>候补槽满了，螺丝又进不了盒 😵</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一次</button>';
+            }
+            msgEl.classList.add('mgc-show');
+        }
+
+        msgEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            msgEl.classList.remove('mgc-show');
+            if (btn.dataset.act === 'next') {
+                level = Math.min(MAX_LEVEL, level + 1);
+                LS.set('screwLevel', level);
+            }
+            buildLevel();
+        });
+
+        view.querySelector('[data-role="new"]').addEventListener('click', buildLevel);
+
+        if (typeof ResizeObserver === 'function') {
+            new ResizeObserver(() => { measure(); }).observe(wrapEl);
+        }
+
+        if (typeof window !== 'undefined' && window.__MGC_DEBUG) {
+            window.__screw = {
+                info: () => ({ left, remaining: remaining(), boxes: boxes.map((b) => ({ c: b.color, f: b.filled })), tray: tray.slice(), panels: panels.map((p) => ({ gone: p.gone, n: p.screws.filter((s) => !s.gone).length })) }),
+            };
+        }
+
+        buildLevel();
+
+        return {
+            activate() { measure(); render(); },
+            deactivate() {},
+            onKey() { return false; },
+        };
+    }
+
+    /* ----------------------------------------------------------- 泡泡龙 */
+
+    function createGameBubble(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-bubble">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>分数</span><b data-role="score">0</b></div>
+                    <div class="mgc-stat"><span>最高</span><b data-role="best">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">重新开始</button>
+                </div>
+                <div class="mgc-canvas-wrap mgc-bubble-wrap" data-role="wrap">
+                    <canvas data-role="canvas"></canvas>
+                    <div class="mgc-msg mgc-show" data-role="msg">按住瞄准，松手发射</div>
+                </div>
+                <p class="mgc-tip">按住屏幕调整角度，松手打出泡泡。三个以上同色连在一起就会爆掉，悬空的泡泡也会掉下来。泡泡压到底线就结束。</p>
+            </div>`;
+
+        const COLORS = ['#ef6461', '#f0a83c', '#4ba3e3', '#66c08a', '#a884d8'];
+        const COLS = 10;
+        const ROWS = 12;
+
+        const wrap = view.querySelector('[data-role="wrap"]');
+        const canvas = view.querySelector('[data-role="canvas"]');
+        const ctx = canvas.getContext('2d');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const scoreEl = view.querySelector('[data-role="score"]');
+        const bestEl = view.querySelector('[data-role="best"]');
+
+        let W = 340;
+        let H = 520;
+        let r = 17;
+        let rows = [];
+        let shot = null;
+        let curColor = 0;
+        let nextColor = 0;
+        let aim = -Math.PI / 2;
+        let aiming = false;
+        let score = 0;
+        let best = Math.max(0, Number(LS.get('bubbleBest', 0)) || 0);
+        let raf = 0;
+        let last = 0;
+        let over = false;
+        let shots = 0;
+
+        bestEl.textContent = String(best);
+
+        function resize() {
+            if (!view.classList.contains('mgc-active')) return;
+            W = Math.max(240, Math.min(420, wrap.clientWidth || 320));
+            r = Math.floor(W / (COLS * 2));
+            H = Math.max(380, Math.min(560, Math.round(window.innerHeight * 0.52)));
+            const dpr = window.devicePixelRatio || 1;
+            canvas.style.width = W + 'px';
+            canvas.style.height = H + 'px';
+            canvas.width = Math.floor(W * dpr);
+            canvas.height = Math.floor(H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function rowLen(row) { return row % 2 === 0 ? COLS : COLS - 1; }
+        function cx(row, col) { return r + col * 2 * r + (row % 2 ? r : 0); }
+        function cy(row) { return r + row * r * 1.74; }
+
+        function neighbors(row, col) {
+            const out = row % 2 === 0
+                ? [[row, col - 1], [row, col + 1], [row - 1, col - 1], [row - 1, col], [row + 1, col - 1], [row + 1, col]]
+                : [[row, col - 1], [row, col + 1], [row - 1, col], [row - 1, col + 1], [row + 1, col], [row + 1, col + 1]];
+            return out.filter(([y, x]) => y >= 0 && y < ROWS && x >= 0 && x < rowLen(y));
+        }
+
+        function newRow(fill) {
+            const line = [];
+            for (let col = 0; col < COLS; col += 1) line.push(fill ? randInt(COLORS.length) : -1);
+            return line;
+        }
+
+        function build() {
+            rows = [];
+            for (let row = 0; row < ROWS; row += 1) {
+                const line = [];
+                for (let col = 0; col < rowLen(row); col += 1) line.push(row < 5 ? randInt(COLORS.length) : -1);
+                rows.push(line);
+            }
+            shot = null;
+            aiming = false;
+            over = false;
+            score = 0;
+            shots = 0;
+            curColor = randInt(COLORS.length);
+            nextColor = randInt(COLORS.length);
+            scoreEl.textContent = '0';
+            msgEl.classList.remove('mgc-show');
+        }
+
+        function flood(row, col, color) {
+            const seen = new Set();
+            const stack = [[row, col]];
+            const out = [];
+            while (stack.length) {
+                const [y, x] = stack.pop();
+                if (y < 0 || y >= ROWS || x < 0 || x >= rowLen(y)) continue;
+                if (rows[y][x] !== color) continue;
+                const key = y * 20 + x;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                out.push([y, x]);
+                neighbors(y, x).forEach((nb) => stack.push(nb));
+            }
+            return out;
+        }
+
+        function dropFloating() {
+            const keep = new Set();
+            const stack = [];
+            for (let col = 0; col < rowLen(0); col += 1) if (rows[0][col] >= 0) stack.push([0, col]);
+            while (stack.length) {
+                const [y, x] = stack.pop();
+                const key = y * 20 + x;
+                if (keep.has(key)) continue;
+                if (y < 0 || y >= ROWS || x < 0 || x >= rowLen(y) || rows[y][x] < 0) continue;
+                keep.add(key);
+                neighbors(y, x).forEach((nb) => stack.push(nb));
+            }
+            let dropped = 0;
+            for (let y = 0; y < ROWS; y += 1) {
+                for (let x = 0; x < rowLen(y); x += 1) {
+                    if (rows[y][x] < 0) continue;
+                    if (!keep.has(y * 20 + x)) { rows[y][x] = -1; dropped += 1; }
+                }
+            }
+            if (dropped) score += dropped * 10;
+            return dropped;
+        }
+
+        function snap() {
+            let bestCell = null;
+            let bestDist = 1e9;
+            for (let y = 0; y < ROWS; y += 1) {
+                for (let x = 0; x < rowLen(y); x += 1) {
+                    if (rows[y][x] >= 0) continue;
+                    /* 只能贴到已有的泡泡旁边，或者贴到最顶上一行，避免出现悬空的孤球 */
+                    const attach = y === 0 || neighbors(y, x).some(([ny, nx]) => rows[ny][nx] >= 0);
+                    if (!attach) continue;
+                    const d = Math.hypot(cx(y, x) - shot.x, cy(y) - shot.y);
+                    if (d < bestDist) { bestDist = d; bestCell = [y, x]; }
+                }
+            }
+            if (!bestCell) { shot = null; return; }
+            const [y, x] = bestCell;
+            rows[y][x] = shot.color;
+            const color = shot.color;
+            shot = null;
+            const group = flood(y, x, color);
+            if (group.length >= 3) {
+                score += group.length * 12;
+                group.forEach(([gy, gx]) => { rows[gy][gx] = -1; });
+                dropFloating();
+                scoreEl.textContent = String(score);
+            }
+            shots += 1;
+            if (shots % 8 === 0) {
+                const lastRow = rows[ROWS - 1];
+                if (lastRow.some((v) => v >= 0)) { gameOver(); return; }
+                rows.pop();
+                rows.unshift(newRow(true));
+            }
+            if (rows.every((line) => line.every((v) => v < 0))) {
+                over = true;
+                msgEl.innerHTML = '<span>🎉 清空了！</span>';
+                msgEl.classList.add('mgc-show');
+                if (score > best) { best = score; LS.set('bubbleBest', best); bestEl.textContent = String(best); }
+                return;
+            }
+            const danger = rows.some((line, y) => line.some((v) => v >= 0) && cy(y) + r > H - r * 3.4);
+            if (danger) gameOver();
+        }
+
+        function gameOver() {
+            over = true;
+            shot = null;
+            msgEl.innerHTML = '<span>泡泡压到底线了 😵</span>';
+            msgEl.classList.add('mgc-show');
+            if (score > best) { best = score; LS.set('bubbleBest', best); bestEl.textContent = String(best); }
+        }
+
+        function launch() {
+            if (over || shot) return;
+            shot = {
+                x: W / 2,
+                y: H - r * 2.2,
+                vx: Math.cos(aim) * 760,
+                vy: Math.sin(aim) * 760,
+                color: curColor,
+            };
+            curColor = nextColor;
+            nextColor = randInt(COLORS.length);
+        }
+
+        function step(dt) {
+            if (shot && !over) {
+                const sub = 4;
+                for (let i = 0; i < sub && shot; i += 1) {
+                    shot.x += shot.vx * dt / sub;
+                    shot.y += shot.vy * dt / sub;
+                    if (shot.x < r) { shot.x = r; shot.vx = -shot.vx; }
+                    if (shot.x > W - r) { shot.x = W - r; shot.vx = -shot.vx; }
+                    if (shot.y < r) { snap(); break; }
+                    let hit = false;
+                    for (let y = 0; y < ROWS && !hit; y += 1) {
+                        for (let x = 0; x < rowLen(y); x += 1) {
+                            if (rows[y][x] < 0) continue;
+                            if (Math.hypot(cx(y, x) - shot.x, cy(y) - shot.y) < r * 1.86) { hit = true; break; }
+                        }
+                    }
+                    if (hit) { snap(); break; }
+                    if (shot && shot.y > H) shot = null;
+                }
+            }
+        }
+
+        function drawBubble(x, y, color, alpha) {
+            ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, r * 0.94, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,.55)';
+            ctx.beginPath();
+            ctx.arc(x - r * 0.3, y - r * 0.34, r * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+
+        function draw() {
+            const dark = (typeof effectiveTheme === 'function' ? effectiveTheme() : 'light') === 'dark';
+            ctx.clearRect(0, 0, W, H);
+            const g = ctx.createLinearGradient(0, 0, 0, H);
+            g.addColorStop(0, dark ? '#111a26' : '#f3f7fd');
+            g.addColorStop(1, dark ? '#1a2534' : '#ffffff');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+
+            for (let y = 0; y < ROWS; y += 1) {
+                for (let x = 0; x < rowLen(y); x += 1) {
+                    if (rows[y][x] >= 0) drawBubble(cx(y, x), cy(y), COLORS[rows[y][x]]);
+                }
+            }
+
+            /* 底线 */
+            ctx.strokeStyle = 'rgba(230,90,90,.6)';
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(0, H - r * 3.2);
+            ctx.lineTo(W, H - r * 3.2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (!over) {
+                const sx = W / 2;
+                const sy = H - r * 2.2;
+                ctx.strokeStyle = dark ? 'rgba(255,255,255,.35)' : 'rgba(30,40,60,.35)';
+                ctx.setLineDash([8, 8]);
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(sx + Math.cos(aim) * (H * 0.5), sy + Math.sin(aim) * (H * 0.5));
+                ctx.stroke();
+                ctx.setLineDash([]);
+                drawBubble(sx, sy, COLORS[curColor]);
+                drawBubble(sx + r * 2.2, sy, COLORS[nextColor], 0.72);
+            }
+            if (shot) drawBubble(shot.x, shot.y, COLORS[shot.color]);
+        }
+
+        function loop(ts) {
+            raf = requestAnimationFrame(loop);
+            if (!last) last = ts;
+            let dt = Math.min(0.04, (ts - last) / 1000);
+            last = ts;
+            step(dt);
+            draw();
+        }
+
+        function pointerAngle(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+            const y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+            let a = Math.atan2(y - (H - r * 2.2), x - W / 2);
+            if (a > -0.12) a = -0.12;
+            if (a < -Math.PI + 0.12) a = -Math.PI + 0.12;
+            aim = a;
+        }
+
+        canvas.addEventListener('pointerdown', (e) => { aiming = true; pointerAngle(e); });
+        canvas.addEventListener('pointermove', (e) => { if (aiming) pointerAngle(e); });
+        canvas.addEventListener('pointerup', (e) => { if (!aiming) return; pointerAngle(e); aiming = false; launch(); });
+        canvas.addEventListener('pointercancel', () => { aiming = false; });
+
+        function start() {
+            resize();
+            build();
+            last = 0;
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(loop);
+        }
+
+        view.querySelector('[data-role="new"]').addEventListener('click', start);
+        if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(wrap);
+        start();
+
+        return {
+            activate() { resize(); },
+            deactivate() { cancelAnimationFrame(raf); raf = 0; },
+            onKey() { return false; },
+        };
+    }
+
+    /* ------------------------------------------------------------- 祖玛 */
+
+    function createGameZuma(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-zuma">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>分数</span><b data-role="score">0</b></div>
+                    <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">重新开始</button>
+                </div>
+                <div class="mgc-canvas-wrap mgc-zuma-wrap" data-role="wrap">
+                    <canvas data-role="canvas"></canvas>
+                    <div class="mgc-msg mgc-show" data-role="msg">转动青蛙，点一下发射</div>
+                </div>
+                <p class="mgc-tip">彩球沿着轨道往洞里走，瞄准打出去，插进队伍里三个以上同色就连锁爆掉。珠子滚进洞里就结束。</p>
+            </div>`;
+
+        const COLORS = ['#ef6461', '#f0a83c', '#4ba3e3', '#66c08a'];
+        const TOTAL = 34;
+
+        const wrap = view.querySelector('[data-role="wrap"]');
+        const canvas = view.querySelector('[data-role="canvas"]');
+        const ctx = canvas.getContext('2d');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const scoreEl = view.querySelector('[data-role="score"]');
+        const leftEl = view.querySelector('[data-role="left"]');
+
+        let W = 340;
+        let H = 460;
+        let r = 13;
+        let chain = [];
+        let headD = 0;
+        let pathLen = 1;
+        let pathCache = [];
+        let frog = { x: 0, y: 0 };
+        let aim = 0;
+        let shot = null;
+        let curColor = 0;
+        let nextColor = 0;
+        let score = 0;
+        let raf = 0;
+        let last = 0;
+        let over = false;
+        let speed = 15;
+
+        function resize() {
+            if (!view.classList.contains('mgc-active')) return;
+            W = Math.max(240, Math.min(420, wrap.clientWidth || 320));
+            H = Math.max(360, Math.min(520, Math.round(window.innerHeight * 0.5)));
+            r = Math.max(10, Math.floor(W / 26));
+            const dpr = window.devicePixelRatio || 1;
+            canvas.style.width = W + 'px';
+            canvas.style.height = H + 'px';
+            canvas.width = Math.floor(W * dpr);
+            canvas.height = Math.floor(H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            frog.x = W / 2;
+            frog.y = H * 0.56;
+            buildPath();
+        }
+
+        function buildPath() {
+            pathCache = [];
+            let total = 0;
+            const steps = 720;
+            const rx = W * 0.44;
+            const ry = H * 0.36;
+            let prev = null;
+            for (let i = 0; i <= steps; i += 1) {
+                const a = (i / steps) * Math.PI * 2 - Math.PI / 2;
+                const p = { x: W / 2 + Math.cos(a) * rx, y: H * 0.52 + Math.sin(a) * ry };
+                if (prev) total += Math.hypot(p.x - prev.x, p.y - prev.y);
+                pathCache.push({ ...p, d: total });
+                prev = p;
+            }
+            pathLen = total;
+        }
+
+        function pointAt(d) {
+            const q = Math.min(pathLen, Math.max(0, d));
+            let lo = 0;
+            let hi = pathCache.length - 1;
+            while (lo < hi - 1) {
+                const mid = (lo + hi) >> 1;
+                if (pathCache[mid].d < q) lo = mid; else hi = mid;
+            }
+            return pathCache[lo];
+        }
+
+        function ballAt(i) {
+            const p = pointAt(headD - i * r * 1.92);
+            return { x: p.x, y: p.y };
+        }
+
+        function start() {
+            resize();
+            chain = [];
+            for (let i = 0; i < TOTAL; i += 1) chain.push(randInt(COLORS.length));
+            headD = Math.min(pathLen * 0.55, TOTAL * r * 2);
+            speed = 12 + Math.min(8, (TOTAL - chain.length) * 0.2);
+            shot = null;
+            over = false;
+            score = 0;
+            curColor = randInt(COLORS.length);
+            nextColor = randInt(COLORS.length);
+            scoreEl.textContent = '0';
+            leftEl.textContent = String(chain.length);
+            msgEl.classList.remove('mgc-show');
+            last = 0;
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(loop);
+        }
+
+        function trim() {
+            let i = 0;
+            while (i < chain.length) {
+                let j = i;
+                while (j < chain.length && chain[j] === chain[i]) j += 1;
+                if (j - i >= 3) {
+                    chain.splice(i, j - i);
+                    score += (j - i) * 20;
+                    scoreEl.textContent = String(score);
+                    leftEl.textContent = String(chain.length);
+                    continue;
+                }
+                i = j;
+            }
+            if (!chain.length) {
+                over = true;
+                msgEl.innerHTML = '<span>🎉 全部清空！</span>';
+                msgEl.classList.add('mgc-show');
+            }
+        }
+
+        function shoot() {
+            if (over || shot) return;
+            shot = { x: frog.x, y: frog.y, vx: Math.cos(aim) * 700, vy: Math.sin(aim) * 700, color: curColor };
+            curColor = nextColor;
+            nextColor = randInt(COLORS.length);
+        }
+
+        function step(dt) {
+            if (over) return;
+            headD += speed * dt;
+            if (headD - (chain.length - 1) * r * 1.92 > pathLen) { finish(false); return; }
+            if (!chain.length) { finish(true); return; }
+            if (!shot) return;
+            const sub = 3;
+            for (let s = 0; s < sub && shot; s += 1) {
+                shot.x += shot.vx * dt / sub;
+                shot.y += shot.vy * dt / sub;
+                let hit = -1;
+                for (let i = 0; i < chain.length; i += 1) {
+                    const p = ballAt(i);
+                    if (Math.hypot(p.x - shot.x, p.y - shot.y) < r * 1.85) { hit = i; break; }
+                }
+                if (hit >= 0) {
+                    chain.splice(hit, 0, shot.color);
+                    shot = null;
+                    trim();
+                    leftEl.textContent = String(chain.length);
+                    break;
+                }
+                if (shot.x < -40 || shot.x > W + 40 || shot.y < -40 || shot.y > H + 40) shot = null;
+            }
+        }
+
+        function finish(win) {
+            over = true;
+            if (win) {
+                msgEl.innerHTML = '<span>🎉 全部清空！</span>';
+            } else {
+                msgEl.innerHTML = '<span>珠子滚进洞了 😵</span>';
+            }
+            msgEl.classList.add('mgc-show');
+        }
+
+        function draw() {
+            const dark = (typeof effectiveTheme === 'function' ? effectiveTheme() : 'light') === 'dark';
+            ctx.clearRect(0, 0, W, H);
+            const g = ctx.createRadialGradient(W / 2, H * 0.52, 10, W / 2, H * 0.52, W * 0.6);
+            g.addColorStop(0, dark ? '#1b2534' : '#ffffff');
+            g.addColorStop(1, dark ? '#0e141c' : '#e8eef7');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+
+            /* 轨道 */
+            ctx.strokeStyle = dark ? 'rgba(255,255,255,.12)' : 'rgba(30,40,60,.12)';
+            ctx.lineWidth = r * 2;
+            ctx.beginPath();
+            pathCache.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+            ctx.stroke();
+
+            /* 洞穴 */
+            const hole = pointAt(pathLen);
+            ctx.fillStyle = dark ? '#33405a' : '#c9d4e4';
+            ctx.beginPath();
+            ctx.arc(hole.x, hole.y, r * 1.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            chain.forEach((color, i) => {
+                const p = ballAt(i);
+                const grad = ctx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.4, r * 0.2, p.x, p.y, r);
+                grad.addColorStop(0, '#ffffff');
+                grad.addColorStop(0.35, COLORS[color]);
+                grad.addColorStop(1, COLORS[color]);
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, r * 0.94, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            /* 青蛙 */
+            ctx.fillStyle = dark ? '#3b4658' : '#dfe7f2';
+            ctx.beginPath();
+            ctx.arc(frog.x, frog.y, r * 1.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = COLORS[curColor];
+            ctx.beginPath();
+            ctx.arc(frog.x, frog.y, r * 1.15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = dark ? 'rgba(255,255,255,.45)' : 'rgba(30,40,60,.4)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(frog.x + Math.cos(aim) * r * 1.4, frog.y + Math.sin(aim) * r * 1.4);
+            ctx.lineTo(frog.x + Math.cos(aim) * r * 3.6, frog.y + Math.sin(aim) * r * 3.6);
+            ctx.stroke();
+            ctx.fillStyle = dark ? '#2b3547' : '#c3cede';
+            ctx.beginPath();
+            ctx.arc(frog.x + r * 0.9, frog.y + r * 1.6, r * 0.55, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (shot) {
+                ctx.fillStyle = COLORS[shot.color];
+                ctx.beginPath();
+                ctx.arc(shot.x, shot.y, r * 0.94, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function loop(ts) {
+            raf = requestAnimationFrame(loop);
+            if (!last) last = ts;
+            let dt = Math.min(0.04, (ts - last) / 1000);
+            last = ts;
+            step(dt);
+            draw();
+        }
+
+        function pointAim(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+            const y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+            aim = Math.atan2(y - frog.y, x - frog.x);
+        }
+
+        canvas.addEventListener('pointermove', (e) => { if (!over) pointAim(e); });
+        canvas.addEventListener('pointerdown', (e) => { if (!over) { pointAim(e); shoot(); } });
+
+        view.querySelector('[data-role="new"]').addEventListener('click', start);
+        if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(wrap);
+        start();
+
+        return {
+            activate() { resize(); },
+            deactivate() { cancelAnimationFrame(raf); raf = 0; },
+            onKey() { return false; },
+        };
+    }
+
+    /* ------------------------------------------------------------- 毛线团 */
+
+    const YARN_LEVELS = 20;
+
+    function createGameYarn(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-yarn">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/20</b></div>
+                    <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
+                </div>
+                <div class="mgc-yarn-reels" data-role="reels"></div>
+                <div class="mgc-yarn-wrap" data-role="wrap">
+                    <canvas data-role="canvas"></canvas>
+                    <div class="mgc-msg" data-role="msg"></div>
+                </div>
+                <div class="mgc-yarn-tray" data-role="tray"></div>
+                <p class="mgc-tip">点最上面那根没被压住的毛线，它就会卷成球、滚进同色线轴；每个线轴收满 3 团就换下一个颜色。没有对应线轴的毛线先放在下面 5 个暂存格里，格子塞满就结束。</p>
+            </div>`;
+
+        const COLORS = ['#ef6461', '#f0a83c', '#4ba3e3', '#66c08a', '#a884d8'];
+        const TRAY_MAX = 5;
+
+        const canvas = view.querySelector('[data-role="canvas"]');
+        const ctx = canvas.getContext('2d');
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const reelsEl = view.querySelector('[data-role="reels"]');
+        const trayEl = view.querySelector('[data-role="tray"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const lvEl = view.querySelector('[data-role="lv"]');
+        const leftEl = view.querySelector('[data-role="left"]');
+
+        let level = Math.min(Math.max(LS.get('yarnLevel', 1), 1), YARN_LEVELS);
+        let colorN = 3;
+        let strands = [];
+        let reels = [];
+        let tray = [];
+        let left = 0;
+        let W = 320;
+        let H = 380;
+        let cx = 160;
+        let cy = 190;
+        let R = 140;
+        let finished = false;
+        let msgTimer = 0;
+
+        function flash(text) {
+            msgEl.textContent = text;
+            msgEl.classList.add('mgc-show');
+            clearTimeout(msgTimer);
+            msgTimer = setTimeout(() => { msgEl.classList.remove('mgc-show'); msgEl.textContent = ''; }, 1500);
+        }
+
+        function resize() {
+            if (!view.classList.contains('mgc-active')) return;
+            W = Math.max(250, Math.min(420, wrapEl.clientWidth || 320));
+            H = Math.max(300, Math.min(430, Math.round(window.innerHeight * 0.44)));
+            cx = W / 2;
+            cy = H / 2 + 4;
+            R = Math.min(W, H) * 0.45;
+            const dpr = window.devicePixelRatio || 1;
+            canvas.style.width = W + 'px';
+            canvas.style.height = H + 'px';
+            canvas.width = Math.floor(W * dpr);
+            canvas.height = Math.floor(H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            draw();
+        }
+
+        function pointOn(s, t) {
+            const u = 1 - t;
+            return {
+                x: u * u * s.x0 + 2 * u * t * s.cx0 + t * t * s.x1,
+                y: u * u * s.y0 + 2 * u * t * s.cy0 + t * t * s.y1,
+            };
+        }
+
+        function buildLevel() {
+            resize();
+            colorN = Math.min(COLORS.length, 3 + Math.floor((level - 1) / 8));
+            const total = Math.min(36, 9 + level * 2);
+            const count = total - (total % 3);
+            const palette = [];
+            for (let g = 0; g < count / 3; g += 1) palette.push(g % colorN, g % colorN, g % colorN);
+            for (let i = palette.length - 1; i > 0; i -= 1) {
+                const j = randInt(i + 1);
+                const t = palette[i];
+                palette[i] = palette[j];
+                palette[j] = t;
+            }
+
+            strands = [];
+            for (let i = 0; i < count; i += 1) {
+                const a = Math.random() * Math.PI * 2;
+                const b = a + Math.PI * (0.6 + Math.random() * 0.9);
+                const r0 = R * (0.55 + Math.random() * 0.32);
+                const r1 = R * (0.55 + Math.random() * 0.32);
+                strands.push({
+                    x0: cx + Math.cos(a) * r0,
+                    y0: cy + Math.sin(a) * r0,
+                    x1: cx + Math.cos(b) * r1,
+                    y1: cy + Math.sin(b) * r1,
+                    cx0: cx + (Math.random() - 0.5) * R * 0.9,
+                    cy0: cy + (Math.random() - 0.5) * R * 0.9,
+                    color: palette[i],
+                    gone: false,
+                });
+            }
+            left = count;
+            tray = [];
+            reels = [];
+            for (let i = 0; i < 3; i += 1) reels.push({ color: pickColor(i), filled: 0 });
+            finished = false;
+            lvEl.textContent = `${level}/${YARN_LEVELS}`;
+            leftEl.textContent = String(left);
+            msgEl.classList.remove('mgc-show');
+            msgEl.textContent = '';
+            renderHud();
+            draw();
+        }
+
+        function aliveColors() {
+            const set = new Set(tray);
+            strands.forEach((s) => { if (!s.gone) set.add(s.color); });
+            return Array.from(set);
+        }
+
+        function pickColor(except) {
+            const pool = aliveColors();
+            const taken = new Set(reels.filter((_, i) => i !== except).map((r) => r.color));
+            const free = pool.filter((c) => !taken.has(c));
+            if (!free.length) return pool.length ? pool[randInt(pool.length)] : randInt(colorN);
+            return free[randInt(free.length)];
+        }
+
+        function pullFromTray(color) {
+            for (let i = tray.length - 1; i >= 0; i -= 1) {
+                if (tray[i] === color) { tray.splice(i, 1); return true; }
+            }
+            return false;
+        }
+
+        function refreshReels() {
+            reels.forEach((r, i) => {
+                if (r.filled >= 3) return;
+                const alive = aliveColors();
+                if (alive.includes(r.color)) return;
+                r.color = pickColor(i);
+                let guard = 0;
+                while (r.filled < 3 && pullFromTray(r.color) && guard < 5) { r.filled += 1; guard += 1; }
+            });
+        }
+
+        function renderHud() {
+            reelsEl.innerHTML = '';
+            reels.forEach((r) => {
+                const box = document.createElement('div');
+                box.className = 'mgc-yarn-reel';
+                const ball = document.createElement('i');
+                ball.style.background = COLORS[r.color];
+                const txt = document.createElement('span');
+                txt.textContent = `${r.filled}/3`;
+                box.appendChild(ball);
+                box.appendChild(txt);
+                reelsEl.appendChild(box);
+            });
+            trayEl.innerHTML = '';
+            for (let i = 0; i < TRAY_MAX; i += 1) {
+                const slot = document.createElement('div');
+                slot.className = 'mgc-yarn-slot' + (tray[i] !== undefined ? ' on' : '');
+                if (tray[i] !== undefined) {
+                    const ball = document.createElement('i');
+                    ball.style.background = COLORS[tray[i]];
+                    slot.appendChild(ball);
+                }
+                trayEl.appendChild(slot);
+            }
+            leftEl.textContent = String(left);
+        }
+
+        function draw() {
+            const dark = (typeof effectiveTheme === 'function' ? effectiveTheme() : 'light') === 'dark';
+            ctx.clearRect(0, 0, W, H);
+            const bg = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.3);
+            bg.addColorStop(0, dark ? '#1a2230' : '#ffffff');
+            bg.addColorStop(1, dark ? '#0f151d' : '#eef2f8');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, R, 0, Math.PI * 2);
+            ctx.fillStyle = dark ? 'rgba(255,255,255,.04)' : 'rgba(255,255,255,.7)';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = dark ? 'rgba(255,255,255,.16)' : 'rgba(30,40,60,.16)';
+            ctx.stroke();
+
+            strands.forEach((s) => {
+                if (s.gone) return;
+                ctx.strokeStyle = COLORS[s.color];
+                ctx.lineWidth = 10;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(s.x0, s.y0);
+                ctx.quadraticCurveTo(s.cx0, s.cy0, s.x1, s.y1);
+                ctx.stroke();
+                ctx.strokeStyle = 'rgba(255,255,255,.45)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(s.x0, s.y0);
+                ctx.quadraticCurveTo(s.cx0, s.cy0, s.x1, s.y1);
+                ctx.stroke();
+            });
+            ctx.fillStyle = dark ? 'rgba(255,255,255,.5)' : 'rgba(30,40,60,.4)';
+            ctx.font = '600 11px system-ui,-apple-system,sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('点最上面那根毛线', cx, H - 8);
+        }
+
+        function hit(x, y) {
+            let best = -1;
+            let bestD = 1e9;
+            strands.forEach((s, i) => {
+                if (s.gone) return;
+                for (let k = 0; k <= 24; k += 1) {
+                    const p = pointOn(s, k / 24);
+                    const d = Math.hypot(p.x - x, p.y - y);
+                    if (d < bestD) { bestD = d; best = i; }
+                }
+            });
+            return bestD <= 16 ? best : -1;
+        }
+
+        function takeStrand(idx) {
+            const s = strands[idx];
+            s.gone = true;
+            left -= 1;
+            const reelIdx = reels.findIndex((r) => r.color === s.color && r.filled < 3);
+            if (reelIdx >= 0) {
+                reels[reelIdx].filled += 1;
+                if (reels[reelIdx].filled >= 3) {
+                    reels[reelIdx].filled = 0;
+                    reels[reelIdx].color = pickColor(reelIdx);
+                    let guard = 0;
+                    while (reels[reelIdx].filled < 3 && pullFromTray(reels[reelIdx].color) && guard < 5) {
+                        reels[reelIdx].filled += 1;
+                        guard += 1;
+                    }
+                }
+            } else {
+                if (tray.length >= TRAY_MAX) { finish(false); return; }
+                tray.push(s.color);
+            }
+            refreshReels();
+            renderHud();
+            draw();
+            if (!left) { finish(true); return; }
+            if (tray.length >= TRAY_MAX && !canReachReel()) finish(false);
+        }
+
+        function canReachReel() {
+            return strands.some((s) => !s.gone && reels.some((r) => r.color === s.color && r.filled < 3));
+        }
+
+        function finish(win) {
+            if (finished) return;
+            finished = true;
+            if (win) {
+                if (level >= YARN_LEVELS) msgEl.innerHTML = '<span>🏆 20 关全部理完！</span>';
+                else msgEl.innerHTML = '<span>✅ 线团理清啦</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关</button>';
+            } else {
+                msgEl.innerHTML = '<span>暂存格塞满了 🧶</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一次</button>';
+            }
+            msgEl.classList.add('mgc-show');
+        }
+
+        msgEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            msgEl.classList.remove('mgc-show');
+            if (btn.dataset.act === 'next') {
+                level = Math.min(YARN_LEVELS, level + 1);
+                LS.set('yarnLevel', level);
+            }
+            buildLevel();
+        });
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (finished || !strands.length) return;
+            const rect = canvas.getBoundingClientRect();
+            const idx = hit(e.clientX - rect.left, e.clientY - rect.top);
+            if (idx < 0) return;
+            takeStrand(idx);
+        });
+
+        view.querySelector('[data-role="new"]').addEventListener('click', buildLevel);
+        if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(wrapEl);
+
+        buildLevel();
+
+        return {
+            activate() { resize(); },
+            deactivate() {},
+            onKey() { return false; },
+        };
+    }
+
+    /* ------------------------------------------------------------- 撕胶带 */
+
+    const TAPE_LEVELS = 20;
+    const TAPE_COLORS = ['#f7c6c7', '#ffe3a3', '#c9e4c5', '#bcd6f0', '#e3cdf1', '#ffd9b3', '#bfe8de', '#f2d3e0'];
+
+    function createGameTape(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-tape">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/20</b></div>
+                    <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
+                </div>
+                <div class="mgc-tape-wrap" data-role="wrap">
+                    <canvas data-role="canvas"></canvas>
+                    <div class="mgc-msg" data-role="msg"></div>
+                </div>
+                <p class="mgc-tip">沿着胶带的方向往外一划，就能把最上面那一条撕下来；被别的胶带压住的地方撕不动，换个露出来的地方再划。全部撕干净就露出下面的画。</p>
+            </div>`;
+
+        const canvas = view.querySelector('[data-role="canvas"]');
+        const ctx = canvas.getContext('2d');
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const lvEl = view.querySelector('[data-role="lv"]');
+        const leftEl = view.querySelector('[data-role="left"]');
+
+        let level = Math.min(Math.max(LS.get('tapeLevel', 1), 1), TAPE_LEVELS);
+        let tapes = [];
+        let left = 0;
+        let W = 340;
+        let H = 400;
+        let cardX = 0;
+        let cardY = 0;
+        let cardW = 0;
+        let cardH = 0;
+        let finished = false;
+        let dragging = null;
+        let need = false;
+        let rafId = 0;
+
+        function resize() {
+            if (!view.classList.contains('mgc-active')) return;
+            W = Math.max(250, Math.min(430, wrapEl.clientWidth || 340));
+            H = Math.round(Math.min(470, W * 1.12 + 40));
+            const dpr = window.devicePixelRatio || 1;
+            canvas.style.width = W + 'px';
+            canvas.style.height = H + 'px';
+            canvas.width = Math.floor(W * dpr);
+            canvas.height = Math.floor(H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            cardX = 12;
+            cardY = 10;
+            cardW = W - 24;
+            cardH = H - 20;
+            kick();
+        }
+
+        function roundRect(x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        /* 胶带下面那张画 */
+        function drawPicture() {
+            const g = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
+            g.addColorStop(0, '#cfe6ff');
+            g.addColorStop(0.55, '#eaf5ff');
+            g.addColorStop(1, '#d9f0d2');
+            ctx.fillStyle = g;
+            roundRect(cardX, cardY, cardW, cardH, 16);
+            ctx.fill();
+
+            const cx = cardX + cardW / 2;
+            const sunX = cardX + cardW * 0.78;
+            const sunY = cardY + cardH * 0.18;
+            ctx.fillStyle = '#ffe08a';
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, cardW * 0.09, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            [[0.22, 0.24, 0.13], [0.42, 0.16, 0.09], [0.3, 0.36, 0.08]].forEach(([fx, fy, fr]) => {
+                const x = cardX + cardW * fx;
+                const y = cardY + cardH * fy;
+                const r = cardW * fr;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.arc(x + r * 0.85, y + r * 0.25, r * 0.8, 0, Math.PI * 2);
+                ctx.arc(x - r * 0.85, y + r * 0.3, r * 0.75, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            ctx.fillStyle = '#8fd694';
+            ctx.beginPath();
+            ctx.moveTo(cardX, cardY + cardH);
+            ctx.lineTo(cardX, cardY + cardH * 0.72);
+            ctx.quadraticCurveTo(cx - cardW * 0.15, cardY + cardH * 0.6, cx - cardW * 0.32, cardY + cardH * 0.74);
+            ctx.quadraticCurveTo(cx, cardY + cardH * 0.82, cardX + cardW, cardY + cardH * 0.7);
+            ctx.lineTo(cardX + cardW, cardY + cardH);
+            ctx.closePath();
+            ctx.fill();
+
+            const hx = cx + cardW * 0.12;
+            const hy = cardY + cardH * 0.74;
+            const hw = cardW * 0.3;
+            const hh = cardH * 0.2;
+            ctx.fillStyle = '#fff4e2';
+            ctx.fillRect(hx - hw / 2, hy - hh, hw, hh);
+            ctx.fillStyle = '#e9856f';
+            ctx.beginPath();
+            ctx.moveTo(hx - hw / 2 - 6, hy - hh);
+            ctx.lineTo(hx, hy - hh - hh * 0.55);
+            ctx.lineTo(hx + hw / 2 + 6, hy - hh);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#7ec0ea';
+            ctx.fillRect(hx - hw * 0.12, hy - hh * 0.78, hw * 0.24, hh * 0.24);
+
+            const tx = cardX + cardW * 0.3;
+            ctx.fillStyle = '#b07a53';
+            ctx.fillRect(tx - 4, hy - hh * 0.7, 8, hh * 0.7);
+            ctx.fillStyle = '#6fc472';
+            ctx.beginPath();
+            ctx.arc(tx, hy - hh * 0.95, cardW * 0.11, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function kick() {
+            if (rafId) return;
+            const loop = () => {
+                rafId = 0;
+                render();
+                if (need) { need = false; rafId = requestAnimationFrame(loop); }
+            };
+            rafId = requestAnimationFrame(loop);
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, W, H);
+            drawPicture();
+            tapes.forEach((t) => {
+                if (t.gone) return;
+                const shift = t.peel || 0;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, 1 - shift * 0.75);
+                ctx.translate(t.x + Math.sin(t.ang) * shift * t.len, t.y - Math.cos(t.ang) * shift * t.len);
+                ctx.rotate(t.ang);
+                const grad = ctx.createLinearGradient(0, -t.th / 2, 0, t.th / 2);
+                grad.addColorStop(0, t.color);
+                grad.addColorStop(0.5, t.color);
+                grad.addColorStop(1, t.color);
+                ctx.fillStyle = grad;
+                ctx.globalAlpha *= 0.94;
+                ctx.shadowColor = 'rgba(0,0,0,0.18)';
+                ctx.shadowBlur = 4;
+                ctx.shadowOffsetY = 1;
+                ctx.fillRect(-t.len / 2, -t.th / 2, t.len, t.th);
+                ctx.shadowColor = 'transparent';
+                ctx.globalAlpha = Math.max(0, 0.9 - shift * 0.7);
+                ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(-t.len / 2 + 3, -t.th / 2 + 4);
+                ctx.lineTo(t.len / 2 - 3, -t.th / 2 + 4);
+                ctx.moveTo(-t.len / 2 + 3, t.th / 2 - 4);
+                ctx.lineTo(t.len / 2 - 3, t.th / 2 - 4);
+                ctx.stroke();
+                ctx.restore();
+            });
+        }
+
+        function buildLevel() {
+            resize();
+            const count = Math.min(26, 7 + level);
+            const minSide = Math.min(cardW, cardH);
+            tapes = [];
+            for (let i = 0; i < count; i += 1) {
+                const ang = [-1.05, -0.62, -0.2, 0.2, 0.62, 1.05][randInt(6)] + (Math.random() - 0.5) * 0.12;
+                const len = minSide * (0.55 + Math.random() * 0.4);
+                const th = 24 + randInt(9);
+                const cx = cardX + cardW * (0.2 + Math.random() * 0.6);
+                const cy = cardY + cardH * (0.18 + Math.random() * 0.64);
+                tapes.push({
+                    x: cx, y: cy, len, th, ang,
+                    color: TAPE_COLORS[i % TAPE_COLORS.length],
+                    done: false, peel: 0, gone: false,
+                });
+            }
+            left = tapes.length;
+            finished = false;
+            lvEl.textContent = `${level}/${TAPE_LEVELS}`;
+            leftEl.textContent = String(left);
+            msgEl.classList.remove('mgc-show');
+            msgEl.textContent = '';
+            kick();
+        }
+
+        function local(t, px, py) {
+            const dx = px - t.x;
+            const dy = py - t.y;
+            const c = Math.cos(-t.ang);
+            const s = Math.sin(-t.ang);
+            return { x: dx * c - dy * s, y: dx * s + dy * c };
+        }
+
+        function hitAt(px, py) {
+            for (let i = tapes.length - 1; i >= 0; i -= 1) {
+                const t = tapes[i];
+                if (t.gone || t.done) continue;
+                const p = local(t, px, py);
+                if (Math.abs(p.x) <= t.len / 2 && Math.abs(p.y) <= t.th / 2) return i;
+            }
+            return -1;
+        }
+
+        function covered(t, px, py) {
+            return tapes.some((o) => !o.gone && !o.done && tapes.indexOf(o) > tapes.indexOf(t)
+                && Math.abs(local(o, px, py).x) <= o.len / 2 && Math.abs(local(o, px, py).y) <= o.th / 2);
+        }
+
+        function tick() {
+            let moving = false;
+            tapes.forEach((t) => {
+                if (!t.done || t.gone) return;
+                t.peel = Math.min(1.6, t.peel + 0.16);
+                if (t.peel >= 1.5) t.gone = true;
+                else moving = true;
+            });
+            if (moving) kick();
+        }
+
+        function peel(idx) {
+            const t = tapes[idx];
+            t.done = true;
+            left -= 1;
+            leftEl.textContent = String(left);
+            tick();
+            if (!left) {
+                finished = true;
+                setTimeout(() => {
+                    if (level >= TAPE_LEVELS) {
+                        msgEl.innerHTML = '<span>🏆 20 关全撕完了！</span>';
+                    } else {
+                        msgEl.innerHTML = '<span>✨ 撕干净了，画露出来了</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关</button>';
+                    }
+                    msgEl.classList.add('mgc-show');
+                }, 500);
+            }
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (finished) return;
+            const rect = canvas.getBoundingClientRect();
+            const px = e.clientX - rect.left;
+            const py = e.clientY - rect.top;
+            const idx = hitAt(px, py);
+            if (idx < 0) return;
+            if (covered(tapes[idx], px, py)) {
+                msgEl.textContent = '这条被压住了，换个露出来的地方划';
+                msgEl.classList.add('mgc-show');
+                clearTimeout(msgEl._t);
+                msgEl._t = setTimeout(() => { msgEl.classList.remove('mgc-show'); msgEl.textContent = ''; }, 1200);
+                return;
+            }
+            dragging = { idx, x: px, y: py };
+        });
+
+        canvas.addEventListener('pointerup', (e) => {
+            if (!dragging) return;
+            const rect = canvas.getBoundingClientRect();
+            const px = e.clientX - rect.left;
+            const py = e.clientY - rect.top;
+            const t = tapes[dragging.idx];
+            const dx = px - dragging.x;
+            const dy = py - dragging.y;
+            const dist = Math.hypot(dx, dy);
+            const ax = Math.cos(t.ang);
+            const ay = Math.sin(t.ang);
+            const along = Math.abs(dx * ax + dy * ay);
+            dragging = null;
+            if (dist > 40 && along > dist * 0.6) peel(tapes.indexOf(t));
+        });
+
+        canvas.addEventListener('pointercancel', () => { dragging = null; });
+
+        msgEl.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            level = Math.min(TAPE_LEVELS, level + 1);
+            LS.set('tapeLevel', level);
+            msgEl.classList.remove('mgc-show');
+            buildLevel();
+        });
+
+        view.querySelector('[data-role="new"]').addEventListener('click', buildLevel);
+        if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(wrapEl);
+
+        buildLevel();
+        if (window.__MGC_DEBUG) window.__tape = { tapes, peel, get left() { return left; } };
+
+        return {
+            activate() { resize(); kick(); },
+            deactivate() { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } },
             onKey() { return false; },
         };
     }
@@ -5287,6 +7475,54 @@
                 return b ? `最高 ${b} 分` : '还没开始';
             },
             factory: createGameT1010,
+        },
+        {
+            key: 'merge', label: '合成大西瓜', icon: '🍉', desc: '同类相撞合成，堆到西瓜',
+            best: () => {
+                const v = Math.max(0, Number(LS.get('mergeBest', 0)) || 0);
+                return v ? `最高 ${v} 分` : '还没开始';
+            },
+            factory: createGameMerge,
+        },
+        {
+            key: 'pop', label: '消灭星星', icon: '⭐', desc: '点同色成群，20 关',
+            best: () => {
+                const lv = Math.min(Math.max(LS.get('popLevel', 1), 1), POP_LEVELS);
+                return `进度 第 ${lv} 关 / ${POP_LEVELS}`;
+            },
+            factory: createGamePop,
+        },
+        {
+            key: 'screw', label: '拧螺丝', icon: '🔩', desc: '拧出螺丝，同色三颗清空',
+            best: () => {
+                const lv = Math.min(Math.max(LS.get('screwLevel', 1), 1), 30);
+                return `进度 第 ${lv} 关 / 30`;
+            },
+            factory: createGameScrew,
+        },
+        {
+            key: 'bubble', label: '泡泡龙', icon: '🫧', desc: '三颗同色连一起就爆',
+            best: () => {
+                const v = Math.max(0, Number(LS.get('bubbleBest', 0)) || 0);
+                return v ? `最高 ${v} 分` : '还没开始';
+            },
+            factory: createGameBubble,
+        },
+        {
+            key: 'zuma', label: '祖玛', icon: '🐸', desc: '打珠子进队伍，三个同色爆掉',
+            best: () => {
+                const v = Math.max(0, Number(LS.get('zumaBest', 0)) || 0);
+                return v ? `最高 ${v} 分` : '还没开始';
+            },
+            factory: createGameZuma,
+        },
+        {
+            key: 'yarn', label: '毛线团', icon: '🧶', desc: '抽最上面的毛线，凑三团绕上画框',
+            best: () => {
+                const lv = Math.min(Math.max(LS.get('yarnLevel', 1), 1), YARN_LEVELS);
+                return `进度 第 ${lv} 关 / ${YARN_LEVELS}`;
+            },
+            factory: createGameYarn,
         },
         {
             key: 'mines', label: '扫雷', icon: '🚩', desc: '长按插旗，避开所有雷',
@@ -5338,6 +7574,14 @@
             factory: createGameSpider,
         },
         {
+            key: 'tape', label: '撕胶带', icon: '🩹', desc: '顺着方向撕掉一层层胶带，露出底下的画',
+            best: () => {
+                const lv = Math.min(Math.max(LS.get('tapeLevel', 1), 1), TAPE_LEVELS);
+                return `进度 第 ${lv} 关 / ${TAPE_LEVELS}`;
+            },
+            factory: createGameTape,
+        },
+        {
             key: 'memory', label: '记忆翻牌', icon: '🃏', desc: '翻出成对的水果，5 关递进',
             best: () => {
                 const v = Math.min(Math.max(LS.get('memUnlocked', 1), 1), 5);
@@ -5365,6 +7609,27 @@
         '数字华容道': 'klotski',
         '华容道': 'klotski',
         '1010': 't1010',
+        'merge': 'merge',
+        '合成': 'merge',
+        '合成大西瓜': 'merge',
+        '大西瓜': 'merge',
+        'pop': 'pop',
+        '消灭星星': 'pop',
+        '星星': 'pop',
+        'screw': 'screw',
+        '拧螺丝': 'screw',
+        '螺丝': 'screw',
+        'bubble': 'bubble',
+        '泡泡龙': 'bubble',
+        'yarn': 'yarn',
+        '毛线': 'yarn',
+        '毛线团': 'yarn',
+        '收毛线': 'yarn',
+        'tape': 'tape',
+        '撕胶带': 'tape',
+        '胶带': 'tape',
+        '祖玛': 'zuma',
+        'zuma': 'zuma',
         't1010': 't1010',
         '1010!': 't1010',
         'flap': 'flappy',
@@ -5415,7 +7680,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.11.1';
+    const MG_VER = '1.13.0';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
@@ -5451,13 +7716,13 @@
             '--mgc-accent': '#101010',
         },
         spring: {
-            '--mgc-surface': '#f2f7ec',
-            '--mgc-surface-2': '#fffdf6',
-            '--mgc-surface-3': 'rgba(74,120,78,.12)',
-            '--mgc-text': '#24382a',
-            '--mgc-border': 'rgba(74,120,78,.30)',
-            '--mgc-dim': 'rgba(36,56,42,.6)',
-            '--mgc-accent': '#4f9a68',
+            '--mgc-surface': '#e7f2df',
+            '--mgc-surface-2': '#fdfcf5',
+            '--mgc-surface-3': 'rgba(63,138,91,.14)',
+            '--mgc-text': '#1f3326',
+            '--mgc-border': 'rgba(63,138,91,.34)',
+            '--mgc-dim': 'rgba(31,51,38,.62)',
+            '--mgc-accent': '#3f8a5b',
         },
         night: {
             '--mgc-surface': '#111827',
