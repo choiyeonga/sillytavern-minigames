@@ -7114,7 +7114,7 @@
 
     /* ------------------------------------------------------------- 撕胶带 */
 
-    const TAPE_LEVELS = 20;
+    const TAPE_LEVELS = 12;
     const TAPE_COLORS = ['#dd7190', '#5f9ac6', '#79b585', '#a487cf', '#d9b263', '#d98d68'];
     const TAPE_TRAY = 5;
 
@@ -7122,7 +7122,7 @@
         view.innerHTML = `
             <div class="mgc-game mgc-tape">
                 <div class="mgc-bar">
-                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/20</b></div>
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/12</b></div>
                     <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
                     <div class="mgc-grow"></div>
                     <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
@@ -7133,7 +7133,7 @@
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
                 <div class="mgc-tape-tray" data-role="tray"></div>
-                <p class="mgc-tip">纸箱上缠满一条条彩色胶带，每条都顺着箱面走、到棱边为止。左右拖动可以转着看箱子的另外两面，双击回正；点一条没被压住的胶带，它就从一头卷起来撕掉。同色进上面的盒子，凑三条打包换色，对不上先落进下面五格暂存。暂存塞满、又没一条能进盒时这局结束。</p>
+                <p class="mgc-tip">纸板小物件糊满彩色胶带，跨过棱角会跟着折一道。左右拖动转着看背面，双击回正；点一条就整条撕下。同色进上面的盒子，凑三条打包换色，对不上先落进下面五格暂存。</p>
             </div>`;
 
         const canvas = view.querySelector('[data-role="canvas"]');
@@ -7146,9 +7146,13 @@
         const leftEl = view.querySelector('[data-role="left"]');
 
         const LOGW = 420;
-        const LOGH = 500;
+        const LOGH = 480;
+
+        // 低饱和胶带色板
+        const PAL = ['#d98fa4', '#7ea8cd', '#8dbfa0', '#a99bd0', '#ddc07c', '#dc9f86'];
 
         let level = Math.min(Math.max(LS.get('tapeLevel', 1), 1), TAPE_LEVELS);
+        let model = null;
         let strips = [];
         let boxes = [];
         let tray = [];
@@ -7158,12 +7162,14 @@
         let rafId = 0;
         let lastT = 0;
 
-        // ===== 等轴测纸箱 =====
-        const BOX_AX = 212;
-        const BOX_H = 214;
-        let yaw = 0.62;
-        let yawTarget = 0.62;
-        let faces = null;
+        // ===== 相机 =====
+        let yaw = 0.39;
+        let yawTarget = 0.39;
+        const PITCH = 0.48;
+        const CAM_D = 620;
+        const FOC = 900;
+        const VIEW_Y = 232;
+
         let dragging = false;
         let dragMoved = 0;
         let dragFromX = 0;
@@ -7171,396 +7177,677 @@
         let pendingIdx = -1;
         let flash = 0;
 
-        function rand(a, b) { return a + Math.random() * (b - a); }
+        // ===== 向量小工具 =====
+        function vsub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+        function vadd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+        function vmul(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+        function vdot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+        function vcross(a, b) {
+            return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        }
+        function vlen(a) { return Math.hypot(a[0], a[1], a[2]); }
+        function vnorm(a) {
+            const l = vlen(a) || 1;
+            return [a[0] / l, a[1] / l, a[2] / l];
+        }
         function clampV(v, a, b) { return Math.max(a, Math.min(b, v)); }
+        function rand(a, b) { return a + Math.random() * (b - a); }
 
-        function shade(hex, amt) {
-            const n = parseInt(hex.slice(1), 16);
-            let r = (n >> 16) & 255;
-            let g = (n >> 8) & 255;
-            let b = n & 255;
-            r = Math.max(0, Math.min(255, Math.round(r + amt)));
-            g = Math.max(0, Math.min(255, Math.round(g + amt)));
-            b = Math.max(0, Math.min(255, Math.round(b + amt)));
-            return 'rgb(' + r + ',' + g + ',' + b + ')';
+        // ===== 模型建造 =====
+        function newModel() { return { v: [], map: {}, f: [] }; }
+        function vid(m, x, y, z) {
+            const k = x.toFixed(2) + ',' + y.toFixed(2) + ',' + z.toFixed(2);
+            let i = m.map[k];
+            if (i === undefined) { i = m.v.length; m.v.push([x, y, z]); m.map[k] = i; }
+            return i;
         }
-
-        function layoutBox() {
-            const s = Math.sin(yaw);
-            const bw = 86 + 58 * (0.5 + 0.5 * s);
-            const bh = bw * 0.56;
-            const ax = BOX_AX;
-            const hh = BOX_H;
-            const totalW = ax + bw;
-            const totalH = hh + bh;
-            const cx = LOGW / 2;
-            const baseY = LOGH / 2 + totalH / 2 - 2;
-            const flx = cx - totalW / 2;
-            const rl = Math.hypot(bw, bh);
-            faces = {
-                front: { name: 'front', ox: flx, oy: baseY, ux: [1, 0], vx: [0, -1], w: ax, h: hh },
-                right: { name: 'right', ox: flx + ax, oy: baseY, ux: [bw / rl, -bh / rl], vx: [0, -1], w: rl, h: hh },
-                top: { name: 'top', ox: flx, oy: baseY - hh, ux: [1, 0], vx: [bw / rl, -bh / rl], w: ax, h: rl },
-            };
+        function addFace(m, idx) {
+            if (idx.length < 3) return;
+            m.f.push({ i: idx.slice() });
         }
-
-        function facePoint(f, u, v) {
-            return [f.ox + u * f.ux[0] + v * f.vx[0], f.oy + u * f.ux[1] + v * f.vx[1]];
+        function addBox(m, cx, cy, cz, w, h, d) {
+            const x0 = cx - w / 2, x1 = cx + w / 2;
+            const y0 = cy - h / 2, y1 = cy + h / 2;
+            const z0 = cz - d / 2, z1 = cz + d / 2;
+            const a = vid(m, x0, y0, z1), b = vid(m, x1, y0, z1), c = vid(m, x1, y1, z1), e = vid(m, x0, y1, z1);
+            const f = vid(m, x1, y0, z0), g = vid(m, x0, y0, z0), h2 = vid(m, x0, y1, z0), i2 = vid(m, x1, y1, z0);
+            addFace(m, [a, b, c, e]);
+            addFace(m, [f, g, h2, i2]);
+            addFace(m, [b, f, i2, c]);
+            addFace(m, [g, a, e, h2]);
+            addFace(m, [e, c, i2, h2]);
+            addFace(m, [g, f, b, a]);
         }
-
-        function toFace(f, x, y) {
-            const det = f.ux[0] * f.vx[1] - f.vx[0] * f.ux[1];
-            if (!det) return null;
-            const dx = x - f.ox;
-            const dy = y - f.oy;
-            return [
-                (dx * f.vx[1] - f.vx[0] * dy) / det,
-                (f.ux[0] * dy - dx * f.ux[1]) / det,
-            ];
-        }
-
-        // ===== 画箱体 =====
-        function paintFace(f, top, bottom) {
-            ctx.save();
-            ctx.transform(f.ux[0], f.ux[1], f.vx[0], f.vx[1], f.ox, f.oy);
-            ctx.beginPath();
-            ctx.rect(0, 0, f.w, f.h);
-            ctx.clip();
-            const g = ctx.createLinearGradient(0, 0, 0, f.h);
-            g.addColorStop(0, bottom);
-            g.addColorStop(1, top);
-            ctx.fillStyle = g;
-            ctx.fillRect(0, 0, f.w, f.h);
-
-            // 瓦楞纸的横向纸纹
-            ctx.strokeStyle = 'rgba(122,76,36,0.09)';
-            ctx.lineWidth = 1;
-            for (let v = 7; v < f.h; v += 9) {
-                ctx.beginPath();
-                ctx.moveTo(0, v);
-                ctx.lineTo(f.w, v);
-                ctx.stroke();
+        // 棱台：r0 底半径 y0，r1 顶半径 y1
+        function addPrism(m, n, r0, r1, y0, y1, rot) {
+            const r0a = rot || 0;
+            const bot = [], top = [];
+            for (let i = 0; i < n; i += 1) {
+                const a = r0a + (i / n) * Math.PI * 2;
+                bot.push(vid(m, Math.cos(a) * r0, y0, Math.sin(a) * r0));
+                top.push(vid(m, Math.cos(a) * r1, y1, Math.sin(a) * r1));
             }
-            // 沿 u 方向的细微竖纤维
-            ctx.strokeStyle = 'rgba(255,240,214,0.07)';
-            for (let u = 12; u < f.w; u += 23) {
-                ctx.beginPath();
-                ctx.moveTo(u, 0);
-                ctx.lineTo(u, f.h);
-                ctx.stroke();
+            for (let i = 0; i < n; i += 1) {
+                const j = (i + 1) % n;
+                addFace(m, [bot[i], top[i], top[j], bot[j]]);
             }
-            // 靠上的一条高光
-            const g2 = ctx.createLinearGradient(0, f.h, 0, f.h - 46);
-            g2.addColorStop(0, 'rgba(255,246,226,0.22)');
-            g2.addColorStop(1, 'rgba(255,246,226,0)');
-            ctx.fillStyle = g2;
-            ctx.fillRect(0, 0, f.w, f.h);
-            ctx.restore();
+            if (r1 > 0.5) addFace(m, top.slice().reverse());
+            if (r0 > 0.5) addFace(m, bot);
+        }
+        // 锥：底圈 r 在 y0，尖顶在 y0+h
+        function addCone(m, n, r, y0, h, rot) {
+            const r0a = rot || 0;
+            const bot = [];
+            for (let i = 0; i < n; i += 1) {
+                const a = r0a + (i / n) * Math.PI * 2;
+                bot.push(vid(m, Math.cos(a) * r, y0, Math.sin(a) * r));
+            }
+            const apex = vid(m, 0, y0 + h, 0);
+            for (let i = 0; i < n; i += 1) {
+                const j = (i + 1) % n;
+                addFace(m, [bot[i], apex, bot[j]]);
+            }
+        }
+        function addConeDown(m, n, r, y0, h, rot) {
+            const r0a = rot || 0;
+            const top = [];
+            for (let i = 0; i < n; i += 1) {
+                const a = r0a + (i / n) * Math.PI * 2;
+                top.push(vid(m, Math.cos(a) * r, y0, Math.sin(a) * r));
+            }
+            const apex = vid(m, 0, y0 - h, 0);
+            for (let i = 0; i < n; i += 1) {
+                const j = (i + 1) % n;
+                addFace(m, [top[i], top[j], apex]);
+            }
         }
 
-        function drawBox() {
-            const f = faces;
-            // 桌面落影
-            ctx.save();
-            const baseMid = facePoint(f.front, f.front.w / 2, 0);
-            const deepMid = facePoint(f.right, f.right.w, 0);
-            const cxS = (baseMid[0] + deepMid[0]) / 2 + 4;
-            const cyS = (baseMid[1] + deepMid[1]) / 2 + 14;
-            ctx.filter = 'blur(10px)';
-            ctx.fillStyle = 'rgba(74,48,20,0.26)';
-            ctx.beginPath();
-            ctx.ellipse(cxS, cyS, (f.front.w + f.right.w) * 0.5, 20, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
+        // ===== 造型 =====
+        function buildModel(kind) {
+            const m = newModel();
+            if (kind === 0) {
+                addPrism(m, 6, 14, 12, -104, -26, 0.39);
+                addPrism(m, 8, 96, 92, -34, -26, 0.39);
+                addCone(m, 8, 92, -26, 96, 0.39);
+                addPrism(m, 4, 9, 9, 62, 78, 0.79);
+            } else if (kind === 1) {
+                addPrism(m, 10, 32, 28, -100, 2, 0.3);
+                addPrism(m, 10, 28, 80, 2, 30, 0.3);
+                addPrism(m, 10, 80, 76, 30, 52, 0.3);
+                addPrism(m, 10, 76, 44, 52, 74, 0.3);
+                addCone(m, 10, 44, 74, 24, 0.3);
+            } else if (kind === 2) {
+                addBox(m, 0, -28, 0, 122, 136, 104);
+                addCone(m, 4, 100, 40, 88, 0.785);
+                addBox(m, 40, 84, 30, 26, 50, 26);
+                addBox(m, 0, -66, 58, 44, 74, 8);
+                addBox(m, 34, 4, 58, 24, 24, 6);
+                addBox(m, -34, 4, 58, 24, 24, 6);
+            } else if (kind === 3) {
+                addCone(m, 8, 62, 0, 66, 0.2);
+                addConeDown(m, 8, 62, 0, 74, 0.2);
+            } else if (kind === 4) {
+                addBox(m, 0, -16, 0, 136, 132, 136);
+                addBox(m, 0, 52, 0, 148, 18, 148);
+                addBox(m, 0, 64, 0, 36, 26, 36);
+            } else {
+                addPrism(m, 8, 46, 42, -104, 22, 0.39);
+                addPrism(m, 8, 54, 52, 22, 32, 0.39);
+                addCone(m, 8, 52, 32, 74, 0.39);
+                addPrism(m, 6, 20, 18, -96, 10, 0.5);
+                addPrism(m, 6, 24, 24, 10, 18, 0.5);
+                addCone(m, 6, 24, 18, 30, 0.5);
+                addBox(m, 0, -56, 54, 34, 62, 6);
+            }
 
-            paintFace(f.top, '#f0d0a4', '#dfb681');
-            paintFace(f.right, '#cfa276', '#b0804f');
-            paintFace(f.front, '#e2bc8e', '#c79866');
-
-            // 棱
-            const edges = [
-                [facePoint(f.front, 0, f.front.h), facePoint(f.front, f.front.w, f.front.h)],
-                [facePoint(f.front, f.front.w, f.front.h), facePoint(f.top, f.top.w, f.top.h)],
-                [facePoint(f.front, f.front.w, 0), facePoint(f.front, f.front.w, f.front.h)],
-                [facePoint(f.front, f.front.w, 0), facePoint(f.right, 0, 0)],
-                [facePoint(f.front, 0, 0), facePoint(f.front, f.front.w, 0)],
-            ];
-            ctx.save();
-            ctx.lineCap = 'round';
-            edges.forEach((e, i) => {
-                ctx.strokeStyle = i === 2 ? 'rgba(255,244,220,0.5)' : 'rgba(126,80,38,0.34)';
-                ctx.lineWidth = i === 2 ? 1.6 : 1.8;
-                ctx.beginPath();
-                ctx.moveTo(e[0][0], e[0][1]);
-                ctx.lineTo(e[1][0], e[1][1]);
-                ctx.stroke();
+            // 归一化
+            let minX = 9e9, maxX = -9e9, minY = 9e9, maxY = -9e9, minZ = 9e9, maxZ = -9e9;
+            m.v.forEach((p) => {
+                minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+                minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+                minZ = Math.min(minZ, p[2]); maxZ = Math.max(maxZ, p[2]);
             });
-            ctx.restore();
+            const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+            const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ) || 1;
+            const s = 172 / span;
+            m.v = m.v.map((p) => [(p[0] - cx) * s, (p[1] - cy) * s, (p[2] - cz) * s]);
 
-            // 纸箱封口的折缝（顶面中线）
-            ctx.save();
-            const a = facePoint(f.top, f.top.w / 2 - 1, 0);
-            const b = facePoint(f.top, f.top.w / 2 - 1, f.top.h);
-            ctx.strokeStyle = 'rgba(120,74,34,0.16)';
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(a[0], a[1]);
-            ctx.lineTo(b[0], b[1]);
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        // ===== 胶带 =====
-        function drawOneTape(t, isBlocked) {
-            const base = TAPE_COLORS[t.color % TAPE_COLORS.length];
-            const vis = t.peeling ? 1 - t.peel : 1;
-            if (vis <= 0.015) return;
-            const w = t.w;
-            const h = w / 2;
-            const L = t.len * vis;
-            const x0 = -t.len / 2 + (t.len - L);
-            const cut = 3.6;
-
-            const path = (inset) => {
-                ctx.beginPath();
-                ctx.moveTo(x0 + cut, -h + inset);
-                ctx.lineTo(x0 + L, -h + inset);
-                ctx.lineTo(x0 + L - cut, h - inset);
-                ctx.lineTo(x0, h - inset);
-                ctx.closePath();
-            };
-
-            ctx.save();
-            ctx.translate(t.u, t.v);
-            ctx.rotate(t.ang);
-
-            // 厚度投影
-            ctx.save();
-            ctx.shadowColor = 'rgba(48,28,10,0.5)';
-            ctx.shadowBlur = 3;
-            ctx.shadowOffsetX = 1.4;
-            ctx.shadowOffsetY = 3.6;
-            ctx.fillStyle = base;
-            path(0);
-            ctx.fill();
-            ctx.restore();
-
-            // 本体：靠上一边亮、下边沉，像一圈卷材
-            const g = ctx.createLinearGradient(0, -h, 0, h);
-            g.addColorStop(0, shade(base, 26));
-            g.addColorStop(0.18, shade(base, 40));
-            g.addColorStop(0.52, base);
-            g.addColorStop(0.86, shade(base, -16));
-            g.addColorStop(1, shade(base, -30));
-            ctx.fillStyle = g;
-            path(0);
-            ctx.fill();
-
-            // 沿边的薄高光与压痕
-            ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-            ctx.lineWidth = 0.9;
-            path(0.4);
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(56,32,10,0.2)';
-            ctx.lineWidth = 1;
-            path(0);
-            ctx.stroke();
-
-            if (isBlocked) {
-                ctx.fillStyle = 'rgba(56,36,12,0.14)';
-                path(0);
-                ctx.fill();
-            }
-
-            // 撕开的卷头
-            if (t.peeling && vis < 0.99) {
-                ctx.save();
-                ctx.translate(x0 + L, 0);
-                ctx.fillStyle = shade(base, 14);
-                ctx.beginPath();
-                ctx.ellipse(0, 0, 5.4, h * 0.98, 0, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillStyle = 'rgba(255,255,255,0.5)';
-                ctx.beginPath();
-                ctx.ellipse(-1.6, -h * 0.28, 2.1, h * 0.38, 0, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.strokeStyle = 'rgba(66,40,14,0.32)';
-                ctx.lineWidth = 0.8;
-                ctx.beginPath();
-                ctx.ellipse(0, 0, 5.4, h * 0.98, 0, 0, Math.PI * 2);
-                ctx.stroke();
-                ctx.restore();
-            }
-            ctx.restore();
-        }
-
-        function drawTapes() {
-            ['top', 'right', 'front'].forEach((k) => {
-                const f = faces[k];
-                ctx.save();
-                ctx.transform(f.ux[0], f.ux[1], f.vx[0], f.vx[1], f.ox, f.oy);
-                ctx.beginPath();
-                ctx.rect(0, 0, f.w, f.h);
-                ctx.clip();
-                strips.forEach((t, i) => {
-                    if (t.face !== k || t.gone) return;
-                    drawOneTape(t, blocked(i));
-                });
-                ctx.restore();
+            // 面几何
+            const faces = m.f.map((fo) => {
+                const vv = fo.i.map((k) => m.v[k]);
+                const n0 = vv.length;
+                let nx = 0, ny = 0, nz = 0;
+                let cc = [0, 0, 0];
+                for (let i = 0; i < n0; i += 1) {
+                    const a = vv[i], b = vv[(i + 1) % n0];
+                    nx += (a[1] - b[1]) * (a[2] + b[2]);
+                    ny += (a[2] - b[2]) * (a[0] + b[0]);
+                    nz += (a[0] - b[0]) * (a[1] + b[1]);
+                    cc = vadd(cc, a);
+                }
+                const cen = vmul(cc, 1 / n0);
+                const nr = vnorm([nx, ny, nz]);
+                let e1 = vnorm(vsub(vv[1], vv[0]));
+                let e2 = vnorm(vcross(nr, e1));
+                let area = 0;
+                for (let i = 0; i < n0; i += 1) {
+                    const a = vsub(vv[i], cen), b = vsub(vv[(i + 1) % n0], cen);
+                    area += vlen(vcross(a, b)) / 2;
+                }
+                return { i: fo.i, vv, c: cen, n: nr, e1, e2, o: vv[0], area };
             });
+
+            // 邻接表
+            const emap = {};
+            faces.forEach((f, fi) => {
+                const n0 = f.i.length;
+                for (let i = 0; i < n0; i += 1) {
+                    const a = f.i[i], b = f.i[(i + 1) % n0];
+                    const k = Math.min(a, b) + '_' + Math.max(a, b);
+                    if (!emap[k]) emap[k] = [];
+                    if (emap[k].indexOf(fi) < 0) emap[k].push(fi);
+                }
+            });
+            faces.forEach((f, fi) => {
+                const n0 = f.i.length;
+                f.edges = [];
+                for (let i = 0; i < n0; i += 1) {
+                    const a = f.i[i], b = f.i[(i + 1) % n0];
+                    const k = Math.min(a, b) + '_' + Math.max(a, b);
+                    const list = emap[k] || [];
+                    let nb = -1;
+                    for (let j = 0; j < list.length; j += 1) if (list[j] !== fi) nb = list[j];
+                    f.edges.push({ a: f.vv[i], b: f.vv[(i + 1) % n0], key: k, nb });
+                }
+            });
+
+            return { v: m.v, faces };
         }
 
-        function draw() {
-            if (!faces) layoutBox();
-            ctx.setTransform(scale, 0, 0, scale, 0, 0);
-            ctx.clearRect(0, 0, LOGW, LOGH);
-            drawBox();
-            drawTapes();
-            if (flash > 0) {
-                ctx.save();
-                ctx.globalAlpha = Math.min(1, flash);
-                ctx.fillStyle = 'rgba(120,68,26,0.9)';
-                ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.fillText('这条被上面那条压着，先撕上面', LOGW / 2, LOGH - 10);
-                ctx.restore();
+        // ===== 贴胶带 =====
+        function inFace2(f, p) {
+            // p 为面参数 (a,b)。凸多边形内测试
+            const k = f.vv.length;
+            let sign = 0;
+            const cx = (function () {
+                let s = 0;
+                f.vv.forEach((v) => { s += vdot(vsub(v, f.o), f.e1); });
+                return s / k;
+            }());
+            const cy = (function () {
+                let s = 0;
+                f.vv.forEach((v) => { s += vdot(vsub(v, f.o), f.e2); });
+                return s / k;
+            }());
+            for (let i = 0; i < k; i += 1) {
+                const A = f.vv[i], B = f.vv[(i + 1) % k];
+                const ax = vdot(vsub(A, f.o), f.e1), ay = vdot(vsub(A, f.o), f.e2);
+                const bx = vdot(vsub(B, f.o), f.e1), by = vdot(vsub(B, f.o), f.e2);
+                const cr = (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax);
+                if (sign === 0) sign = cr >= 0 ? 1 : -1;
+                if (cr * sign < -0.001) return false;
             }
+            return true;
         }
 
-        // ===== 生成胶带：按条纹成组地贴，像包装好的箱子 =====
-        function spanOf(f, p, ang) {
-            const c = Math.cos(ang);
-            const sn = Math.sin(ang);
-            let lo = -1e9;
-            let hi = 1e9;
-            if (Math.abs(c) > 1e-6) {
-                const t1 = (0 - p[0]) / c;
-                const t2 = (f.w - p[0]) / c;
-                lo = Math.max(lo, Math.min(t1, t2));
-                hi = Math.min(hi, Math.max(t1, t2));
-            } else if (p[0] < 0 || p[0] > f.w) return null;
-            if (Math.abs(sn) > 1e-6) {
-                const t1 = (0 - p[1]) / sn;
-                const t2 = (f.h - p[1]) / sn;
-                lo = Math.max(lo, Math.min(t1, t2));
-                hi = Math.min(hi, Math.max(t1, t2));
-            } else if (p[1] < 0 || p[1] > f.h) return null;
-            if (!(hi - lo > 24)) return null;
-            return { lo, hi };
+        // 把四边形裁到凸多边形内（都用手头的 2D 面坐标）
+        function clipToFace(sub, face) {
+            let poly = sub;
+            const n = face.vv.length;
+            for (let i = 0; i < n && poly.length; i += 1) {
+                const A = face.vv[i], B = face.vv[(i + 1) % n];
+                const ax = vdot(vsub(A, face.o), face.e1), ay = vdot(vsub(A, face.o), face.e2);
+                const bx = vdot(vsub(B, face.o), face.e1), by = vdot(vsub(B, face.o), face.e2);
+                let sign = 0;
+                const cx = (function () { let t = 0; face.vv.forEach((v) => { t += vdot(vsub(v, face.o), face.e1); }); return t / n; }());
+                const cy = (function () { let t = 0; face.vv.forEach((v) => { t += vdot(vsub(v, face.o), face.e2); }); return t / n; }());
+                const side = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+                sign = side >= 0 ? 1 : -1;
+                const inside = (p) => sign * ((bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)) >= -0.001;
+                const out = [];
+                for (let j = 0; j < poly.length; j += 1) {
+                    const P = poly[j], Q = poly[(j + 1) % poly.length];
+                    const pin = inside(P), qin = inside(Q);
+                    if (pin) out.push(P);
+                    if (pin !== qin) {
+                        const d1 = sign * ((bx - ax) * (P[1] - ay) - (by - ay) * (P[0] - ax));
+                        const d2 = sign * ((bx - ax) * (Q[1] - ay) - (by - ay) * (Q[0] - ax));
+                        const t = d1 / (d1 - d2 || 1e-9);
+                        out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]);
+                    }
+                }
+                poly = out;
+            }
+            return poly;
         }
 
-        // 在一面里贴一组等距平行胶带
-        function stripeGroup(f, ang, count, color, w, out, offset) {
-            const cx = f.w / 2;
-            const cy = f.h / 2;
-            const nx = -Math.sin(ang);
-            const ny = Math.cos(ang);
-            const spacing = Math.min(f.w, f.h) / (count + 1.5);
-            const total = spacing * (count - 1);
-            for (let i = 0; i < count; i += 1) {
-                const d = (offset || 0) + (-total / 2 + i * spacing) + (count > 1 ? rand(-1.6, 1.6) : 0);
-                const p = [cx + nx * d, cy + ny * d];
-                const sp = spanOf(f, p, ang);
-                if (!sp) continue;
-                const mid = (sp.lo + sp.hi) / 2;
+        // 点是否在面内、且离每条边至少 m
+        function insideMarg(f, p, m) {
+            const n = f.vv.length;
+            let cax = 0, cay = 0;
+            f.vv.forEach((v) => {
+                cax += vdot(vsub(v, f.o), f.e1) / n;
+                cay += vdot(vsub(v, f.o), f.e2) / n;
+            });
+            for (let i = 0; i < n; i += 1) {
+                const A = f.vv[i], B = f.vv[(i + 1) % n];
+                const ax = vdot(vsub(A, f.o), f.e1), ay = vdot(vsub(A, f.o), f.e2);
+                const bx = vdot(vsub(B, f.o), f.e1), by = vdot(vsub(B, f.o), f.e2);
+                const ex = bx - ax, ey = by - ay;
+                const el = Math.hypot(ex, ey) || 1;
+                const sd = (ex * (cay - ay) - ey * (cax - ax)) >= 0 ? 1 : -1;
+                const d = (sd * (ex * (p[1] - ay) - ey * (p[0] - ax))) / el;
+                if (d < m) return false;
+            }
+            return true;
+        }
+
+        function faceUV(f, p3) {
+            const d = vsub(p3, f.o);
+            return [vdot(d, f.e1), vdot(d, f.e2)];
+        }
+
+        function edgeHit(f, p3, dir) {
+            const n0 = f.vv.length;
+            let best = null;
+            for (let i = 0; i < n0; i += 1) {
+                const A = f.vv[i], B = f.vv[(i + 1) % n0];
+                const e = vsub(B, A);
+                const den = vdot(vcross(dir, e), f.n);
+                if (Math.abs(den) < 1e-6) continue;
+                const ap = vsub(A, p3);
+                const t = vdot(vcross(ap, e), f.n) / den;
+                const u = vdot(vcross(ap, dir), f.n) / den;
+                if (t > 0.4 && u >= -0.001 && u <= 1.001) {
+                    if (!best || t < best.t) {
+                        best = { t, key: f.edges[i].key, nb: f.edges[i].nb, point: vadd(p3, vmul(dir, t)) };
+                    }
+                }
+            }
+            return best;
+        }
+
+        function makeStrips(mdl) {
+            const out = [];
+            const total = 74 + Math.min(12, Math.floor((level - 1) / 2));
+            const camP = makeCam();
+            const projArea = (f) => {
+                const pv = f.vv.map(camP);
+                let a = 0;
+                for (let i = 0; i < pv.length; i += 1) {
+                    const p = pv[i], q = pv[(i + 1) % pv.length];
+                    a += p[0] * q[1] - q[0] * p[1];
+                }
+                return Math.abs(a) / 2;
+            };
+            const cand = [];
+            let sumA = 0;
+            const weights = {};
+            mdl.faces.forEach((f, i) => {
+                const pa = projArea(f);
+                if (f.n[1] > -0.9 && pa > 420) {
+                    cand.push(i);
+                    weights[i] = pa;
+                    sumA += pa;
+                }
+            });
+            if (!cand.length) { cand.push(0); weights[0] = 1; sumA = 1; }
+            // 每面按屏幕上占的大小分条数，正面必然铺得最密
+            const quotas = [];
+            cand.forEach((i) => {
+                quotas.push({ i, n: Math.max(1, Math.round((total * weights[i]) / sumA)) });
+            });
+            const pickFace = () => {
+                const pool = quotas.filter((q) => q.n > 0);
+                if (!pool.length) return cand[Math.floor(Math.random() * cand.length)];
+                const q = pool[Math.floor(Math.random() * pool.length)];
+                q.n -= 1;
+                return q.i;
+            };
+            let guard = 0;
+            while (out.length < total && guard < total * 26) {
+                guard += 1;
+                const fi = pickFace();
+                const f = mdl.faces[fi];
+                // 面内随机点
+                let ax = 0, ay = 0;
+                let okPt = false;
+                for (let t = 0; t < 16 && !okPt; t += 1) {
+                    let mnx = 9e9, mxx = -9e9, mny = 9e9, mxy = -9e9;
+                    f.vv.forEach((v) => {
+                        const px = vdot(vsub(v, f.o), f.e1);
+                        const py = vdot(vsub(v, f.o), f.e2);
+                        mnx = Math.min(mnx, px); mxx = Math.max(mxx, px);
+                        mny = Math.min(mny, py); mxy = Math.max(mxy, py);
+                    });
+                    ax = rand(mnx, mxx); ay = rand(mny, mxy);
+                    const marg = Math.min(13, Math.max(3, Math.min(mxx - mnx, mxy - mny) * 0.22));
+                    okPt = insideMarg(f, [ax, ay], marg);
+                }
+                if (!okPt) continue;
+                const P = vadd(f.o, vadd(vmul(f.e1, ax), vmul(f.e2, ay)));
+                const ang = rand(0, Math.PI * 2);
+                const dir = vnorm(vadd(vmul(f.e1, Math.cos(ang)), vmul(f.e2, Math.sin(ang))));
+                const len = rand(42, 98);
+                const w = 9.2;
+                const segs = [];
+                let cur = f, cp = P, cd = dir, rest = len, g2 = 0;
+                while (rest > 3 && g2 < 6) {
+                    g2 += 1;
+                    const hit = edgeHit(cur, cp, cd);
+                    let segLen = hit && hit.t < rest ? hit.t - 1.1 : rest;
+                    if (segLen < 4) break;
+                    const perp = vnorm(vcross(cur.n, cd));
+                    const mid = vadd(cp, vmul(cd, segLen / 2));
+                    const hw = w / 2;
+                    const q = [
+                        vadd(vadd(mid, vmul(cd, -segLen / 2)), vmul(perp, -hw)),
+                        vadd(vadd(mid, vmul(cd, segLen / 2)), vmul(perp, -hw)),
+                        vadd(vadd(mid, vmul(cd, segLen / 2)), vmul(perp, hw)),
+                        vadd(vadd(mid, vmul(cd, -segLen / 2)), vmul(perp, hw)),
+                    ].map((p) => vadd(p, vmul(cur.n, 0.8)));
+                    const q2 = q.map((pt) => faceUV(cur, pt));
+                    segs.push({ face: cur, quad: q, q2, mid });
+                    rest -= segLen;
+                    if (!hit || hit.t >= segLen + rest + 0.001 || hit.t >= segLen - 0.001) {
+                        if (!hit) break;
+                    }
+                    if (!hit || hit.t > rest + segLen - 0.5) break;
+                    if (hit.nb < 0) break;
+                    const nf = mdl.faces[hit.nb];
+                    let nd = vsub(cd, vmul(nf.n, vdot(cd, nf.n)));
+                    if (vlen(nd) < 0.15) break;
+                    nd = vnorm(nd);
+                    const inward = vsub(nf.c, hit.point);
+                    if (vdot(nd, inward) < 0) nd = vmul(nd, -1);
+                    cd = nd;
+                    cp = vadd(hit.point, vmul(nd, 0.5));
+                    cur = nf;
+                }
+                if (!segs.length) continue;
+                const idx = out.length;
+                const color = idx % PAL.length;
                 out.push({
-                    face: f.name,
-                    u: p[0] + Math.cos(ang) * mid,
-                    v: p[1] + Math.sin(ang) * mid,
-                    ang,
-                    len: sp.hi - sp.lo + 8,
-                    w,
                     color,
+                    segs,
                     gone: false,
                     peeling: false,
                     peel: 0,
-                    seed: Math.random(),
+                    order: idx,
+                    clear: 0,
                 });
             }
+            // 洗色，让同色分散
+            out.forEach((s, i) => { s.color = i % PAL.length; });
+            return out;
         }
 
-        function makeStrips() {
-            const colorN = 3;
-            const f = faces;
-            const out = [];
-            const w = 16;
-            const gap = 11;
-            // 每关换一次绑带的朝向，构图不一样
-            const rot = [0, 0.3, -0.3, 0.58][(level - 1) % 4];
-            const angH = rot;
-            const angV = rot + Math.PI / 2;
-
-            // 像打包礼物：每面一条十字绑带，双条并排拼成一条宽缎带，中间留一道缝
-            stripeGroup(f.top, angH, 1, 0, w, out, -gap);
-            stripeGroup(f.top, angH, 1, 0, w, out, gap);
-            stripeGroup(f.top, angV, 1, 0, w, out, 0);
-
-            stripeGroup(f.front, angH, 1, 1, w, out, -gap);
-            stripeGroup(f.front, angH, 1, 1, w, out, gap);
-            stripeGroup(f.front, angV, 1, 1, w, out, 0);
-
-            stripeGroup(f.right, angH, 1, 2, w, out, -gap);
-            stripeGroup(f.right, angH, 1, 2, w, out, gap);
-            stripeGroup(f.right, angV, 1, 2, w, out, 0);
-
-            return { strips: out, colorN };
-        }
-
-        function blocked(i) {
-            const a = strips[i];
-            if (!a || a.gone) return false;
-            const ca = Math.cos(a.ang);
-            const sa = Math.sin(a.ang);
-            for (let j = i + 1; j < strips.length; j += 1) {
-                const b = strips[j];
-                if (b.gone || b.face !== a.face) continue;
-                let hit = 0;
-                let total = 0;
-                for (let p = -2; p <= 2; p += 1) {
-                    for (let q = -2; q <= 2; q += 1) {
-                        const al = (p / 2) * (a.len / 2) * 0.78;
-                        const ac = (q / 2) * (a.w / 2) * 0.78;
-                        const u = a.u + ca * al - sa * ac;
-                        const v = a.v + sa * al + ca * ac;
-                        total += 1;
-                        const dx = u - b.u;
-                        const dy = v - b.v;
-                        const cb = Math.cos(b.ang);
-                        const sb = Math.sin(b.ang);
-                        if (Math.abs(dx * cb + dy * sb) <= b.len / 2 && Math.abs(-dx * sb + dy * cb) <= b.w / 2) hit += 1;
-                    }
-                }
-                if (hit / total > 0.3) return true;
+        function buildBoxes(n) {
+            const list = [];
+            for (let i = 0; i < 3; i += 1) {
+                list.push({ color: (i * 2) % PAL.length, filled: 0 });
             }
-            return false;
+            return list;
         }
 
-        // ===== 玩法 =====
-        function buildBoxes(colorN) {
-            const b = [];
-            for (let i = 0; i < 3; i += 1) b.push({ color: i % colorN, filled: 0 });
-            return b;
+        // ===== 投影 =====
+        let projFn = null;
+        function makeCam() {
+            const cy = Math.cos(yaw), sy = Math.sin(yaw);
+            const cp = Math.cos(PITCH), sp = Math.sin(PITCH);
+            return function proj(p) {
+                const x0 = p[0] * cy + p[2] * sy;
+                const z0 = -p[0] * sy + p[2] * cy;
+                const y1 = p[1] * cp - z0 * sp;
+                const z1 = p[1] * sp + z0 * cp;
+                const zz = z1 + CAM_D;
+                const k = FOC / Math.max(40, zz);
+                return [LOGW / 2 + x0 * k, VIEW_Y - y1 * k, zz];
+            };
         }
 
-        function pickColor() {
-            const hi = boxes.length ? Math.max(...boxes.map((b) => b.color)) + 1 : 3;
-            return Math.floor(Math.random() * Math.max(3, Math.min(5, hi)));
+        function paperColor(n) {
+            const l = vnorm([0.38, 0.86, 0.34]);
+            const d = Math.max(0, vdot(n, l));
+            const amb = 0.84;
+            const s = amb + 0.26 * d;
+            const base = [226, 203, 168];
+            const r = Math.min(255, Math.round(base[0] * s));
+            const g = Math.min(255, Math.round(base[1] * s));
+            const b = Math.min(255, Math.round(base[2] * s));
+            return 'rgb(' + r + ',' + g + ',' + b + ')';
         }
 
+        // ===== 绘制 =====
+        let faceDraw = [];
+        function draw() {
+            if (!model) return;
+            ctx.clearRect(0, 0, LOGW, LOGH);
+
+            const bg = ctx.createLinearGradient(0, 0, 0, LOGH);
+            bg.addColorStop(0, '#f0f4fc');
+            bg.addColorStop(0.55, '#e6ecf8');
+            bg.addColorStop(1, '#dfe7f6');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, LOGW, LOGH);
+
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.beginPath();
+            ctx.ellipse(70, 90, 110, 70, -0.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(360, 400, 120, 80, 0.3, 0, Math.PI * 2);
+            ctx.fill();
+
+            const proj = makeCam();
+            projFn = proj;
+
+            // 影子
+            ctx.save();
+            ctx.globalAlpha = 0.10;
+            ctx.fillStyle = '#5b5570';
+            ctx.beginPath();
+            ctx.ellipse(LOGW / 2, VIEW_Y + 104, 104, 20, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 背面剔除：转向相机才是正面（否则下侧的盘面会盖住侧面）
+            const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+            const cpw = Math.cos(PITCH), spw = Math.sin(PITCH);
+            const facing = (n) => {
+                const zc = n[1] * spw + (-n[0] * syw + n[2] * cyw) * cpw;
+                return zc > 0.015;
+            };
+            const list = model.faces.filter((f) => facing(f.n)).map((f) => {
+                const pv = f.vv.map(proj);
+                let z = 0;
+                pv.forEach((p) => { z += p[2]; });
+                return { f, fi: model.faces.indexOf(f), pv, z: z / pv.length };
+            }).sort((a, b) => b.z - a.z);
+
+            faceDraw = list;
+            const byFace = {};
+            strips.forEach((s, si) => {
+                if (s.gone) return;
+                s.segs.forEach((sg) => {
+                    const key = model.faces.indexOf(sg.face);
+                    if (!byFace[key]) byFace[key] = [];
+                    byFace[key].push({ s, sg, si });
+                });
+            });
+
+            list.forEach((item) => {
+                const f = item.f;
+                const pv = item.pv;
+                ctx.beginPath();
+                ctx.moveTo(pv[0][0], pv[0][1]);
+                for (let i = 1; i < pv.length; i += 1) ctx.lineTo(pv[i][0], pv[i][1]);
+                ctx.closePath();
+                ctx.fillStyle = paperColor(f.n);
+                ctx.fill();
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = 'rgba(128, 95, 60, 0.62)';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+
+                // 纸板拼缝虚线
+                const cx0 = pv.reduce((a, p) => a + p[0], 0) / pv.length;
+                const cy0 = pv.reduce((a, p) => a + p[1], 0) / pv.length;
+                ctx.save();
+                ctx.beginPath();
+                pv.forEach((p, i) => {
+                    const x = cx0 + (p[0] - cx0) * 0.9;
+                    const y = cy0 + (p[1] - cy0) * 0.9;
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                });
+                ctx.closePath();
+                ctx.setLineDash([3, 3]);
+                ctx.strokeStyle = 'rgba(120, 88, 56, 0.22)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.restore();
+
+                const arr = byFace[item.fi];
+                if (!arr) return;
+                arr.sort((a, b) => a.s.order - b.s.order);
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(pv[0][0], pv[0][1]);
+                for (let i = 1; i < pv.length; i += 1) ctx.lineTo(pv[i][0], pv[i][1]);
+                ctx.closePath();
+                ctx.clip();
+                arr.forEach((it) => { if (!it.s.peeling) paintStrip(it.s, it.sg, proj); });
+                ctx.restore();
+            });
+
+            // 正在撕下来的，飘在模型外面
+            strips.forEach((st) => {
+                if (!st.peeling || st.gone) return;
+                st.segs.forEach((sg) => paintStrip(st, sg, proj));
+            });
+
+            if (flash > 0) {
+                ctx.save();
+                ctx.globalAlpha = flash * 0.35;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, LOGW, LOGH);
+                ctx.restore();
+            }
+        }
+
+        function stripPath(q, peel) {
+            let pts = q;
+            if (peel > 0) {
+                const cx0 = q.reduce((a, p) => a + p[0], 0) / q.length;
+                const cy0 = q.reduce((a, p) => a + p[1], 0) / q.length;
+                const k = 1 - peel * 0.6;
+                pts = q.map((p) => [
+                    cx0 + (p[0] - cx0) * k,
+                    cy0 + (p[1] - cy0) * k - peel * 60,
+                ]);
+            }
+            return pts;
+        }
+
+        function paintStrip(s, sg, proj, alphaMul) {
+            const q = sg.quad.map(proj);
+            const peel = s.peeling ? s.peel : 0;
+            const pts = stripPath(q, peel);
+            ctx.save();
+            ctx.globalAlpha = (alphaMul === undefined ? 1 : alphaMul) * (peel > 0 ? Math.max(0, 1 - peel * 1.1) : 1);
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+            ctx.closePath();
+            ctx.fillStyle = PAL[s.color % PAL.length];
+            ctx.fill();
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // ===== 命中 =====
+        function pointInPoly(px, py, poly) {
+            let inside = false;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+                const xi = poly[i][0], yi = poly[i][1];
+                const xj = poly[j][0], yj = poly[j][1];
+                if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi) {
+                    inside = !inside;
+                }
+            }
+            return inside;
+        }
+
+        function screenToFace(f, x, y) {
+            const proj = projFn;
+            if (!proj) return null;
+            const c = proj(f.c);
+            const pa = proj(vadd(f.c, f.e1));
+            const pb = proj(vadd(f.c, f.e2));
+            const ax = pa[0] - c[0], ay = pa[1] - c[1];
+            const bx = pb[0] - c[0], by = pb[1] - c[1];
+            const det = ax * by - bx * ay;
+            if (Math.abs(det) < 1e-6) return null;
+            const dx = x - c[0], dy = y - c[1];
+            const u = (dx * by - bx * dy) / det;
+            const v = (ax * dy - dx * ay) / det;
+            const ca = vdot(vsub(f.c, f.o), f.e1);
+            const cb = vdot(vsub(f.c, f.o), f.e2);
+            return [ca + u, cb + v];
+        }
+
+        function segContains(sg, p) {
+            const f = sg.face;
+            const poly = sg.quad.map((q) => [vdot(vsub(q, f.o), f.e1), vdot(vsub(q, f.o), f.e2)]);
+            return pointInPoly(p[0], p[1], poly);
+        }
+
+        function hitAt(x, y) {
+            if (!projFn || !model) return -1;
+            // 由近到远找面
+            const sorted = faceDraw.slice().sort((a, b) => a.z - b.z);
+            for (let i = 0; i < sorted.length; i += 1) {
+                const item = sorted[i];
+                if (!pointInPoly(x, y, item.pv)) continue;
+                const p = screenToFace(item.f, x, y);
+                if (!p) continue;
+                let best = -1, bestOrder = -1;
+                strips.forEach((s, si) => {
+                    if (s.gone || s.peeling) return;
+                    s.segs.forEach((sg) => {
+                        if (sg.face !== item.f) return;
+                        if (s.order > bestOrder && segContains(sg, p)) {
+                            best = si;
+                            bestOrder = s.order;
+                        }
+                    });
+                });
+                if (best >= 0) return best;
+            }
+            return -1;
+        }
+
+        // ===== HUD =====
         function refreshBoxes() {
             boxesEl.innerHTML = '';
             boxes.forEach((b) => {
                 const box = document.createElement('div');
                 box.className = 'mgc-tape-box';
+                const strip = document.createElement('i');
+                strip.style.background = PAL[b.color % PAL.length];
+                box.appendChild(strip);
                 const dots = document.createElement('div');
                 dots.className = 'mgc-tape-box-dots';
                 for (let i = 0; i < 3; i += 1) {
                     const dot = document.createElement('b');
-                    if (i < b.filled) dot.classList.add('on');
-                    dot.style.setProperty('--c', TAPE_COLORS[b.color % TAPE_COLORS.length]);
+                    if (i < b.filled) dot.className = 'on';
+                    dot.style.setProperty('--c', PAL[b.color % PAL.length]);
                     dots.appendChild(dot);
                 }
-                box.style.borderColor = TAPE_COLORS[b.color % TAPE_COLORS.length];
+                box.style.borderColor = PAL[b.color % PAL.length];
                 box.appendChild(dots);
                 boxesEl.appendChild(box);
             });
@@ -7574,7 +7861,7 @@
                 slot.className = 'mgc-tape-slot' + (tray[i] !== undefined ? ' on' : '');
                 if (tray[i] !== undefined) {
                     const dot = document.createElement('i');
-                    dot.style.background = TAPE_COLORS[tray[i] % TAPE_COLORS.length];
+                    dot.style.background = PAL[tray[i] % PAL.length];
                     slot.appendChild(dot);
                 }
                 trayEl.appendChild(slot);
@@ -7592,56 +7879,43 @@
             return strips.some((t) => !t.gone && !t.peeling && boxes.some((b) => b.color === t.color && b.filled < 3));
         }
 
+        function pickColor() {
+            const counts = {};
+            strips.forEach((s) => {
+                if (s.gone || s.peeling) return;
+                counts[s.color] = (counts[s.color] || 0) + 1;
+            });
+            let best = 0, bestN = -1;
+            Object.keys(counts).forEach((k) => {
+                if (counts[k] > bestN) { bestN = counts[k]; best = Number(k); }
+            });
+            return best;
+        }
+
         function start() {
-            if (!faces) layoutBox();
-            const built = makeStrips();
-            strips = built.strips;
-            boxes = buildBoxes(built.colorN);
+            model = buildModel((level - 1) % 6);
+            projFn = makeCam();
+            strips = makeStrips(model);
+            boxes = buildBoxes(PAL.length);
             tray = [];
             left = strips.length;
             finished = false;
             flash = 0;
+            yaw = 0.39;
+            yawTarget = 0.39;
             lvEl.textContent = level + '/' + TAPE_LEVELS;
             msgEl.classList.remove('mgc-show');
             refreshBoxes();
             renderHud();
+            draw();
             if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
             lastT = 0;
             requestFrame();
         }
 
-        function hitAt(x, y) {
-            if (!faces) return -1;
-            let best = -1;
-            ['front', 'right', 'top'].forEach((k) => {
-                const f = faces[k];
-                const p = toFace(f, x, y);
-                if (!p) return;
-                if (p[0] < -8 || p[0] > f.w + 8 || p[1] < -8 || p[1] > f.h + 8) return;
-                for (let i = strips.length - 1; i >= 0; i -= 1) {
-                    const t = strips[i];
-                    if (t.face !== k || t.gone || t.peeling) continue;
-                    const dx = p[0] - t.u;
-                    const dy = p[1] - t.v;
-                    const c = Math.cos(t.ang);
-                    const s = Math.sin(t.ang);
-                    if (Math.abs(dx * c + dy * s) <= t.len / 2 + 2 && Math.abs(-dx * s + dy * c) <= t.w / 2 + 6) {
-                        if (i > best) best = i;
-                        break;
-                    }
-                }
-            });
-            return best;
-        }
-
         function take(idx) {
             const t = strips[idx];
             if (!t || t.gone || t.peeling || finished) return;
-            if (blocked(idx)) {
-                flash = 1;
-                requestFrame();
-                return;
-            }
             t.peeling = true;
             t.peel = 0.001;
             left = strips.filter((x) => !x.gone && !x.peeling).length;
@@ -7657,7 +7931,7 @@
                         guard += 1;
                     }
                 }
-            } else {
+            } else if (tray.length < TAPE_TRAY) {
                 tray.push(t.color);
             }
             renderHud();
@@ -7669,7 +7943,7 @@
                 setTimeout(() => {
                     msgEl.innerHTML = '<span>暂存塞满了 🩹</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一次</button>';
                     msgEl.classList.add('mgc-show');
-                }, 500);
+                }, 520);
             }
         }
 
@@ -7678,18 +7952,18 @@
             finished = true;
             setTimeout(() => {
                 if (level >= TAPE_LEVELS) {
-                    msgEl.innerHTML = '<span>🏆 20 关全撕完了！</span>';
+                    msgEl.innerHTML = '<span>🏆 全部撕干净了</span>';
                 } else {
                     msgEl.innerHTML = '<span>✨ 全撕干净了</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关</button>';
                 }
                 msgEl.classList.add('mgc-show');
-            }, 350);
+            }, 380);
         }
 
         function tick(dt) {
             strips.forEach((t) => {
                 if (!t.peeling || t.gone) return;
-                t.peel = Math.min(1, t.peel + dt / 520);
+                t.peel = Math.min(1, t.peel + dt / 420);
                 if (t.peel >= 1) t.gone = true;
             });
             if (flash > 0) flash = Math.max(0, flash - dt / 900);
@@ -7707,11 +7981,10 @@
                 const dt = lastT ? Math.min(40, ts - lastT) : 16;
                 lastT = ts;
                 if (Math.abs(yawTarget - yaw) > 0.0008) {
-                    yaw += (yawTarget - yaw) * Math.min(1, dt / 90);
+                    yaw += (yawTarget - yaw) * Math.min(1, dt / 100);
                 } else {
                     yaw = yawTarget;
                 }
-                layoutBox();
                 tick(dt);
                 draw();
                 const busy = strips.some((t) => t.peeling && !t.gone)
@@ -7732,7 +8005,7 @@
             canvas.style.width = cssW + 'px';
             canvas.style.height = cssH + 'px';
             scale = canvas.width / LOGW;
-            layoutBox();
+            ctx.setTransform(scale, 0, 0, scale, 0, 0);
             draw();
         }
 
@@ -7761,8 +8034,8 @@
             if (!dragging) return;
             const dx = e.clientX - dragFromX;
             dragMoved = Math.max(dragMoved, Math.abs(dx));
-            if (dragMoved > 10) {
-                yawTarget = clampV(dragFromYaw + dx * 0.0052, -0.5, 0.5);
+            if (dragMoved > 8) {
+                yawTarget = dragFromYaw + dx * 0.0062;
                 requestFrame();
             }
         });
@@ -7770,7 +8043,7 @@
         canvas.addEventListener('pointerup', () => {
             if (!dragging) return;
             dragging = false;
-            if (pendingIdx >= 0 && dragMoved <= 10) take(pendingIdx);
+            if (pendingIdx >= 0 && dragMoved <= 8) take(pendingIdx);
             pendingIdx = -1;
         });
 
@@ -7780,7 +8053,7 @@
         });
 
         canvas.addEventListener('dblclick', () => {
-            yawTarget = 0.62;
+            yawTarget = 0.39;
             requestFrame();
         });
 
@@ -7797,7 +8070,6 @@
 
         view.querySelector('[data-role="new"]').addEventListener('click', start);
         if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(wrapEl);
-        layoutBox();
         start();
         setTimeout(resize, 60);
 
@@ -7812,7 +8084,8 @@
                 LOGW,
                 LOGH,
                 get tilt() { return yaw; },
-                setTilt(v) { yawTarget = v; yaw = v; layoutBox(); draw(); },
+                setTilt(v) { yawTarget = v; yaw = v; draw(); },
+                get model() { return model; },
             };
         }
 
@@ -7957,6 +8230,14 @@
             factory: createGameSpider,
         },
         {
+            key: 'tape', label: '撕胶带', icon: '🩹', desc: '纸板小物件糊满胶带，一条条撕',
+            best: () => {
+                const lv = Math.min(Math.max(LS.get('tapeLevel', 1), 1), TAPE_LEVELS);
+                return `进度 第 ${lv} 关 / ${TAPE_LEVELS}`;
+            },
+            factory: createGameTape,
+        },
+        {
             key: 'memory', label: '记忆翻牌', icon: '🃏', desc: '翻出成对的水果，5 关递进',
             best: () => {
                 const v = Math.min(Math.max(LS.get('memUnlocked', 1), 1), 5);
@@ -8051,7 +8332,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.15';
+    const MG_VER = '1.13.16';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
