@@ -6092,7 +6092,7 @@
             const col = SCREW_COLORS[s.color % SCREW_COLORS.length].c;
             ctx.save();
             ctx.beginPath();
-            ctx.arc(w.x, w.y, 6.4, 0, Math.PI * 2);
+            ctx.arc(w.x, w.y, 9.2, 0, Math.PI * 2);
             ctx.fillStyle = col;
             ctx.fill();
             ctx.shadowColor = 'rgba(0,0,0,0.28)';
@@ -6101,20 +6101,20 @@
             ctx.fill();
             ctx.shadowColor = 'transparent';
             ctx.beginPath();
-            ctx.arc(w.x, w.y, 6.4, 0, Math.PI * 2);
+            ctx.arc(w.x, w.y, 9.2, 0, Math.PI * 2);
             ctx.strokeStyle = 'rgba(255,255,255,0.55)';
             ctx.lineWidth = 1.4;
             ctx.stroke();
             ctx.beginPath();
-            ctx.arc(w.x - 1.8, w.y - 2.2, 2.1, 0, Math.PI * 2);
+            ctx.arc(w.x - 2.6, w.y - 3.2, 3, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(255,255,255,0.55)';
             ctx.fill();
             const a = p.drawA + 0.6;
             ctx.strokeStyle = 'rgba(60,50,70,0.55)';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.moveTo(w.x - Math.cos(a) * 4, w.y - Math.sin(a) * 4);
-            ctx.lineTo(w.x + Math.cos(a) * 4, w.y + Math.sin(a) * 4);
+            ctx.moveTo(w.x - Math.cos(a) * 5.6, w.y - Math.sin(a) * 5.6);
+            ctx.lineTo(w.x + Math.cos(a) * 5.6, w.y + Math.sin(a) * 5.6);
             ctx.stroke();
             ctx.restore();
         }
@@ -6413,7 +6413,7 @@
                     if (s.gone) return;
                     const w = worldOf(p, s);
                     const d = Math.hypot(w.x - x, w.y - y);
-                    if (d < 15) {
+                    if (d < 19) {
                         if (covered(p, s)) { if (d < best) blocked = true; return; }
                         if (d < best) { best = d; hit = { p, s }; blocked = false; }
                     }
@@ -7050,628 +7050,6 @@
         };
     }
 
-    /* ------------------------------------------------------------- 毛线团 */
-
-    const YARN_LEVELS = 20;
-    const YARN_COLORS = [
-        { name: '红', c: '#e0655e' },
-        { name: '黄', c: '#e0ad43' },
-        { name: '蓝', c: '#4f95c9' },
-        { name: '绿', c: '#63b47e' },
-        { name: '紫', c: '#9b7ecb' },
-    ];
-    const YARN_TINTS = SCREW_TINTS;
-    const YARN_TRAY = 5;
-
-    function createGameYarn(view) {
-        view.innerHTML = `
-            <div class="mgc-game mgc-yarn">
-                <div class="mgc-bar">
-                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/30</b></div>
-                    <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
-                    <div class="mgc-grow"></div>
-                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
-                </div>
-                <div class="mgc-yarn-axles" data-role="boxes"></div>
-                <div class="mgc-yarn-stage" data-role="stage">
-                    <canvas data-role="canvas"></canvas>
-                    <div class="mgc-msg" data-role="msg"></div>
-                </div>
-                <div class="mgc-yarn-tray" data-role="tray"></div>
-                <p class="mgc-tip">点没被压住的毛线卷，同色就飞进上面的盒子，凑三卷打包换色；对不上先落进下面五格暂存。暂存满、又没一卷能进盒时这局结束。被上层玻璃板压住的毛线卷点不动，先绕上面的；玻璃板只剩一卷毛线卷会绕着它吊下来挡住别的毛线卷。</p>
-            </div>`;
-
-        const LOGW = 420;
-        const LOGH = 560;
-        const canvas = view.querySelector('[data-role="canvas"]');
-        const ctx = canvas.getContext('2d');
-        const stageEl = view.querySelector('[data-role="stage"]');
-        const boxesEl = view.querySelector('[data-role="boxes"]');
-        const trayEl = view.querySelector('[data-role="tray"]');
-        const msgEl = view.querySelector('[data-role="msg"]');
-        const lvEl = view.querySelector('[data-role="lv"]');
-        const leftEl = view.querySelector('[data-role="left"]');
-
-        let level = Math.min(Math.max(LS.get('yarnLevel', 1), 1), YARN_LEVELS);
-        let panels = [];
-        let boxes = [];
-        let tray = [];
-        let left = 0;
-        let finished = false;
-        let scale = 1;
-        let rafId = 0;
-        let need = false;
-        let lastT = 0;
-
-        function resize() {
-            if (!view.classList.contains('mgc-active')) return;
-            const availW = stageEl.clientWidth || 340;
-            const availH = Math.max(280, Math.min(560, window.innerHeight * 0.56));
-            scale = Math.min(availW / LOGW, availH / LOGH);
-            const dpr = window.devicePixelRatio || 1;
-            const w = Math.round(LOGW * scale);
-            const h = Math.round(LOGH * scale);
-            canvas.style.width = w + 'px';
-            canvas.style.height = h + 'px';
-            canvas.width = Math.floor(w * dpr);
-            canvas.height = Math.floor(h * dpr);
-            ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-            kick();
-        }
-
-        function kick() {
-            if (rafId) return;
-            lastT = 0;
-            const loop = (ts) => {
-                rafId = 0;
-                const dt = lastT ? Math.min(40, ts - lastT) : 16;
-                lastT = ts;
-                step(dt);
-                draw();
-                if (need) { need = false; rafId = requestAnimationFrame(loop); }
-            };
-            rafId = requestAnimationFrame(loop);
-        }
-
-        function aliveScrews(p) {
-            return p.screws.filter((s) => !s.gone);
-        }
-
-        function hangTarget(p) {
-            const list = aliveScrews(p);
-            if (list.length !== 1 || p.falling || p.gone) return 0;
-            return (p.hangDir || 1) * 0.42;
-        }
-
-        function hangAngle(p) {
-            return p.hangCur || 0;
-        }
-
-        function worldOf(p, s) {
-            const a = p.a + (p.va || 0) + hangAngle(p);
-            const ca = Math.cos(a);
-            const sa = Math.sin(a);
-            const pivot = aliveScrews(p);
-            const baseX = p.x;
-            const baseY = p.y;
-            return { x: baseX + s.lx * ca - s.ly * sa, y: baseY + s.lx * sa + s.ly * ca };
-        }
-
-        /* 挂着的玻璃板要绕剩下那卷毛线卷转，所以先把毛线卷位置算成绕点后的坐标 */
-        function applyHangGeometry(p) {
-            let a = hangAngle(p);
-            p.drawA = p.a + (p.va || 0);
-            p.pivot = null;
-            const list = aliveScrews(p);
-            if (!a || list.length !== 1) return;
-            const single = list[0];
-            const px = p.x + single.lx * Math.cos(p.a) - single.ly * Math.sin(p.a);
-            const py = p.y + single.lx * Math.sin(p.a) + single.ly * Math.cos(p.a);
-            p.pivot = { x: px, y: py };
-            const ca = Math.cos(a);
-            const sa = Math.sin(a);
-            const dx = p.x - px;
-            const dy = p.y - py;
-            p.tx = px + dx * ca - dy * sa;
-            p.ty = py + dx * sa + dy * ca;
-            p.drawA = p.a + a;
-        }
-
-        function insidePoly(pts, x, y) {
-            let hit = false;
-            for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
-                const xi = pts[i][0];
-                const yi = pts[i][1];
-                const xj = pts[j][0];
-                const yj = pts[j][1];
-                if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-            }
-            return hit;
-        }
-
-        function panelPoly(p) {
-            const a = p.drawA || p.a;
-            const ca = Math.cos(a);
-            const sa = Math.sin(a);
-            const ox = p.pivot ? p.tx : p.x;
-            const oy = p.pivot ? p.ty : p.y;
-            return p.pts.map(([lx, ly]) => [ox + lx * ca - ly * sa, oy + lx * sa + ly * ca]);
-        }
-
-        function panelContains(p, x, y) {
-            return insidePoly(panelPoly(p), x, y);
-        }
-
-        function covered(p, s) {
-            const w = worldOf(p, s);
-            for (let j = panels.indexOf(p) + 1; j < panels.length; j += 1) {
-                const q = panels[j];
-                if (q.gone || q.falling) continue;
-                if (panelContains(q, w.x, w.y)) return true;
-            }
-            return false;
-        }
-
-        function visibleScrews() {
-            const list = [];
-            panels.forEach((p) => {
-                if (p.gone || p.falling) return;
-                p.screws.forEach((s) => {
-                    if (!s.gone && !covered(p, s)) list.push({ p, s });
-                });
-            });
-            return list;
-        }
-
-        function step(dt) {
-            let moving = false;
-            panels.forEach((p) => {
-                const target = hangTarget(p);
-                const cur = p.hangCur || 0;
-                if (Math.abs(target - cur) > 0.004) {
-                    p.hangCur = cur + (target - cur) * Math.min(1, dt / 90);
-                    moving = true;
-                } else if (target !== cur) {
-                    p.hangCur = target;
-                }
-                if (p.falling) {
-                    p.vy = (p.vy || 0) + 900 * (dt / 1000);
-                    p.y += p.vy * (dt / 1000);
-                    p.va = (p.va || 0) + (p.spin || 0) * (dt / 1000);
-                    p.x += (p.vx || 0) * (dt / 1000);
-                    moving = true;
-                    if (p.y > LOGH + 200) p.gone = true;
-                }
-            });
-            if (moving) need = true;
-        }
-
-        function tracePoly(poly, radius) {
-            const n = poly.length;
-            if (!n) return;
-            const r = Math.max(4, radius || 14);
-            const ptOn = (a, b, d) => {
-                const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-                const k = Math.min(d, L / 2) / L;
-                return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
-            };
-            const start = ptOn(poly[0], poly[1], r);
-            ctx.moveTo(start[0], start[1]);
-            for (let i = 1; i <= n; i += 1) {
-                const cur = poly[i % n];
-                const prev = poly[(i - 1) % n];
-                const next = poly[(i + 1) % n];
-                const a = ptOn(cur, prev, r);
-                const b = ptOn(cur, next, r);
-                ctx.lineTo(a[0], a[1]);
-                ctx.quadraticCurveTo(cur[0], cur[1], b[0], b[1]);
-            }
-            ctx.closePath();
-        }
-
-        function drawPanel(p) {
-            applyHangGeometry(p);
-            const poly = panelPoly(p);
-            const tint = YARN_TINTS[p.tint % YARN_TINTS.length];
-            const g = ctx.createLinearGradient(p.tx || p.x, (p.ty || p.y) - p.h / 2, p.tx || p.x, (p.ty || p.y) + p.h / 2);
-            g.addColorStop(0, 'rgba(255,255,255,0.86)');
-            g.addColorStop(0.45, tint[0]);
-            g.addColorStop(1, tint[1]);
-            ctx.save();
-            ctx.shadowColor = 'rgba(58,72,105,0.22)';
-            ctx.shadowBlur = 10;
-            ctx.shadowOffsetY = 4;
-            ctx.beginPath();
-            tracePoly(poly, Math.min(18, Math.min(p.w, p.h) * 0.2));
-            ctx.fillStyle = g;
-            ctx.fill();
-            ctx.shadowColor = 'transparent';
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-            ctx.stroke();
-            ctx.lineWidth = 1;
-            ctx.strokeStyle = 'rgba(120,140,180,0.28)';
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        function drawScrew(p, s) {
-            const w = worldOf(p, s);
-            const col = YARN_COLORS[s.color % YARN_COLORS.length].c;
-            ctx.save();
-            ctx.translate(w.x, w.y);
-            ctx.rotate(p.drawA + 0.2);
-            ctx.shadowColor = 'rgba(0,0,0,0.22)';
-            ctx.shadowBlur = 5;
-            ctx.shadowOffsetY = 2;
-            ctx.fillStyle = col;
-            ctx.beginPath();
-            ctx.roundRect(-7.5, -9, 15, 18, 4);
-            ctx.fill();
-            ctx.shadowColor = 'transparent';
-            ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.roundRect(-7.5, -9, 15, 18, 4);
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-            ctx.lineWidth = 2;
-            for (let i = 0; i < 3; i += 1) {
-                ctx.beginPath();
-                ctx.moveTo(-5.5, -4 + i * 4.4);
-                ctx.lineTo(5.5, -4 + i * 4.4);
-                ctx.stroke();
-            }
-            ctx.fillStyle = 'rgba(255,255,255,0.85)';
-            ctx.beginPath();
-            ctx.ellipse(0, -9, 4.2, 2.2, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-        }
-
-        function draw() {
-            ctx.clearRect(0, 0, LOGW, LOGH);
-            const bg = ctx.createLinearGradient(0, 0, 0, LOGH);
-            bg.addColorStop(0, '#dff2fb');
-            bg.addColorStop(1, '#cfe9f7');
-            ctx.fillStyle = bg;
-            ctx.fillRect(0, 0, LOGW, LOGH);
-            ctx.fillStyle = 'rgba(255,255,255,0.42)';
-            for (let i = 0; i < LOGH; i += 30) {
-                ctx.fillRect(0, i, LOGW, 1);
-            }
-            panels.forEach((p) => { if (!p.gone) drawPanel(p); });
-            panels.forEach((p) => {
-                if (p.gone) return;
-                p.screws.forEach((s) => { if (!s.gone) drawScrew(p, s); });
-            });
-        }
-
-        function renderHud() {
-            boxesEl.innerHTML = '';
-            boxes.forEach((b) => {
-                const box = document.createElement('div');
-                box.className = 'mgc-yarn-box';
-                const head = document.createElement('i');
-                head.style.background = YARN_COLORS[b.color % YARN_COLORS.length].c;
-                box.appendChild(head);
-                const dots = document.createElement('div');
-                dots.className = 'mgc-yarn-box-dots';
-                for (let d = 0; d < 3; d += 1) {
-                    const dot = document.createElement('b');
-                    if (d < b.filled) dot.classList.add('on');
-                    dot.style.setProperty('--c', YARN_COLORS[b.color % YARN_COLORS.length].c);
-                    dots.appendChild(dot);
-                }
-                box.appendChild(dots);
-                boxesEl.appendChild(box);
-            });
-            trayEl.innerHTML = '';
-            for (let i = 0; i < YARN_TRAY; i += 1) {
-                const slot = document.createElement('div');
-                slot.className = 'mgc-yarn-slot' + (tray[i] !== undefined ? ' on' : '');
-                if (tray[i] !== undefined) {
-                    const dot = document.createElement('i');
-                    dot.style.background = YARN_COLORS[tray[i] % YARN_COLORS.length].c;
-                    slot.appendChild(dot);
-                }
-                trayEl.appendChild(slot);
-            }
-            lvEl.textContent = `${level}/${YARN_LEVELS}`;
-            leftEl.textContent = String(left);
-        }
-
-        function pickColor(except) {
-            const live = new Set(tray.map((c) => c));
-            panels.forEach((p) => p.screws.forEach((s) => { if (!s.gone) live.add(s.color); }));
-            const taken = boxes.filter((_, i) => i !== except).map((b) => b.color);
-            const free = Array.from(live).filter((c) => !taken.includes(c));
-            if (free.length) return free[randInt(free.length)];
-            const all = Array.from(live);
-            return all.length ? all[randInt(all.length)] : 0;
-        }
-
-        function buildLevel() {
-            resize();
-            const colorN = Math.min(YARN_COLORS.length, 3 + Math.floor((level - 1) / 8));
-            const panelCount = Math.min(44, 24 + Math.floor((level - 1) * 0.7));
-            const shapes = ['square', 'circle', 'capsule', 'tri', 'diamond', 'l', 'wing', 'star'];
-            const anchors = [
-                [0.30, 0.26], [0.68, 0.22], [0.24, 0.52], [0.74, 0.50],
-                [0.40, 0.70], [0.66, 0.80], [0.50, 0.38], [0.32, 0.84], [0.80, 0.66],
-            ];
-
-            function gen() {
-                const layout = randInt(4);
-                const list = [];
-                for (let i = 0; i < panelCount; i += 1) {
-                    const col = i % 5;
-                    const row = Math.floor(i / 5) % 7;
-                    const ring = (i / panelCount) * Math.PI * 2;
-                    let x;
-                    let y;
-                    let ang;
-                    let shape;
-                    if (layout === 0) {
-                        x = 38 + col * 86 + (Math.random() - 0.5) * 36;
-                        y = 46 + row * 118 + (Math.random() - 0.5) * 40;
-                        ang = (i % 2 ? 0.58 : -0.58) + (Math.random() - 0.5) * 0.56;
-                        shape = i % 6 === 0 ? 'l' : (i % 4 === 0 ? 'circle' : shapes[randInt(shapes.length)]);
-                    } else if (layout === 1) {
-                        x = 36 + (i % 6) * 70 + (Math.random() - 0.5) * 36;
-                        y = 52 + Math.floor(i / 6) * 124 + (i % 2 ? 24 : -8) + (Math.random() - 0.5) * 32;
-                        ang = (i % 2 ? 1 : -1) * (0.16 + Math.random() * 0.46);
-                        shape = i % 4 === 0 ? 'wing' : (i % 5 === 0 ? 'capsule' : shapes[randInt(shapes.length)]);
-                    } else if (layout === 2) {
-                        const slots = [[52, 58], [210, 54], [366, 62], [56, 190], [188, 174], [342, 188], [68, 324], [214, 316], [360, 328], [52, 462], [204, 456], [366, 464]];
-                        const sl = slots[i % slots.length];
-                        x = sl[0] + (Math.random() - 0.5) * 48;
-                        y = sl[1] + (Math.random() - 0.5) * 40 + Math.floor(i / slots.length) * 20;
-                        ang = (i % 2 ? 0.82 : -0.82) + (Math.random() - 0.5) * 0.44;
-                        shape = i % 6 === 0 ? 'l' : (i % 3 === 0 ? 'square' : shapes[randInt(shapes.length)]);
-                    } else {
-                        x = 210 + Math.cos(ring) * (116 + (i % 4) * 28) + (Math.random() - 0.5) * 28;
-                        y = 268 + Math.sin(ring) * (176 + (i % 3) * 28) + (Math.random() - 0.5) * 28;
-                        ang = ring + (Math.random() - 0.5) * 0.84;
-                        shape = shapes[randInt(shapes.length)];
-                    }
-
-                    let w;
-                    let h;
-                    if (shape === 'capsule') { w = 132 + Math.random() * 78; h = 46 + Math.random() * 20; }
-                    else if (shape === 'l') { w = 132 + Math.random() * 42; h = 118 + Math.random() * 42; }
-                    else if (shape === 'square') { w = 104 + Math.random() * 44; h = 96 + Math.random() * 40; }
-                    else if (shape === 'wing') { w = 132 + Math.random() * 70; h = 76 + Math.random() * 36; }
-                    else if (shape === 'circle' || shape === 'star') { w = 108 + Math.random() * 46; h = w - 8 + Math.random() * 16; }
-                    else { w = 112 + Math.random() * 56; h = 104 + Math.random() * 46; }
-
-                    const ca = Math.abs(Math.cos(ang));
-                    const sa = Math.abs(Math.sin(ang));
-                    const marginX = Math.min(LOGW / 2 - 12, ca * w / 2 + sa * h / 2 + 12);
-                    const marginY = Math.min(LOGH / 2 - 12, sa * w / 2 + ca * h / 2 + 12);
-                    list.push({
-                        id: `p${i}`,
-                        z: i,
-                        shape,
-                        w, h,
-                        x: Math.max(marginX, Math.min(LOGW - marginX, x)),
-                        y: Math.max(marginY, Math.min(LOGH - marginY, y)),
-                        a: ang,
-                        va: 0,
-                        hangCur: 0,
-                        hangDir: i % 2 ? 1 : -1,
-                        tint: randInt(YARN_TINTS.length),
-                        pts: screwShape(shape, w, h),
-                        screws: [],
-                        gone: false,
-                        falling: false,
-                        vy: 0,
-                        vx: 0,
-                        spin: 0,
-                    });
-                }
-
-                const counts = list.map(() => 2 + randInt(3));
-                let total = counts.reduce((a, b) => a + b, 0);
-                let guardFix = 0;
-                while (total % 3 && guardFix < 80) {
-                    guardFix += 1;
-                    const i = randInt(counts.length);
-                    if (total % 3 === 1 && counts[i] > 2) { counts[i] -= 1; total -= 1; }
-                    else if (counts[i] < 4) { counts[i] += 1; total += 1; }
-                }
-
-                const colorPool = [];
-                for (let g = 0; g < total / 3; g += 1) colorPool.push(g % colorN, g % colorN, g % colorN);
-                for (let i = colorPool.length - 1; i > 0; i -= 1) {
-                    const j = randInt(i + 1);
-                    const t = colorPool[i];
-                    colorPool[i] = colorPool[j];
-                    colorPool[j] = t;
-                }
-
-                let ci = 0;
-                list.forEach((p, pi) => {
-                    const n = counts[pi];
-                    const pts = [];
-                    let guard = 0;
-                    while (pts.length < n && guard < 320) {
-                        guard += 1;
-                        const lx = (Math.random() - 0.5) * p.w * 0.72;
-                        const ly = (Math.random() - 0.5) * p.h * 0.66;
-                        if (!insidePoly(p.pts, lx, ly)) continue;
-                        if (pts.some((q) => Math.hypot(q[0] - lx, q[1] - ly) < 24)) continue;
-                        pts.push([lx, ly]);
-                    }
-                    if (!pts.length) pts.push([0, 0]);
-                    p.screws = pts.map(([lx, ly]) => ({ lx, ly, color: colorPool[ci++ % colorPool.length], gone: false }));
-                });
-                return list;
-            }
-
-            let made = gen();
-            let tries = 0;
-            while (tries < 12) {
-                const saved = panels;
-                panels = made;
-                const vis = visibleScrews().length;
-                const tot = panels.reduce((sum, p) => sum + p.screws.length, 0);
-                panels = saved;
-                if (vis >= Math.max(7, Math.floor(tot * 0.45)) && vis <= Math.ceil(tot * 0.88)) break;
-                made = gen();
-                tries += 1;
-            }
-            panels = made;
-            left = panels.reduce((sum, p) => sum + p.screws.length, 0);
-
-            boxes = [];
-            tray = [];
-            for (let i = 0; i < 3; i += 1) boxes.push({ color: i % colorN, filled: 0 });
-            panels.forEach((p) => p.screws.forEach((s) => {
-                if (!boxes.some((b) => b.color === s.color)) s.color = boxes[randInt(3)].color;
-            }));
-            refreshBoxes();
-            finished = false;
-            msgEl.classList.remove('mgc-show');
-            msgEl.textContent = '';
-            renderHud();
-            kick();
-        }
-
-        function pullFromTray(color) {
-            for (let i = tray.length - 1; i >= 0; i -= 1) {
-                if (tray[i] === color) { tray.splice(i, 1); return true; }
-            }
-            return false;
-        }
-
-        function refreshBoxes() {
-            boxes.forEach((b, i) => {
-                if (b.filled >= 3) return;
-                const live = new Set();
-                panels.forEach((p) => p.screws.forEach((s) => { if (!s.gone) live.add(s.color); }));
-                if (live.has(b.color)) return;
-                b.color = pickColor(i);
-                let guard = 0;
-                while (b.filled < 3 && pullFromTray(b.color) && guard < 5) { b.filled += 1; guard += 1; }
-            });
-        }
-
-        function canReachBox() {
-            return visibleScrews().some(({ s }) => boxes.some((b) => b.color === s.color && b.filled < 3));
-        }
-
-        function take(p, s) {
-            s.gone = true;
-            left -= 1;
-            const boxIdx = boxes.findIndex((b) => b.color === s.color && b.filled < 3);
-            if (boxIdx >= 0) {
-                boxes[boxIdx].filled += 1;
-                if (boxes[boxIdx].filled >= 3) {
-                    boxes[boxIdx].filled = 0;
-                    boxes[boxIdx].color = pickColor(boxIdx);
-                    let guard = 0;
-                    while (boxes[boxIdx].filled < 3 && pullFromTray(boxes[boxIdx].color) && guard < 5) {
-                        boxes[boxIdx].filled += 1;
-                        guard += 1;
-                    }
-                }
-            } else {
-                tray.push(s.color);
-            }
-
-            if (!aliveScrews(p).length) {
-                p.falling = true;
-                p.vy = 20;
-                p.vx = (Math.random() - 0.5) * 32;
-                p.spin = (Math.random() - 0.5) * 1.6;
-            }
-            refreshBoxes();
-            renderHud();
-            need = true;
-            kick();
-
-            if (!left) {
-                finished = true;
-                setTimeout(() => {
-                    if (level >= YARN_LEVELS) msgEl.innerHTML = '<span>🏆 20 关全部绕完！</span>';
-                    else msgEl.innerHTML = '<span>✅ 理顺啦</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关</button>';
-                    msgEl.classList.add('mgc-show');
-                }, 700);
-                return;
-            }
-            if (tray.length >= YARN_TRAY && !canReachBox()) {
-                finished = true;
-                setTimeout(() => {
-                    msgEl.innerHTML = '<span>暂存格满了，毛线卷又进不了轴 😵</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一次</button>';
-                    msgEl.classList.add('mgc-show');
-                }, 600);
-            }
-        }
-
-        canvas.addEventListener('pointerdown', (e) => {
-            if (finished) return;
-            const rect = canvas.getBoundingClientRect();
-            const x = (e.clientX - rect.left) / scale;
-            const y = (e.clientY - rect.top) / scale;
-            let hit = null;
-            let blocked = false;
-            let best = 999;
-            panels.forEach((p) => {
-                if (p.gone || p.falling) return;
-                p.screws.forEach((s) => {
-                    if (s.gone) return;
-                    const w = worldOf(p, s);
-                    const d = Math.hypot(w.x - x, w.y - y);
-                    if (d < 15) {
-                        if (covered(p, s)) { if (d < best) blocked = true; return; }
-                        if (d < best) { best = d; hit = { p, s }; blocked = false; }
-                    }
-                });
-            });
-            if (hit) take(hit.p, hit.s);
-            else if (blocked) {
-                msgEl.textContent = '这卷被上面的玻璃板压住了，先绕露出来的';
-                msgEl.classList.add('mgc-show');
-                clearTimeout(msgEl._t);
-                msgEl._t = setTimeout(() => { msgEl.classList.remove('mgc-show'); msgEl.textContent = ''; }, 1200);
-            }
-        });
-
-        msgEl.addEventListener('click', (e) => {
-            const btn = e.target.closest('button[data-act]');
-            if (!btn) return;
-            msgEl.classList.remove('mgc-show');
-            if (btn.dataset.act === 'next') {
-                level = Math.min(YARN_LEVELS, level + 1);
-                LS.set('yarnLevel', level);
-            }
-            buildLevel();
-        });
-
-        view.querySelector('[data-role="new"]').addEventListener('click', buildLevel);
-        if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(stageEl);
-
-        buildLevel();
-        if (window.__MGC_DEBUG) {
-            window.__yarn = {
-                info: () => ({
-                    left,
-                    visible: visibleScrews().length,
-                    panels: panels.map((p) => ({ gone: p.gone, n: aliveScrews(p).length })),
-                    tray: tray.length,
-                    boxes: boxes.map((b) => [b.color, b.filled]),
-                }),
-            };
-        }
-
-        return {
-            activate() { resize(); kick(); },
-            deactivate() { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } },
-            onKey() { return false; },
-        };
-    }
-
     /* ------------------------------------------------------------- 撕胶带 */
 
     const TAPE_LEVELS = 20;
@@ -7763,6 +7141,64 @@
             ctx.fill();
             ctx.strokeStyle = dark ? 'rgba(255,255,255,.12)' : 'rgba(120,100,70,.18)';
             ctx.lineWidth = 1;
+            ctx.stroke();
+
+            /* 底下的贴纸画：胶带撕掉才能看见 */
+            const px = cardX + cardW * 0.1;
+            const py = cardY + cardH * 0.12;
+            const pw = cardW * 0.8;
+            const ph = cardH * 0.76;
+            ctx.save();
+            ctx.beginPath();
+            roundRect(px, py, pw, ph, 14);
+            ctx.clip();
+            const sky = ctx.createLinearGradient(px, py, px, py + ph);
+            sky.addColorStop(0, dark ? '#2a3a52' : '#bfe6f6');
+            sky.addColorStop(1, dark ? '#3a4a60' : '#e9f6ef');
+            ctx.fillStyle = sky;
+            ctx.fillRect(px, py, pw, ph);
+            ctx.fillStyle = dark ? '#f2c86b' : '#ffd76e';
+            ctx.beginPath();
+            ctx.arc(px + pw * 0.78, py + ph * 0.2, pw * 0.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = dark ? '#4b6a55' : '#9fd9a8';
+            ctx.beginPath();
+            ctx.ellipse(px + pw * 0.22, py + ph * 0.82, pw * 0.42, ph * 0.24, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = dark ? '#3d5a49' : '#7cc78e';
+            ctx.beginPath();
+            ctx.ellipse(px + pw * 0.72, py + ph * 0.88, pw * 0.4, ph * 0.22, 0, 0, Math.PI * 2);
+            ctx.fill();
+            /* 猫 */
+            const cx = px + pw * 0.46;
+            const cy = py + ph * 0.56;
+            ctx.fillStyle = dark ? '#e8b07a' : '#f0b67f';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + ph * 0.14, pw * 0.16, ph * 0.12, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(cx, cy, pw * 0.12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(cx - pw * 0.12, cy - pw * 0.05);
+            ctx.lineTo(cx - pw * 0.09, cy - pw * 0.2);
+            ctx.lineTo(cx - pw * 0.02, cy - pw * 0.1);
+            ctx.closePath();
+            ctx.moveTo(cx + pw * 0.12, cy - pw * 0.05);
+            ctx.lineTo(cx + pw * 0.09, cy - pw * 0.2);
+            ctx.lineTo(cx + pw * 0.02, cy - pw * 0.1);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = dark ? '#2b2233' : '#4a3b37';
+            ctx.beginPath();
+            ctx.arc(cx - pw * 0.045, cy - pw * 0.01, pw * 0.014, 0, Math.PI * 2);
+            ctx.arc(cx + pw * 0.045, cy - pw * 0.01, pw * 0.014, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            ctx.strokeStyle = dark ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.9)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            roundRect(px, py, pw, ph, 14);
             ctx.stroke();
         }
 
@@ -8102,14 +7538,6 @@
             factory: createGameZuma,
         },
         {
-            key: 'yarn', label: '毛线团', icon: '🧶', desc: '抽最上面的毛线，凑三团绕上画框',
-            best: () => {
-                const lv = Math.min(Math.max(LS.get('yarnLevel', 1), 1), YARN_LEVELS);
-                return `进度 第 ${lv} 关 / ${YARN_LEVELS}`;
-            },
-            factory: createGameYarn,
-        },
-        {
             key: 'mines', label: '扫雷', icon: '🚩', desc: '长按插旗，避开所有雷',
             best: () => {
                 const lv = LS.get('mineLevel', 'begin');
@@ -8206,10 +7634,6 @@
         '螺丝': 'screw',
         'bubble': 'bubble',
         '泡泡龙': 'bubble',
-        'yarn': 'yarn',
-        '毛线': 'yarn',
-        '毛线团': 'yarn',
-        '收毛线': 'yarn',
         'tape': 'tape',
         '撕胶带': 'tape',
         '胶带': 'tape',
@@ -8265,7 +7689,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.2';
+    const MG_VER = '1.13.4';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
