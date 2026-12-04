@@ -2185,7 +2185,8 @@
 }
 
 .mgc-pop-cell {
-    border-radius: 6px;
+    border-radius: 0;
+    clip-path: polygon(50% 0%, 61% 34%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 34%);
     transition: transform 0.08s ease;
 }
 
@@ -2194,6 +2195,8 @@
 }
 
 .mgc-pop-cell.empty {
+    clip-path: none;
+    border-radius: 8px;
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.12));
     opacity: 0.35;
@@ -2372,7 +2375,8 @@
 }
 
 .mgc-pop-cell {
-    border-radius: 6px;
+    border-radius: 0;
+    clip-path: polygon(50% 0%, 61% 34%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 34%);
     transition: transform 0.08s ease;
 }
 
@@ -2381,6 +2385,8 @@
 }
 
 .mgc-pop-cell.empty {
+    clip-path: none;
+    border-radius: 8px;
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.12));
     opacity: 0.35;
@@ -2496,7 +2502,8 @@
 }
 
 .mgc-pop-cell {
-    border-radius: 6px;
+    border-radius: 0;
+    clip-path: polygon(50% 0%, 61% 34%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 34%);
     transition: transform 0.08s ease;
 }
 
@@ -2505,6 +2512,8 @@
 }
 
 .mgc-pop-cell.empty {
+    clip-path: none;
+    border-radius: 8px;
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.12));
     opacity: 0.35;
@@ -2680,4 +2689,362 @@
 }
 .mgc-screw .mgc-btn[data-role="addbox"][disabled] {
     opacity: .45;
+}
+
+/* ---------------- 土耳其方块 ---------------- */
+.mgc-turkey-wrap {
+    position: relative;
+    margin: 6px auto 0;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}
+
+.mgc-turkey-board {
+    position: relative;
+    width: calc(var(--tk-cell, 40px) * 8);
+    border-radius: 16px;
+    background: var(--mgc-surface-2, #fff);
+    box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.12));
+    overflow: hidden;
+}
+
+.mgc-turkey-block {
+    position: absolute;
+    height: calc(var(--tk-cell, 40px) - 4px);
+    border-radius: 9px;
+    background: var(--c, #8fb0d8);
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.14), inset 0 2px 0 rgba(255, 255, 255, 0.5);
+    transition: left .12s ease-out, top .12s ease-out, width .12s ease-out;
+    will-change: left, top;
+}
+
+.mgc-turkey-block.sel {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95), 0 4px 10px rgba(20, 24, 32, 0.18);
+    z-index: 3;
+}
+
+.mgc-turkey-block.clear {
+    opacity: 0;
+    transform: scale(0.86);
+    transition: opacity .2s, transform .2s;
+}
+
+.mgc-turkey-preview {
+    position: absolute;
+    height: calc(var(--tk-cell, 40px) - 4px);
+    border-radius: 9px;
+    border: 2px dashed rgba(70, 130, 180, 0.55);
+    background: rgba(120, 170, 220, 0.14);
+    pointer-events: none;
+    z-index: 2;
+}
+
+.mgc-turkey-preview.bad {
+    border-color: rgba(200, 90, 90, 0.55);
+    background: rgba(220, 120, 120, 0.14);
+}
+
+.mgc-turkey-rowflash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: var(--tk-cell, 40px);
+    background: rgba(255, 255, 255, 0.75);
+    pointer-events: none;
+}
+
+.mgc-turkey-particle {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--c, #8fb0d8);
+    animation: mgc-tk-burst .45s ease-out forwards;
+    pointer-events: none;
+}
+
+@keyframes mgc-tk-burst {
+    to { transform: translate(var(--dx), var(--dy)) scale(0.4); opacity: 0; }
+}
+
+.mgc-turkey-combo {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+    transform: translate(-50%, -50%);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(30, 34, 44, 0.82);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    pointer-events: none;
+    animation: mgc-tk-combo .9s ease-out forwards;
+}
+
+@keyframes mgc-tk-combo {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+    25% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -90%) scale(1); }
+}
+
+.mgc-turkey-danger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px auto 2px;
+    width: calc(var(--tk-cell, 40px) * 8);
+    font-size: 12px;
+}
+
+.mgc-turkey-danger-bar {
+    flex: 1;
+    display: flex;
+    gap: 3px;
+}
+
+.mgc-turkey-danger-bar span {
+    flex: 1;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(20, 24, 32, 0.12);
+}
+
+.mgc-turkey-danger-bar.safe span.on { background: #8fc0a0; }
+.mgc-turkey-danger-bar.warn span.on { background: #d8b96f; }
+.mgc-turkey-danger-bar.danger span.on { background: #d99478; }
+.mgc-turkey-danger-bar.critical span.on { background: #cf7676; }
+
+.mgc-turkey-danger b {
+    font-weight: 600;
+    color: var(--mgc-muted, rgba(30, 34, 44, 0.55));
+}
+
+.mgc-turkey-tools {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin: 10px 0 2px;
+}
+
+.mgc-turkey-tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--mgc-border, rgba(20, 24, 32, 0.14));
+    background: var(--mgc-surface-2, #fff);
+    color: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.mgc-turkey-tool b {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(20, 24, 32, 0.08);
+}
+
+.mgc-turkey-tool.active {
+    border-color: rgba(80, 130, 200, 0.55);
+    box-shadow: 0 0 0 2px rgba(80, 130, 200, 0.18);
+}
+
+.mgc-turkey-tool[disabled] {
+    opacity: .45;
+}
+
+/* ---------------- U了个U ---------------- */
+.mgc-uy-progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 2px;
+    font-size: 11px;
+    color: var(--mgc-muted, rgba(30, 34, 44, 0.55));
+}
+
+.mgc-uy-track {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(20, 24, 32, 0.09);
+    overflow: hidden;
+}
+
+.mgc-uy-track i {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 3px;
+    background: #8ab4dd;
+    transition: width .2s ease;
+}
+
+.mgc-uy-board {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    margin-top: 6px;
+    border-radius: 16px;
+    background: var(--mgc-surface-2, #fff);
+    box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.12));
+    overflow: hidden;
+}
+
+.mgc-uy-tile {
+    position: absolute;
+    width: 8.8%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(20, 24, 32, 0.12), inset 0 0 0 1px rgba(20, 24, 32, 0.06);
+    font-size: var(--uy-fs, 18px);
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    filter: saturate(0.9);
+    transition: transform .12s ease, opacity .2s ease, filter .12s ease;
+}
+
+.mgc-uy-tile:active {
+    transform: translate(-50%, -50%) scale(0.94);
+}
+
+.mgc-uy-tile.blocked {
+    filter: brightness(0.74) saturate(0.8);
+    opacity: 0.92;
+    cursor: default;
+}
+
+.mgc-uy-tile.gone {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.72);
+}
+
+.mgc-uy-holdlabel {
+    margin: 10px 0 4px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--mgc-muted, rgba(30, 34, 44, 0.55));
+}
+
+.mgc-uy-hold,
+.mgc-uy-tray {
+    display: grid;
+    gap: 5px;
+    margin: 0 auto;
+}
+
+.mgc-uy-hold {
+    grid-template-columns: repeat(3, 1fr);
+    width: 46%;
+}
+
+.mgc-uy-tray {
+    grid-template-columns: repeat(7, 1fr);
+    width: 100%;
+    margin-top: 8px;
+}
+
+.mgc-uy-slot {
+    aspect-ratio: 1;
+    border-radius: 10px;
+    background: var(--mgc-surface-3, rgba(20, 24, 32, 0.06));
+    box-shadow: inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.10));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.mgc-uy-chip {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 10px;
+    background: #fff;
+    font-size: 17px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: default;
+    box-shadow: 0 1px 2px rgba(20, 24, 32, 0.10);
+}
+
+.mgc-uy-chip.pickable {
+    cursor: pointer;
+    box-shadow: 0 0 0 2px rgba(90, 140, 200, 0.45), 0 1px 2px rgba(20, 24, 32, 0.10);
+}
+
+.mgc-uy-actions {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.mgc-uy-actions .mgc-btn b {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(20, 24, 32, 0.08);
+    margin-left: 4px;
+}
+
+.mgc-uy-actions .mgc-btn.active {
+    box-shadow: 0 0 0 2px rgba(90, 140, 200, 0.25);
+}
+
+/* ---------------- 土耳其 / U了个U 的浮层提示 ---------------- */
+.mgc-uy,
+.mgc-turkey {
+    position: relative;
+}
+
+.mgc-uy .mgc-msg,
+.mgc-turkey .mgc-msg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    min-width: 200px;
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: var(--mgc-surface, #fff);
+    box-shadow: 0 14px 34px rgba(20, 24, 32, 0.18), inset 0 0 0 1px var(--mgc-border, rgba(20, 24, 32, 0.1));
+    font-size: 14px;
+    line-height: 1.5;
+    text-align: center;
+    z-index: 40;
+}
+
+.mgc-uy .mgc-msg.mgc-toast {
+    top: 50%;
+    transform: translate(-50%, -50%);
+    min-width: 0;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    box-shadow: 0 6px 16px rgba(20, 24, 32, 0.14);
+    pointer-events: none;
+}
+
+.mgc-uy .mgc-msg.mgc-over,
+.mgc-turkey .mgc-msg.mgc-over {
+    top: 50%;
+    transform: translate(-50%, -50%);
 }

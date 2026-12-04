@@ -1637,6 +1637,7 @@
 
         function endGame() {
             over = true;
+            LS.set('t1010State', null);
             if (score > best) {
                 best = score;
                 LS.set('t1010Best', best);
@@ -1681,12 +1682,47 @@
             if (tray.every((p) => p.used)) refillTray();
             const alive = tray.filter((p) => !p.used);
             if (!alive.length) return;
-            if (!alive.some((p) => fitsAnywhere(p))) endGame();
+            if (!alive.some((p) => fitsAnywhere(p))) { endGame(); return; }
+            saveState();
         }
 
-        function startGame() {
+        function saveState() {
+            LS.set('t1010State', {
+                grid: grid.map((row) => row.slice()),
+                tray: tray.map((p) => ({ shape: p.shape.map(([a, b]) => [a, b]), color: p.color, used: !!p.used })),
+                score,
+                lines,
+            });
+        }
+
+        function validState(st) {
+            if (!st || !Array.isArray(st.grid) || st.grid.length !== SIZE) return false;
+            if (!st.grid.every((row) => Array.isArray(row) && row.length === SIZE)) return false;
+            if (!Array.isArray(st.tray) || st.tray.length !== 3) return false;
+            if (!st.tray.every((p) => p && Array.isArray(p.shape) && p.shape.length && typeof p.color === 'string')) return false;
+            if (!Number.isFinite(st.score) || !Number.isFinite(st.lines)) return false;
+            return true;
+        }
+
+        function startGame(fresh) {
+            const saved = fresh ? null : LS.get('t1010State', null);
             over = false;
             busy = false;
+            layout();
+            if (validState(saved)) {
+                grid = saved.grid.map((row) => row.map((v) => (typeof v === 'string' ? v : '')));
+                tray = saved.tray.map((p) => ({ shape: p.shape.map(([a, b]) => [a, b]), color: p.color, used: !!p.used }));
+                sel = -1;
+                score = saved.score;
+                lines = saved.lines;
+                scoreEl.textContent = String(score);
+                linesEl.textContent = String(lines);
+                msgEl.classList.remove('mgc-show');
+                renderBoard();
+                renderTray();
+                afterTurn();
+                return;
+            }
             score = 0;
             lines = 0;
             grid = [];
@@ -1698,9 +1734,9 @@
             scoreEl.textContent = '0';
             linesEl.textContent = '0';
             msgEl.classList.remove('mgc-show');
-            layout();
             renderBoard();
             refillTray();
+            saveState();
         }
 
         let drag = null;
@@ -1833,10 +1869,10 @@
         msgEl.addEventListener('click', (e) => {
             if (!e.target.closest('button[data-act]')) return;
             msgEl.classList.remove('mgc-show');
-            startGame();
+            startGame(true);
         });
 
-        view.querySelector('[data-role="new"]').addEventListener('click', () => startGame());
+        view.querySelector('[data-role="new"]').addEventListener('click', () => startGame(true));
 
         const onResize = () => {
             if (!view.classList.contains('mgc-active')) return;
@@ -1854,7 +1890,7 @@
             return false;
         }
 
-        startGame();
+        startGame(false);
 
         return {
             activate() { requestAnimationFrame(() => { layout(); renderBoard(); }); },
@@ -5640,7 +5676,7 @@
                 <p class="mgc-tip">点两个以上同色相邻的星星就会一起消掉，上面的星星落下来、空掉的列往左合。分数达标即过关。</p>
             </div>`;
 
-        const COLORS = ['#f87171', '#fbbf24', '#4ade80', '#38bdf8', '#c084fc'];
+        const COLORS = ['#e89292', '#e7c377', '#8fc7a5', '#8db6de', '#b6a2dd'];
         const boardEl = view.querySelector('[data-role="board"]');
         const wrapEl = view.querySelector('[data-role="wrap"]');
         const msgEl = view.querySelector('[data-role="msg"]');
@@ -5976,13 +6012,14 @@
             return p.hangCur || 0;
         }
 
+        /* 螺丝坐标必须跟板子的“已渲染坐标系”一致：挂起时板心已移到 tx/ty、角度是 drawA，
+           否则一转螺丝就会脱离钉子乱跑 */
         function worldOf(p, s) {
-            const a = p.a + (p.va || 0) + hangAngle(p);
+            const a = p.drawA === undefined ? (p.a + (p.va || 0)) : p.drawA;
             const ca = Math.cos(a);
             const sa = Math.sin(a);
-            const pivot = aliveScrews(p);
-            const baseX = p.x;
-            const baseY = p.y;
+            const baseX = p.pivot ? p.tx : p.x;
+            const baseY = p.pivot ? p.ty : p.y;
             return { x: baseX + s.lx * ca - s.ly * sa, y: baseY + s.lx * sa + s.ly * ca };
         }
 
@@ -6003,7 +6040,7 @@
             const dy = p.y - py;
             p.tx = px + dx * ca - dy * sa;
             p.ty = py + dx * sa + dy * ca;
-            p.drawA = p.a + a;
+            p.drawA = p.a + (p.va || 0) + a;
         }
 
         function insidePoly(pts, x, y) {
@@ -6576,6 +6613,11 @@
         buildLevel();
         if (window.__MGC_DEBUG) {
             window.__screw = {
+                pivots: () => panels.filter((p) => p.pivot && !p.falling).map((p) => {
+                    const s = aliveScrews(p)[0];
+                    const w = worldOf(p, s);
+                    return { px: p.pivot.x, py: p.pivot.y, sx: w.x, sy: w.y };
+                }),
                 hangs: () => panels.filter((p) => !p.falling && aliveScrews(p).length === 1).map((p) => {
                     const s = aliveScrews(p)[0];
                     return { x: p.x, y: p.y, a: p.a, cur: p.hangCur, t: hangTarget(p), lx: s.lx, ly: s.ly, w: p.w, h: p.h };
@@ -7188,6 +7230,1070 @@
     /* ------------------------------------------------------------- 撕胶带 */
 
     const TAPE_LEVELS = 12;
+    /* -------------------------------------------------------------- U了个U */
+    function createGameUYangLe(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-uy">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>剩余</span><b data-role="left">144</b></div>
+                    <div class="mgc-stat"><span>已消</span><b data-role="matches">0</b></div>
+                    <div class="mgc-stat"><span>槽位</span><b data-role="slots">0/7</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
+                </div>
+                <div class="mgc-uy-progress"><div class="mgc-uy-track"><i data-role="prog"></i></div><span data-role="progtext">进度 0%</span></div>
+                <div class="mgc-uy-board" data-role="board"></div>
+                <div class="mgc-uy-holdlabel">暂存 · 最多 3 张</div>
+                <div class="mgc-uy-hold" data-role="hold"></div>
+                <div class="mgc-uy-tray" data-role="tray"></div>
+                <div class="mgc-uy-actions">
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="moveout">移出 <b data-role="movebadge">3</b></button>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="shuffle">打乱 <b data-role="shufbadge">3</b></button>
+                </div>
+                <div class="mgc-msg" data-role="msg"></div>
+                <p class="mgc-tip">点没被压住的牌，收进下面 7 个槽位，同样的三张会自己消掉。槽位塞满 7 张还没消掉就结束。同一图案在暂存里也算。</p>
+            </div>`;
+
+        const ICONS = ['🍎', '🍋', '🍇', '🍉', '🍑', '🥝', '🍊', '🍓', '🥥', '🌰', '🍄', '🫐'];
+        const SHUFFLE_MAX = 3;
+        const MOVEOUT_MAX = 3;
+        const TRAY_SIZE = 7;
+        const HOLD_SIZE = 3;
+        const PERCENT_EDGE = 6;
+
+        const boardEl = view.querySelector('[data-role="board"]');
+        const trayEl = view.querySelector('[data-role="tray"]');
+        const holdEl = view.querySelector('[data-role="hold"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const leftEl = view.querySelector('[data-role="left"]');
+        const matchesEl = view.querySelector('[data-role="matches"]');
+        const slotsEl = view.querySelector('[data-role="slots"]');
+        const progFillEl = view.querySelector('[data-role="prog"]');
+        const progTextEl = view.querySelector('[data-role="progtext"]');
+        const moveBadgeEl = view.querySelector('[data-role="movebadge"]');
+        const shufBadgeEl = view.querySelector('[data-role="shufbadge"]');
+        const moveBtn = view.querySelector('[data-role="moveout"]');
+        const shufBtn = view.querySelector('[data-role="shuffle"]');
+
+        let tiles = [];
+        let tray = [];
+        let hold = [];
+        let shuffles = 0;
+        let moveouts = 0;
+        let matches = 0;
+        let moves = 0;
+        let moveMode = false;
+        let over = false;
+        let blockedSet = new Set();
+        let metricCache = null;
+        let layerBase = 0;
+        let nodeMap = new Map();
+
+        const uid = () => 'uy' + Math.random().toString(36).slice(2, 8);
+
+        function shuffleArr(arr) {
+            const a = arr.slice();
+            for (let i = a.length - 1; i > 0; i -= 1) {
+                const j = randInt(i + 1);
+                const t = a[i]; a[i] = a[j]; a[j] = t;
+            }
+            return a;
+        }
+
+        function makeTiles(totalCards) {
+            totalCards = totalCards || 144;
+            const layerTotal = 10;
+            const gridMaxX = 10;
+            const gridMaxY = 8;
+            const centerX = Math.floor(gridMaxX / 2);
+            const centerY = 4;
+            const pileShapes = ['middle', 'cross', 'butterfly', 'castle', 't', 'wings', 'taper'];
+            const pileShape = pileShapes[randInt(pileShapes.length)];
+            const stackPairs = shuffleArr([
+                [{ x: 1, y: 1 }, { x: gridMaxX - 1, y: 1 }],
+                [{ x: 1, y: 7 }, { x: gridMaxX - 1, y: 7 }],
+                [{ x: 0, y: 4 }, { x: gridMaxX, y: 4 }],
+                [{ x: Math.max(1, centerX - 2), y: 8 }, { x: Math.min(gridMaxX - 1, centerX + 2), y: 8 }],
+            ]).slice(0, 1 + randInt(2));
+            const stackPlans = stackPairs.reduce((acc, pair) => {
+                const height = 3 + randInt(6);
+                const baseLayer = Math.max(0, randInt(Math.max(1, layerTotal - height)));
+                return acc.concat(pair.map((anchor) => ({ x: anchor.x, y: anchor.y, height, baseLayer })));
+            }, []);
+            const stackCards = stackPlans.reduce((sum, plan) => sum + plan.height, 0);
+            const mainCards = totalCards - stackCards;
+
+            const iconPool = shuffleArr(Array.from({ length: Math.ceil(totalCards / 3) }, (_, i) => [i % ICONS.length, i % ICONS.length, i % ICONS.length]).flat());
+            const icons = iconPool.slice(0, totalCards);
+
+            const layerWeights = Array.from({ length: layerTotal }, (_, i) => Math.pow(layerTotal - i, 1.22));
+            const weightSum = layerWeights.reduce((a, b) => a + b, 0);
+            let counts = layerWeights.map((w) => Math.max(2, Math.floor((mainCards * w) / weightSum)));
+            let sum = () => counts.reduce((a, b) => a + b, 0);
+            while (sum() < mainCards) {
+                const i = counts.reduce((best, val, idx) => (idx && val < counts[idx - 1] + (idx < 4 ? 3 : 1) ? idx : best), 0);
+                counts[i] += 1;
+            }
+            while (sum() > mainCards) {
+                for (let i = counts.length - 1; i >= 0 && sum() > mainCards; i -= 1) if (counts[i] > 2) counts[i] -= 1;
+            }
+            for (let i = 1; i < counts.length; i += 1) if (counts[i] > counts[i - 1]) counts[i] = Math.max(2, counts[i - 1] - 1);
+            while (sum() < mainCards) {
+                let changed = false;
+                for (let i = 0; i < counts.length && sum() < mainCards; i += 1) {
+                    if (i === 0 || counts[i] + 1 <= counts[i - 1]) {
+                        counts[i] += 1;
+                        changed = true;
+                    }
+                }
+                if (!changed) break;
+            }
+
+            const allowed = (shape, x, y, rx, ry, layer) => {
+                const t = layer / Math.max(1, layerTotal - 1);
+                const ax = Math.abs(x - centerX);
+                const ay = Math.abs(y - centerY);
+                if (shape === 'cross') return ax <= Math.max(1, rx * 0.22) || ay <= Math.max(1, ry * 0.28);
+                if (shape === 'butterfly') return (ax >= 1 && ax <= rx && ay <= ry - ax * 0.22) || (ax <= 1 && ay <= Math.max(1, ry * 0.42));
+                if (shape === 'castle') return ay <= ry && ax <= rx && (y >= 2 || ax <= rx * 0.45 || Math.round(ax) % 2 === 0);
+                if (shape === 't') return (y <= 3 && ax <= rx) || (ax <= Math.max(1, rx * 0.28) && ay <= ry);
+                if (shape === 'wings') return (ax >= Math.max(1, rx * 0.34) && ax <= rx && ay <= ry) || (ax <= Math.max(1, rx * 0.25) && ay <= ry * 0.55);
+                if (shape === 'taper') return ax <= Math.max(1, rx - Math.max(0, y - 2) * (0.55 + t * 0.18)) && ay <= ry;
+                return ay <= ry && ax <= Math.max(1, rx - Math.max(0, ay - 1) * 0.45);
+            };
+
+            const pointScore = (x, y, layer) => {
+                const ax = Math.abs(x - centerX);
+                const ay = Math.abs(y - centerY);
+                const moduleBonus = (y === 1 && ax <= 3 ? -0.45 : 0)
+                    + (x >= 3 && x <= 7 && y >= 3 && y <= 5 ? -0.35 : 0)
+                    + ((x === 2 || x === 8) && y >= 2 && y <= 6 ? -0.32 : 0)
+                    + ((x === 3 || x === 7) && y >= 6 ? -0.25 : 0);
+                const gap = ((x * 5 + y * 7 + layer * 3) % (layer < 4 ? 19 : 9)) === 0 ? 0.9 : 0;
+                return Math.hypot(ax / 1.25, ay) + moduleBonus + gap;
+            };
+
+            const selectSymmetric = (count, layer) => {
+                const t = layer / Math.max(1, layerTotal - 1);
+                const rx = Math.max(1, Math.round(5 - t * 3.1));
+                const ry = Math.max(1, Math.round(4 - t * 2.4));
+                const raw = [];
+                for (let y = 0; y <= gridMaxY; y += 1) {
+                    for (let x = 0; x <= gridMaxX; x += 1) {
+                        if (allowed(pileShape, x, y, rx, ry, layer)) raw.push({ x, y, d: pointScore(x, y, layer) });
+                    }
+                }
+                const center = raw.filter((p) => p.x === centerX).sort((a, b) => a.d - b.d);
+                const pairs = [];
+                raw.filter((p) => p.x < centerX).forEach((left) => {
+                    const right = raw.find((p) => p.x === gridMaxX - left.x && p.y === left.y);
+                    if (right) pairs.push({ left, right, d: (left.d + right.d) / 2 });
+                });
+                pairs.sort((a, b) => a.d - b.d);
+                const selected = [];
+                if (count % 2 && center.length) selected.push(center[0]);
+                pairs.forEach((pair) => {
+                    if (selected.length + 2 <= count) selected.push(pair.left, pair.right);
+                });
+                center.slice(count % 2 ? 1 : 0).forEach((p) => {
+                    if (selected.length < count) selected.push(p);
+                });
+                return selected.slice(0, count).map((p) => ({ x: p.x, y: p.y }));
+            };
+
+            let iconIndex = 0;
+            let id = 0;
+            const out = [];
+            counts.forEach((count, layer) => {
+                selectSymmetric(count, layer).forEach((p) => {
+                    out.push({ id: id, icon: icons[iconIndex], x: p.x, y: p.y, layer, gone: false });
+                    iconIndex += 1;
+                    id += 1;
+                });
+            });
+            stackPlans.forEach((plan) => {
+                for (let i = 0; i < plan.height; i += 1) {
+                    out.push({
+                        id: id, icon: icons[iconIndex], x: plan.x, y: plan.y,
+                        layer: Math.min(layerTotal - 1, plan.baseLayer + i), gone: false,
+                    });
+                    iconIndex += 1;
+                    id += 1;
+                }
+            });
+            return out;
+        }
+
+        function layerOffset(layer) {
+            const offsets = [
+                { x: 0, y: 0 },
+                { x: 0.38, y: 0.26 },
+                { x: -0.38, y: 0.26 },
+                { x: 0.38, y: -0.26 },
+                { x: -0.38, y: -0.26 },
+            ];
+            return offsets[((layer % offsets.length) + offsets.length) % offsets.length];
+        }
+
+        function tilePos(tile) {
+            const off = layerOffset(tile.layer);
+            return { x: tile.x + off.x, y: tile.y + off.y };
+        }
+
+        function renderMetrics() {
+            if (metricCache) return metricCache;
+            const allPos = tiles.length ? tiles.map(tilePos) : [{ x: 0, y: 0 }];
+            const minX = Math.min(...allPos.map((p) => p.x));
+            const maxX = Math.max(...allPos.map((p) => p.x));
+            const minY = Math.min(...allPos.map((p) => p.y));
+            const maxY = Math.max(...allPos.map((p) => p.y));
+            metricCache = { minX, minY, spanX: Math.max(1, maxX - minX), spanY: Math.max(1, maxY - minY), edge: PERCENT_EDGE };
+            return metricCache;
+        }
+
+        function renderPoint(tile) {
+            const pos = tilePos(tile);
+            const m = renderMetrics();
+            return {
+                left: m.edge + ((pos.x - m.minX) / m.spanX) * (100 - m.edge * 2),
+                top: m.edge + ((pos.y - m.minY) / m.spanY) * (100 - m.edge * 2),
+            };
+        }
+
+        function activeTiles() {
+            return tiles.filter((t) => !t.gone);
+        }
+
+        function computeBlocked() {
+            const alive = activeTiles();
+            const rect = boardEl.getBoundingClientRect();
+            const W = Math.max(1, rect.width);
+            const H = Math.max(1, rect.height);
+            const tileW = W * 0.088;
+            const tileH = tileW;
+            const blocked = new Set();
+            const order = alive.slice().sort((a, b) => b.layer - a.layer || b.id - a.id);
+            const placed = [];
+            order.forEach((tile) => {
+                const p = renderPoint(tile);
+                const cx = (p.left / 100) * W;
+                const cy = (p.top / 100) * H;
+                const hit = placed.some((q) => Math.abs(q.cx - cx) < tileW - 2 && Math.abs(q.cy - cy) < tileH - 2);
+                if (hit) blocked.add(tile.id);
+                placed.push({ cx, cy });
+            });
+            return blocked;
+        }
+
+        function syncBoard(alive) {
+            const live = new Set(alive.map((t) => t.id));
+            nodeMap.forEach((node, id) => {
+                if (!live.has(id)) { node.remove(); nodeMap.delete(id); }
+            });
+            const minLayer = alive.length ? Math.min(...alive.map((t) => Number(t.layer) || 0)) : 0;
+            alive.slice().sort((a, b) => a.layer - b.layer || a.id - b.id).forEach((tile) => {
+                let node = nodeMap.get(tile.id);
+                if (!node) {
+                    node = document.createElement('button');
+                    node.type = 'button';
+                    node.className = 'mgc-uy-tile';
+                    node.dataset.id = String(tile.id);
+                    node.textContent = ICONS[tile.icon];
+                    boardEl.appendChild(node);
+                    nodeMap.set(tile.id, node);
+                }
+                const p = renderPoint(tile);
+                const blocked = blockedSet.has(tile.id);
+                node.style.left = p.left.toFixed(2) + '%';
+                node.style.top = p.top.toFixed(2) + '%';
+                node.style.zIndex = String(10 + (Number(tile.layer) || 0) - minLayer);
+                node.classList.toggle('blocked', blocked);
+            });
+        }
+
+        function slotHTML(card, pickable, index) {
+            if (!card) return '<div class="mgc-uy-slot"></div>';
+            const cls = 'mgc-uy-chip' + (pickable ? ' pickable' : '');
+            const attr = pickable ? ' data-i="' + index + '"' : '';
+            return '<div class="mgc-uy-slot"><button type="button" class="' + cls + '"' + attr + '>' + ICONS[card.icon] + '</button></div>';
+        }
+
+        function syncSlots() {
+            const holdHtml = Array.from({ length: HOLD_SIZE }, (_, i) => slotHTML(hold[i], false, i)).join('');
+            const trayHtml = Array.from({ length: TRAY_SIZE }, (_, i) => slotHTML(tray[i], moveMode, i)).join('');
+            holdEl.innerHTML = holdHtml;
+            trayEl.innerHTML = trayHtml;
+        }
+
+        function save() {
+            if (over) return;
+            LS.set('uyState', {
+                tiles, tray, hold, shuffles, moveouts, matches, moves,
+            });
+        }
+
+        function validState(s) {
+            if (!s || !Array.isArray(s.tiles) || !s.tiles.length) return null;
+            if (!s.tiles.every((t) => t && Number.isFinite(t.x) && Number.isFinite(t.y) && Number.isFinite(t.layer))) return null;
+            if (!Array.isArray(s.tray) || !Array.isArray(s.hold)) return null;
+            return {
+                tiles: s.tiles.map((t) => ({ id: Number(t.id) || 0, icon: Number(t.icon) || 0, x: t.x, y: t.y, layer: t.layer, gone: !!t.gone })),
+                tray: s.tray.slice(0, TRAY_SIZE).map((c) => ({ icon: Number(c.icon) || 0 })),
+                hold: s.hold.slice(0, HOLD_SIZE).map((c) => ({ icon: Number(c.icon) || 0 })),
+                shuffles: Number(s.shuffles) || 0,
+                moveouts: Number(s.moveouts) || 0,
+                matches: Number(s.matches) || 0,
+                moves: Number(s.moves) || 0,
+            };
+        }
+
+        function flash(html, sticky) {
+            msgEl.innerHTML = html;
+            msgEl.className = 'mgc-msg mgc-show ' + (sticky ? 'mgc-over' : 'mgc-toast');
+            clearTimeout(flash._t);
+            if (!sticky) flash._t = setTimeout(() => { msgEl.className = 'mgc-msg'; }, 1400);
+        }
+
+        function draw() {
+            const alive = activeTiles();
+            const rect0 = boardEl.getBoundingClientRect();
+            if (rect0.width) boardEl.style.setProperty('--uy-fs', Math.round(Math.max(11, rect0.width * 0.052)) + 'px');
+            blockedSet = computeBlocked();
+            syncBoard(alive);
+            syncSlots();
+            const cleared = Math.max(0, tiles.length - alive.length);
+            const progress = tiles.length ? Math.round((cleared / tiles.length) * 100) : 0;
+            leftEl.textContent = String(alive.length);
+            matchesEl.textContent = String(matches);
+            slotsEl.textContent = Math.min(tray.length, TRAY_SIZE) + '/' + TRAY_SIZE;
+            progFillEl.style.width = progress + '%';
+            progTextEl.textContent = '进度 ' + progress + '%';
+            moveBadgeEl.textContent = String(Math.max(0, MOVEOUT_MAX - moveouts));
+            shufBadgeEl.textContent = String(Math.max(0, SHUFFLE_MAX - shuffles));
+            moveBtn.disabled = moveouts >= MOVEOUT_MAX || !tray.length || over;
+            shufBtn.disabled = shuffles >= SHUFFLE_MAX || !alive.length || over;
+            moveBtn.classList.toggle('active', moveMode);
+        }
+
+        function finish() {
+            over = true;
+            const score = Math.max(0, 5000 - Math.round((moves || 0) * 30) - shuffles * 300);
+            const best = Math.max(Number(LS.get('uyBest', 0)) || 0, score);
+            LS.set('uyBest', best);
+            LS.set('uyState', null);
+            flash('<span>全部消除 · ' + score + ' 分</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">再来一局</button>', true);
+        }
+
+        function fail() {
+            over = true;
+            LS.set('uyState', null);
+            flash('<span>槽位满了 · 已消 ' + matches + ' 组</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">再来一局</button>', true);
+        }
+
+        function resolveTriples() {
+            const counts = {};
+            tray.concat(hold).forEach((c) => { counts[c.icon] = (counts[c.icon] || 0) + 1; });
+            let got = 0;
+            Object.keys(counts).forEach((key) => {
+                const icon = Number(key);
+                while (counts[key] >= 3) {
+                    let need = 3;
+                    const take = (arr) => {
+                        for (let i = arr.length - 1; i >= 0 && need > 0; i -= 1) {
+                            if (arr[i].icon === icon) { arr.splice(i, 1); need -= 1; }
+                        }
+                    };
+                    take(tray);
+                    take(hold);
+                    if (need !== 0) break;
+                    matches += 1;
+                    got += 1;
+                    counts[key] -= 3;
+                }
+            });
+            return got;
+        }
+
+        function pick(id) {
+            if (over || moveMode) return;
+            const tile = tiles.find((t) => t.id === id && !t.gone);
+            if (!tile || blockedSet.has(tile.id)) return;
+            tile.gone = true;
+            tray.push({ icon: tile.icon });
+            moves += 1;
+            const got = resolveTriples();
+            if (got) {
+                const el = boardEl.querySelector('.mgc-uy-tile[data-id="' + id + '"]');
+                if (el) el.classList.add('gone');
+            }
+            if (tray.length > TRAY_SIZE) { draw(); fail(); return; }
+            if (!activeTiles().length && !tray.length && !hold.length) { draw(); finish(); return; }
+            if (tray.length >= TRAY_SIZE - 1) flash('槽位快满了');
+            draw();
+            save();
+        }
+
+        function shuffleBoard() {
+            if (over || shuffles >= SHUFFLE_MAX) return;
+            const alive = activeTiles();
+            if (!alive.length) return;
+            const icons = shuffleArr(alive.map((t) => t.icon));
+            alive.forEach((t, i) => { t.icon = icons[i]; });
+            nodeMap.forEach((node, id) => {
+                const t = tiles.find((x) => x.id === id);
+                if (t) node.textContent = ICONS[t.icon];
+            });
+            shuffles += 1;
+            draw();
+            save();
+        }
+
+        function toggleMoveOut() {
+            if (over || moveouts >= MOVEOUT_MAX || !tray.length) return;
+            moveMode = !moveMode;
+            draw();
+        }
+
+        function moveOut(i) {
+            if (!moveMode || over || moveouts >= MOVEOUT_MAX || !tray[i]) return;
+            if (hold.length >= HOLD_SIZE) { flash('暂存三格已经满了'); moveMode = false; draw(); return; }
+            hold.push(tray.splice(i, 1)[0]);
+            moveouts += 1;
+            moveMode = false;
+            resolveTriples();
+            draw();
+            save();
+        }
+
+        function start(fresh) {
+            const s = fresh ? null : validState(LS.get('uyState', null));
+            over = false;
+            moveMode = false;
+            blockedSet = new Set();
+            metricCache = null;
+            nodeMap.forEach((n) => n.remove());
+            nodeMap = new Map();
+            boardEl.innerHTML = '';
+            if (s) {
+                tiles = s.tiles;
+                tray = s.tray;
+                hold = s.hold;
+                shuffles = s.shuffles;
+                moveouts = s.moveouts;
+                matches = s.matches;
+                moves = s.moves;
+            } else {
+                tiles = makeTiles(144);
+                tray = [];
+                hold = [];
+                shuffles = 0;
+                moveouts = 0;
+                matches = 0;
+                moves = 0;
+            }
+            requestAnimationFrame(() => { draw(); save(); });
+            draw();
+            save();
+        }
+
+        boardEl.addEventListener('click', (e) => {
+            const el = e.target.closest('.mgc-uy-tile');
+            if (!el || !boardEl.contains(el)) return;
+            const id = Number(el.dataset.id);
+            if (over) return;
+            if (blockedSet.has(id)) { flash('这张被上面的牌压住了'); return; }
+            pick(id);
+        });
+
+        trayEl.addEventListener('click', (e) => {
+            const el = e.target.closest('.mgc-uy-chip.pickable');
+            if (!el) return;
+            moveOut(Number(el.dataset.i));
+        });
+
+        view.querySelector('[data-role="shuffle"]').addEventListener('click', shuffleBoard);
+        view.querySelector('[data-role="moveout"]').addEventListener('click', toggleMoveOut);
+        view.querySelector('[data-role="new"]').addEventListener('click', () => start(true));
+        msgEl.addEventListener('click', (e) => {
+            if (!e.target.closest('button[data-act]')) return;
+            msgEl.className = 'mgc-msg';
+            start(true);
+        });
+
+        if (window.__MGC_DEBUG) {
+            window.__uy = {
+                get tiles() { return tiles; },
+                get tray() { return tray; },
+                get hold() { return hold; },
+                get blocked() { return blockedSet; },
+                get matches() { return matches; },
+                draw, start, pick,
+            };
+        }
+
+        start(false);
+
+        return {
+            activate() { requestAnimationFrame(() => { draw(); }); },
+            deactivate() {},
+            onKey() { return false; },
+        };
+    }
+
+    /* -------------------------------------------------------------- 土耳其方块 */
+    function createGameTurkey(view) {
+        view.innerHTML = `
+            <div class="mgc-game mgc-turkey">
+                <div class="mgc-bar">
+                    <div class="mgc-stat"><span>分数</span><b data-role="score">0</b></div>
+                    <div class="mgc-stat"><span>消除</span><b data-role="lines">0</b></div>
+                    <div class="mgc-stat"><span>连击</span><b data-role="combo">0</b></div>
+                    <div class="mgc-grow"></div>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
+                </div>
+                <div class="mgc-turkey-danger"><i data-role="danger"></i><b data-role="dangertext">安全</b></div>
+                <div class="mgc-turkey-wrap" data-role="wrap">
+                    <div class="mgc-turkey-board" data-role="board"></div>
+                    <div class="mgc-msg" data-role="msg"></div>
+                </div>
+                <div class="mgc-turkey-tools">
+                    <button type="button" class="mgc-turkey-tool" data-tool="thunder">☁ 云雷<b data-role="tThunder">3</b></button>
+                    <button type="button" class="mgc-turkey-tool" data-tool="stardust">✦ 星尘<b data-role="tStardust">3</b></button>
+                    <button type="button" class="mgc-turkey-tool" data-tool="hammer">🔨 粉碎<b data-role="tHammer">3</b></button>
+                </div>
+                <p class="mgc-tip">拖动横条左右移动，让整行填满就会消掉、上面的掉下来接着消。每次有效移动底部都会挤进新的一行，方块顶出屏幕就结束。云雷炸一片、星尘消掉同色、粉碎机把长条敲成单格。</p>
+            </div>`;
+
+        const W = 8;
+        const H = 10;
+        const COLORS = ['#df8d8d', '#e3c178', '#7fc0b6', '#89aede', '#b9a3dd'];
+        const boardEl = view.querySelector('[data-role="board"]');
+        const wrapEl = view.querySelector('[data-role="wrap"]');
+        const msgEl = view.querySelector('[data-role="msg"]');
+        const scoreEl = view.querySelector('[data-role="score"]');
+        const linesEl = view.querySelector('[data-role="lines"]');
+        const comboEl = view.querySelector('[data-role="combo"]');
+        const dangerEl = view.querySelector('[data-role="danger"]');
+        const dangerTextEl = view.querySelector('[data-role="dangertext"]');
+
+        const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+        let st = null;
+        let cell = 40;
+        let busy = false;
+        let over = false;
+        let selectedTool = '';
+        let drag = null;
+        let runId = 0;
+
+        const rid = () => 'tk' + Math.random().toString(36).slice(2, 8);
+
+        function rowBlocks(row, needOne) {
+            const top = st && st.blocks ? Math.min(...st.blocks.map((b) => b.row)) : H;
+            const maxOcc = top <= 2 ? 5 : 7;
+            const wantOne = needOne || top <= 1 || ((st && st.noOneRows) || 0) >= 4;
+            for (let tries = 0; tries < 80; tries += 1) {
+                const occ = Math.max(4, Math.min(maxOcc, 4 + Math.floor(Math.random() * 4)));
+                let lengths = [];
+                let left = occ;
+                if (wantOne) { lengths.push(1); left -= 1; }
+                while (left > 0 && lengths.length < 4) {
+                    const maxLen = (st && st.fourRows >= 2) ? Math.min(3, left) : Math.min(4, left);
+                    const l = Math.min(left, 1 + Math.floor(Math.random() * maxLen));
+                    lengths.push(l);
+                    left -= l;
+                }
+                if (left > 0) continue;
+                if (lengths.length < 2 || lengths.length > 4) continue;
+                lengths = lengths.slice().sort(() => Math.random() - 0.5);
+                const cells = Array(W).fill(0);
+                const blocks = [];
+                for (let i = 0; i < lengths.length; i += 1) {
+                    const len = lengths[i];
+                    const starts = [];
+                    for (let c = 0; c <= W - len; c += 1) {
+                        let ok = true;
+                        for (let k = 0; k < len; k += 1) if (cells[c + k]) ok = false;
+                        if (ok) starts.push(c);
+                    }
+                    if (!starts.length) break;
+                    const col = starts[randInt(starts.length)];
+                    for (let k = 0; k < len; k += 1) cells[col + k] = 1;
+                    blocks.push({ id: rid(), row, col, len, color: COLORS[randInt(COLORS.length)] });
+                }
+                const used = cells.filter(Boolean).length;
+                if (blocks.length === lengths.length && used >= 1 && used <= 7 && (!wantOne || blocks.some((b) => b.len === 1))) return blocks;
+            }
+            return [
+                { id: rid(), row, col: randInt(W), len: 1, color: COLORS[randInt(COLORS.length)] },
+                { id: rid(), row, col: randInt(W - 1), len: 2, color: COLORS[randInt(COLORS.length)] },
+            ];
+        }
+
+        function newState() {
+            const blocks = [];
+            let ones = 0;
+            for (let r = 6; r < H; r += 1) {
+                rowBlocks(r, ones < 2).forEach((b) => {
+                    if (b.len === 1) ones += 1;
+                    blocks.push(b);
+                });
+            }
+            return {
+                blocks, score: 0, lines: 0, combo: 0, moves: 0,
+                tools: { thunder: 3, stardust: 3, hammer: 3 },
+                noOneRows: 0, fourRows: 0, cellsH: {},
+            };
+        }
+
+        function grid(ignore) {
+            const g = Array.from({ length: H }, () => Array(W).fill(null));
+            st.blocks.forEach((b) => {
+                if (b.id === ignore) return;
+                for (let c = b.col; c < b.col + b.len; c += 1) if (b.row >= 0 && b.row < H && c >= 0 && c < W) g[b.row][c] = b;
+            });
+            return g;
+        }
+
+        function highestRow() {
+            return st && st.blocks.length ? Math.min(...st.blocks.map((b) => b.row)) : H;
+        }
+
+        function canAt(b, col) {
+            if (col < 0 || col + b.len > W) return false;
+            const g = grid(b.id);
+            for (let c = col; c < col + b.len; c += 1) if (g[b.row] && g[b.row][c]) return false;
+            return true;
+        }
+
+        function gravity() {
+            let any = true;
+            while (any) {
+                any = false;
+                const bs = st.blocks.slice().sort((a, b) => b.row - a.row);
+                bs.forEach((b) => {
+                    if (b.row >= H - 1) return;
+                    const g = grid(b.id);
+                    let ok = true;
+                    for (let c = b.col; c < b.col + b.len; c += 1) if (g[b.row + 1] && g[b.row + 1][c]) ok = false;
+                    if (ok) { b.row += 1; any = true; }
+                });
+            }
+        }
+
+        function fullRows() {
+            const g = grid();
+            const rows = [];
+            for (let r = 0; r < H; r += 1) if (g[r].every(Boolean)) rows.push(r);
+            return rows;
+        }
+
+        function occupiedRows() {
+            return new Set(st.blocks.map((b) => b.row).filter((r) => r >= 0 && r < H)).size;
+        }
+
+        function save() {
+            LS.set('turkeyState', {
+                blocks: st.blocks, score: st.score, lines: st.lines, combo: st.combo,
+                moves: st.moves, tools: st.tools, noOneRows: st.noOneRows, fourRows: st.fourRows,
+            });
+        }
+
+        function loadState() {
+            const s = LS.get('turkeyState', null);
+            if (!s || !Array.isArray(s.blocks) || !s.blocks.length) return null;
+            if (!s.blocks.every((b) => b && Number.isFinite(b.row) && Number.isFinite(b.col) && Number.isFinite(b.len))) return null;
+            return {
+                blocks: s.blocks.map((b) => ({ id: String(b.id || rid()), row: b.row, col: b.col, len: b.len, color: b.color })),
+                score: Number(s.score) || 0, lines: Number(s.lines) || 0, combo: Number(s.combo) || 0,
+                moves: Number(s.moves) || 0,
+                tools: Object.assign({ thunder: 3, stardust: 3, hammer: 3 }, s.tools || {}),
+                noOneRows: Number(s.noOneRows) || 0, fourRows: Number(s.fourRows) || 0, cellsH: {},
+            };
+        }
+
+        function layout() {
+            const w = Math.max(240, wrapEl.clientWidth || view.clientWidth || 320);
+            cell = Math.max(26, Math.floor((w - 12) / W));
+            boardEl.style.setProperty('--tk-cell', cell + 'px');
+            boardEl.style.height = (cell * H) + 'px';
+        }
+
+        function render() {
+            if (!st) return;
+            const live = new Set(st.blocks.map((b) => b.id));
+            const existing = new Map();
+            Array.from(boardEl.children).forEach((el) => { if (el.dataset.id) existing.set(el.dataset.id, el); });
+            existing.forEach((el, id) => { if (!live.has(id)) el.remove(); });
+            st.blocks.forEach((b) => {
+                let el = existing.get(b.id);
+                if (!el) {
+                    el = document.createElement('div');
+                    el.className = 'mgc-turkey-block';
+                    el.dataset.id = b.id;
+                    boardEl.appendChild(el);
+                }
+                el.style.setProperty('--c', b.color);
+                el.style.left = (b.col * cell + 2) + 'px';
+                el.style.top = (b.row * cell + 2) + 'px';
+                el.style.width = (b.len * cell - 4) + 'px';
+                el.classList.toggle('sel', !!drag && drag.id === b.id);
+            });
+            scoreEl.textContent = String(st.score);
+            linesEl.textContent = String(st.lines);
+            comboEl.textContent = String(st.combo || 0);
+            view.querySelector('[data-role="tThunder"]').textContent = String(st.tools.thunder);
+            view.querySelector('[data-role="tStardust"]').textContent = String(st.tools.stardust);
+            view.querySelector('[data-role="tHammer"]').textContent = String(st.tools.hammer);
+            const high = highestRow();
+            const filled = high >= H ? 0 : H - high;
+            const lvl = high <= 0 ? 'critical' : high <= 1 ? 'danger' : high <= 3 ? 'warn' : 'safe';
+            dangerEl.className = 'mgc-turkey-danger-bar ' + lvl;
+            dangerEl.innerHTML = Array.from({ length: 10 }, (_, i) => '<span class="' + (i < filled ? 'on' : '') + '"></span>').join('');
+            dangerTextEl.textContent = lvl === 'safe' ? '安全' : lvl === 'warn' ? '注意' : '危险';
+            view.querySelectorAll('.mgc-turkey-tool').forEach((b) => {
+                b.classList.toggle('active', selectedTool === b.dataset.tool);
+                b.disabled = (st.tools[b.dataset.tool] || 0) <= 0 || over;
+            });
+        }
+
+        function flash(text, hold) {
+            msgEl.innerHTML = text;
+            msgEl.classList.add('mgc-show');
+            clearTimeout(flash._t);
+            if (!hold) flash._t = setTimeout(() => msgEl.classList.remove('mgc-show'), 1500);
+        }
+
+        function showCombo(text) {
+            const el = document.createElement('div');
+            el.className = 'mgc-turkey-combo';
+            el.textContent = text;
+            boardEl.appendChild(el);
+            setTimeout(() => el.remove(), 900);
+        }
+
+        function particles(row, color) {
+            for (let i = 0; i < 10; i += 1) {
+                const el = document.createElement('i');
+                el.className = 'mgc-turkey-particle';
+                el.style.left = (Math.random() * W * cell) + 'px';
+                el.style.top = (row * cell + Math.random() * cell) + 'px';
+                el.style.setProperty('--c', color || COLORS[randInt(COLORS.length)]);
+                el.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px');
+                el.style.setProperty('--dy', (Math.random() * 50 - 25) + 'px');
+                boardEl.appendChild(el);
+                setTimeout(() => el.remove(), 460);
+            }
+        }
+
+        async function settle(countCombo) {
+            const my = runId;
+            let chain = 0;
+            let total = 0;
+            gravity();
+            render();
+            await delay(110);
+            if (my !== runId) return total;
+            let rows = fullRows();
+            while (rows.length) {
+                chain += 1;
+                rows.forEach((r) => {
+                    const el = document.createElement('div');
+                    el.className = 'mgc-turkey-rowflash';
+                    el.style.top = (r * cell) + 'px';
+                    boardEl.appendChild(el);
+                    setTimeout(() => el.remove(), 240);
+                });
+                await delay(170);
+                if (my !== runId) return total;
+                rows.forEach((r) => particles(r));
+                st.blocks = st.blocks.filter((b) => !rows.includes(b.row));
+                const base = 100 * rows.length * rows.length;
+                const mult = 1 + (chain - 1) * 0.5;
+                st.score += Math.round(base * mult);
+                st.lines += rows.length;
+                total += rows.length;
+                render();
+                await delay(210);
+                if (my !== runId) return total;
+                gravity();
+                render();
+                await delay(110);
+                if (my !== runId) return total;
+                rows = fullRows();
+            }
+            if (countCombo) {
+                if (total) {
+                    st.combo += 1;
+                    if (st.combo >= 2) {
+                        st.score += 50 * (st.combo - 1);
+                        showCombo('COMBO ×' + st.combo);
+                    }
+                } else {
+                    st.combo = 0;
+                }
+            }
+            return total;
+        }
+
+        function addGeneratedRow(row) {
+            const bs = rowBlocks(row);
+            const hasOne = bs.some((b) => b.len === 1);
+            const occ = bs.reduce((a, b) => a + b.len, 0);
+            st.noOneRows = hasOne ? 0 : (st.noOneRows || 0) + 1;
+            st.fourRows = bs.some((b) => b.len === 4) ? (st.fourRows || 0) + 1 : 0;
+            st.blocks = st.blocks.concat(bs);
+        }
+
+        function addRow() {
+            st.blocks.forEach((b) => { b.row -= 1; });
+            addGeneratedRow(H - 1);
+            if (st.blocks.some((b) => b.row < 0)) { gameOver(); return true; }
+            return false;
+        }
+
+        function refillToThreeRows() {
+            gravity();
+            const rows = Array.from(new Set(st.blocks.map((b) => b.row))).sort((a, b) => a - b);
+            const keep = rows.slice(-1);
+            if (keep.length) {
+                st.blocks = st.blocks.filter((b) => b.row === keep[0]).map((b) => Object.assign(b, { row: 7 }));
+                for (let r = 8; r < H; r += 1) addGeneratedRow(r);
+            } else {
+                st.blocks = [];
+                for (let r = 7; r < H; r += 1) addGeneratedRow(r);
+            }
+            gravity();
+        }
+
+        async function refillIfAlmostClear() {
+            const my = runId;
+            if (over) return false;
+            gravity();
+            if (occupiedRows() > 1) return false;
+            st.score += 300;
+            showCombo('竟然全部消除 +300');
+            for (let attempt = 0; attempt < 3 && !over && occupiedRows() <= 1; attempt += 1) {
+                refillToThreeRows();
+                render();
+                await delay(340);
+                if (my !== runId) return true;
+                await settle(false);
+                if (my !== runId) return true;
+                gravity();
+            }
+            if (!over && occupiedRows() <= 1) { refillToThreeRows(); render(); }
+            return true;
+        }
+
+        async function afterMove(wasTop) {
+            const my = runId;
+            const cleared = await settle(true);
+            if (my !== runId) return;
+            const refilled = cleared ? await refillIfAlmostClear() : false;
+            if (my !== runId) return;
+            if (!refilled) {
+                const dead = addRow();
+                if (dead) return;
+                render();
+                await delay(200);
+                if (my !== runId) return;
+                await settle(false);
+                if (my !== runId) return;
+                await refillIfAlmostClear();
+                if (my !== runId) return;
+            }
+            render();
+            save();
+        }
+
+        function gameOver() {
+            over = true;
+            LS.set('turkeyState', null);
+            const b = Math.max(Number(LS.get('turkeyBest', 0)) || 0, st.score);
+            LS.set('turkeyBest', b);
+            flash('<span>本局 ' + st.score + ' 分 · 消除 ' + st.lines + ' 行</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="retry">再来一局</button>', true);
+        }
+
+        function chooseTool(t) {
+            if (busy || over) return;
+            if ((st.tools[t] || 0) <= 0) return;
+            selectedTool = selectedTool === t ? '' : t;
+            render();
+        }
+
+        function toolHint() {
+            if (selectedTool === 'thunder') return '点一个方块放云雷';
+            if (selectedTool === 'stardust') return '点一色，全场同色消失';
+            if (selectedTool === 'hammer') return '点长条，敲成单格';
+            return '';
+        }
+
+        async function useTool(block) {
+            if (!selectedTool || busy || over) return;
+            if (selectedTool === 'hammer' && block.len <= 1) return;
+            const my = runId;
+            busy = true;
+            const t = selectedTool;
+            selectedTool = '';
+            st.tools[t] -= 1;
+            if (t === 'thunder') {
+                const cx0 = block.col;
+                const cx1 = block.col + block.len - 1;
+                const cy = block.row;
+                const doomed = st.blocks.filter((b) => {
+                    for (let c = b.col; c < b.col + b.len; c += 1) {
+                        if (c >= cx0 - 1 && c <= cx1 + 1 && Math.abs(b.row - cy) <= 1) return true;
+                    }
+                    return false;
+                });
+                doomed.forEach((b) => {
+                    const el = boardEl.querySelector('.mgc-turkey-block[data-id="' + b.id + '"]');
+                    if (el) el.classList.add('clear');
+                });
+                await delay(220);
+                if (my !== runId) return;
+                st.blocks = st.blocks.filter((b) => !doomed.some((x) => x.id === b.id));
+            } else if (t === 'stardust') {
+                st.blocks = st.blocks.filter((b) => b.color !== block.color);
+            } else if (t === 'hammer') {
+                st.blocks = st.blocks.filter((b) => b.id !== block.id);
+                for (let c = 0; c < block.len; c += 1) {
+                    st.blocks.push({ id: rid(), row: block.row, col: block.col + c, len: 1, color: block.color });
+                }
+            }
+            render();
+            await settle(false);
+            if (my !== runId) return;
+            await refillIfAlmostClear();
+            if (my !== runId) return;
+            render();
+            save();
+            busy = false;
+        }
+
+        function preview(b, col, bad) {
+            Array.from(boardEl.querySelectorAll('.mgc-turkey-preview')).forEach((x) => x.remove());
+            const el = document.createElement('div');
+            el.className = 'mgc-turkey-preview' + (bad ? ' bad' : '');
+            el.style.left = (col * cell + 2) + 'px';
+            el.style.top = (b.row * cell + 2) + 'px';
+            el.style.width = (b.len * cell - 4) + 'px';
+            boardEl.appendChild(el);
+        }
+
+        function startDrag(e, id) {
+            if (busy || over || selectedTool) return;
+            const b = st.blocks.find((x) => x.id === id);
+            if (!b) return;
+            e.preventDefault();
+            drag = { id: b.id, startX: e.clientX, startCol: b.col, col: b.col, cell };
+            render();
+            document.addEventListener('pointermove', moveDrag, { passive: false });
+            document.addEventListener('pointerup', endDrag, { once: true });
+        }
+
+        function moveDrag(e) {
+            if (!drag) return;
+            e.preventDefault();
+            const b = st.blocks.find((x) => x.id === drag.id);
+            if (!b) return;
+            let col = drag.startCol + Math.round((e.clientX - drag.startX) / drag.cell);
+            while (col < drag.col && !canAt(b, col)) col += 1;
+            while (col > drag.col && !canAt(b, col)) col -= 1;
+            col = Math.max(0, Math.min(W - b.len, col));
+            drag.col = canAt(b, col) ? col : drag.col;
+            preview(b, drag.col, !canAt(b, drag.col));
+        }
+
+        async function endDrag() {
+            document.removeEventListener('pointermove', moveDrag);
+            const d = drag;
+            drag = null;
+            Array.from(boardEl.querySelectorAll('.mgc-turkey-preview')).forEach((x) => x.remove());
+            const b = st.blocks.find((x) => x.id === (d && d.id));
+            if (!b) { render(); return; }
+            if (!d || d.col === b.col || !canAt(b, d.col)) { render(); return; }
+            const my = runId;
+            busy = true;
+            const wasTop = highestRow() === 0;
+            b.col = d.col;
+            st.moves += 1;
+            render();
+            await delay(120);
+            if (my === runId) await afterMove(wasTop);
+            busy = false;
+        }
+
+        boardEl.addEventListener('pointerdown', (e) => {
+            const el = e.target.closest('.mgc-turkey-block');
+            if (!el || !boardEl.contains(el)) return;
+            const b = st.blocks.find((x) => x.id === el.dataset.id);
+            if (!b) return;
+            if (selectedTool) { useTool(b); return; }
+            startDrag(e, el.dataset.id);
+        });
+
+        function buildLevel() {
+            runId += 1;
+            busy = false;
+            over = false;
+            selectedTool = '';
+            drag = null;
+            st = loadState() || newState();
+            gravity();
+            layout();
+            render();
+            save();
+        }
+
+        function startFresh() {
+            LS.set('turkeyState', null);
+            runId += 1;
+            busy = false;
+            over = false;
+            selectedTool = '';
+            drag = null;
+            st = newState();
+            gravity();
+            layout();
+            render();
+            save();
+        }
+
+        msgEl.addEventListener('click', (e) => {
+            if (!e.target.closest('button[data-act]')) return;
+            msgEl.classList.remove('mgc-show');
+            startFresh();
+        });
+        view.querySelector('[data-role="new"]').addEventListener('click', startFresh);
+        view.querySelectorAll('.mgc-turkey-tool').forEach((b) => {
+            b.addEventListener('click', () => chooseTool(b.dataset.tool));
+        });
+
+        const onResize = () => {
+            if (!view.classList.contains('mgc-active')) return;
+            layout();
+            render();
+        };
+        window.addEventListener('resize', onResize);
+
+        if (window.__MGC_DEBUG) {
+            window.__tk = {
+                get st() { return st; },
+                fullRows, settle, addRow, gravity, render, afterMove, layout,
+                get cell() { return cell; },
+            };
+        }
+
+        buildLevel();
+
+        return {
+            activate() { requestAnimationFrame(() => { layout(); render(); }); },
+            deactivate() {},
+            onKey() { return false; },
+        };
+    }
+
     const TAPE_COLORS = ['#dd7190', '#5f9ac6', '#79b585', '#a487cf', '#d9b263', '#d98d68'];
     const TAPE_TRAY = 5;
 
@@ -8287,6 +9393,22 @@
             factory: createGameScrew,
         },
         {
+            key: 'uyangle', label: 'U了个U', icon: '🐑', desc: '三张一消，七格槽别塞满',
+            best: () => {
+                const b = LS.get('uyBest', 0);
+                return b ? `最高 ${b} 分` : '还没开始';
+            },
+            factory: createGameUYangLe,
+        },
+        {
+            key: 'turkey', label: '土耳其方块', icon: '🍗', desc: '横条左右挪，补满整行就消',
+            best: () => {
+                const b = LS.get('turkeyBest', 0);
+                return b ? `最高 ${b} 分` : '还没开始';
+            },
+            factory: createGameTurkey,
+        },
+        {
             key: 'bubble', label: '泡泡龙', icon: '🫧', desc: '三颗同色连一起就爆',
             best: () => {
                 const v = Math.max(0, Number(LS.get('bubbleBest', 0)) || 0);
@@ -8389,6 +9511,13 @@
         'screw': 'screw',
         '拧螺丝': 'screw',
         '螺丝': 'screw',
+        'uyangle': 'uyangle',
+        'u了个u': 'uyangle',
+        'U了个U': 'uyangle',
+        '了个u': 'uyangle',
+        'turkey': 'turkey',
+        '土耳其方块': 'turkey',
+        '土耳其': 'turkey',
         'bubble': 'bubble',
         '泡泡龙': 'bubble',
         '祖玛': 'zuma',
@@ -8443,7 +9572,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.20';
+    const MG_VER = '1.13.22';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
