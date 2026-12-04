@@ -1,3 +1,18 @@
+        function artPath() {
+            const p = new Path2D();
+            p.ellipse(210, 218, 82, 98, 0, 0, Math.PI * 2);
+            p.ellipse(210, 152, 94, 56, 0, 0, Math.PI * 2);
+            p.arc(128, 160, 31, 0, Math.PI * 2);
+            p.arc(292, 160, 31, 0, Math.PI * 2);
+            p.rect(188, 292, 44, 104);
+            p.moveTo(74, 480);
+            p.lineTo(112, 396);
+            p.lineTo(308, 396);
+            p.lineTo(346, 480);
+            p.closePath();
+            return p;
+        }
+
 /* ==========================================================================
    小游戏合集 (Mini Game Collection) — SillyTavern 第三方扩展
    包含：2048 / 贪吃蛇 / 扫雷（含自定义）/ 连连看（30 关）/ 三消（15 关）/ 倒水（8 关）/ 记忆翻牌（5 关）/ 猜数字
@@ -6250,7 +6265,7 @@
                         va: 0,
                         hangCur: 0,
                         hangDir: i % 2 ? 1 : -1,
-                        tint: randInt(YARN_TINTS.length),
+                        tint: randInt(SCREW_TINTS.length),
                         pts: screwShape(shape, w, h),
                         screws: [],
                         gone: false,
@@ -7071,7 +7086,7 @@
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
                 <div class="mgc-tape-tray" data-role="tray"></div>
-                <p class="mgc-tip">点最上面没被压住的胶带，撕下来的胶带会对上颜色就进上面的盒子，凑三条打包换色；对不上先放进下面五格暂存。暂存塞满、又没一条能进盒时这局结束。被压住的胶带撕不动，先撕上面的。</p>
+                <p class="mgc-tip">纸板画上贴满了彩色胶带，点没被压住的一条，它就从一头卷起来撕掉；同色进上面的盒子，凑三条打包换色，对不上先落进下面五格暂存。暂存塞满、又没一条能进盒时这局结束。被别的胶带压住的那条点不动，先撕上面的。</p>
             </div>`;
 
         const canvas = view.querySelector('[data-role="canvas"]');
@@ -7083,296 +7098,238 @@
         const lvEl = view.querySelector('[data-role="lv"]');
         const leftEl = view.querySelector('[data-role="left"]');
 
+        const LOGW = 420;
+        const LOGH = 500;
+
         let level = Math.min(Math.max(LS.get('tapeLevel', 1), 1), TAPE_LEVELS);
-        let colorN = 3;
         let strips = [];
         let boxes = [];
         let tray = [];
         let left = 0;
-        let W = 340;
-        let H = 380;
-        let cardX = 0;
-        let cardY = 0;
-        let cardW = 0;
-        let cardH = 0;
         let finished = false;
+        let scale = 1;
         let rafId = 0;
-        let need = false;
+        let lastT = 0;
+
+        function artPath() {
+            const p = new Path2D();
+            p.ellipse(210, 205, 84, 104, 0, 0, Math.PI * 2);
+            p.ellipse(210, 152, 92, 62, 0, 0, Math.PI * 2);
+            p.ellipse(128, 158, 34, 34, 0, 0, Math.PI * 2);
+            p.ellipse(292, 158, 34, 34, 0, 0, Math.PI * 2);
+            p.ellipse(210, 430, 128, 66, 0, 0, Math.PI * 2);
+            p.rect(184, 286, 52, 60);
+            return p;
+        }
 
         function resize() {
-            if (!view.classList.contains('mgc-active')) return;
-            W = Math.max(250, Math.min(430, wrapEl.clientWidth || 340));
-            H = Math.round(Math.min(430, W * 1.02 + 30));
+            const availW = wrapEl.clientWidth || 340;
+            const availH = Math.max(300, Math.min(520, window.innerHeight * 0.56));
+            scale = Math.min(availW / LOGW, availH / LOGH);
             const dpr = window.devicePixelRatio || 1;
-            canvas.style.width = W + 'px';
-            canvas.style.height = H + 'px';
-            canvas.width = Math.floor(W * dpr);
-            canvas.height = Math.floor(H * dpr);
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            cardX = 8;
-            cardY = 8;
-            cardW = W - 16;
-            cardH = H - 16;
-            kick();
+            const w = Math.round(LOGW * scale);
+            const h = Math.round(LOGH * scale);
+            canvas.style.width = w + 'px';
+            canvas.style.height = h + 'px';
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+            ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+            draw();
         }
 
-        function roundRect(x, y, w, h, r) {
-            ctx.beginPath();
-            ctx.moveTo(x + r, y);
-            ctx.lineTo(x + w - r, y);
-            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-            ctx.lineTo(x + w, y + h - r);
-            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-            ctx.lineTo(x + r, y + h);
-            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-            ctx.lineTo(x, y + r);
-            ctx.quadraticCurveTo(x, y, x + r, y);
-            ctx.closePath();
-        }
+        function rand(a, b) { return a + Math.random() * (b - a); }
 
-        /* 胶带底下那层底板：像一块被反复粘贴的旧纸板 */
-        function drawBoardBg() {
-            const g = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-            const dark = (typeof effectiveTheme === 'function' ? effectiveTheme() : 'light') === 'dark';
-            g.addColorStop(0, dark ? '#232b38' : '#f6efe2');
-            g.addColorStop(1, dark ? '#18202b' : '#eae1cf');
-            ctx.fillStyle = g;
-            roundRect(cardX, cardY, cardW, cardH, 16);
-            ctx.fill();
-            ctx.strokeStyle = dark ? 'rgba(255,255,255,.12)' : 'rgba(120,100,70,.18)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-
-            /* 底下的贴纸画：胶带撕掉才能看见 */
-            const px = cardX + cardW * 0.1;
-            const py = cardY + cardH * 0.12;
-            const pw = cardW * 0.8;
-            const ph = cardH * 0.76;
-            ctx.save();
-            ctx.beginPath();
-            roundRect(px, py, pw, ph, 14);
-            ctx.clip();
-            const sky = ctx.createLinearGradient(px, py, px, py + ph);
-            sky.addColorStop(0, dark ? '#2a3a52' : '#bfe6f6');
-            sky.addColorStop(1, dark ? '#3a4a60' : '#e9f6ef');
-            ctx.fillStyle = sky;
-            ctx.fillRect(px, py, pw, ph);
-            ctx.fillStyle = dark ? '#f2c86b' : '#ffd76e';
-            ctx.beginPath();
-            ctx.arc(px + pw * 0.78, py + ph * 0.2, pw * 0.1, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = dark ? '#4b6a55' : '#9fd9a8';
-            ctx.beginPath();
-            ctx.ellipse(px + pw * 0.22, py + ph * 0.82, pw * 0.42, ph * 0.24, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = dark ? '#3d5a49' : '#7cc78e';
-            ctx.beginPath();
-            ctx.ellipse(px + pw * 0.72, py + ph * 0.88, pw * 0.4, ph * 0.22, 0, 0, Math.PI * 2);
-            ctx.fill();
-            /* 猫 */
-            const cx = px + pw * 0.46;
-            const cy = py + ph * 0.56;
-            ctx.fillStyle = dark ? '#e8b07a' : '#f0b67f';
-            ctx.beginPath();
-            ctx.ellipse(cx, cy + ph * 0.14, pw * 0.16, ph * 0.12, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(cx, cy, pw * 0.12, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.moveTo(cx - pw * 0.12, cy - pw * 0.05);
-            ctx.lineTo(cx - pw * 0.09, cy - pw * 0.2);
-            ctx.lineTo(cx - pw * 0.02, cy - pw * 0.1);
-            ctx.closePath();
-            ctx.moveTo(cx + pw * 0.12, cy - pw * 0.05);
-            ctx.lineTo(cx + pw * 0.09, cy - pw * 0.2);
-            ctx.lineTo(cx + pw * 0.02, cy - pw * 0.1);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = dark ? '#2b2233' : '#4a3b37';
-            ctx.beginPath();
-            ctx.arc(cx - pw * 0.045, cy - pw * 0.01, pw * 0.014, 0, Math.PI * 2);
-            ctx.arc(cx + pw * 0.045, cy - pw * 0.01, pw * 0.014, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-            ctx.strokeStyle = dark ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.9)';
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            roundRect(px, py, pw, ph, 14);
-            ctx.stroke();
-        }
-
-        function kick() {
-            if (rafId) return;
-            const loop = () => {
-                rafId = requestAnimationFrame(loop);
-                tick();
-                render();
-            };
-            rafId = requestAnimationFrame(loop);
-        }
-
-        function render() {
-            ctx.clearRect(0, 0, W, H);
-            drawBoardBg();
-            strips.forEach((t) => {
-                if (t.gone) return;
-                ctx.save();
-                ctx.translate(t.x, t.y);
-                ctx.rotate(t.ang);
-                if (t.peel) {
-                    ctx.globalAlpha = Math.max(0, 1 - t.peel);
-                    ctx.translate(0, -t.peel * t.len * 0.9);
-                }
-                ctx.fillStyle = t.color;
-                ctx.shadowColor = 'rgba(0,0,0,0.2)';
-                ctx.shadowBlur = 5;
-                ctx.shadowOffsetY = 2;
-                ctx.fillRect(-t.len / 2, -t.th / 2, t.len, t.th);
-                ctx.shadowColor = 'transparent';
-                ctx.globalAlpha *= 0.55;
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(-t.len / 2 + 3, -t.th / 2 + 4, t.len - 6, 2);
-                ctx.globalAlpha = 0.35;
-                ctx.fillRect(-t.len / 2 + 3, t.th / 2 - 6, t.len - 6, 2);
-                ctx.restore();
-            });
-        }
-
-        function aliveColors() {
-            const set = new Set(tray.map((c) => TAPE_COLORS[c]));
-            strips.forEach((t) => { if (!t.gone) set.add(t.color); });
-            return set;
-        }
-
-        function pickColor(except) {
-            const pool = [];
-            strips.forEach((t) => { if (!t.gone && !pool.includes(t.color)) pool.push(t.color); });
-            tray.forEach((c) => { if (!pool.includes(TAPE_COLORS[c])) pool.push(TAPE_COLORS[c]); });
-            const taken = boxes.filter((_, i) => i !== except).map((b) => b.color);
-            const free = pool.filter((c) => !taken.includes(c));
-            if (free.length) return free[randInt(free.length)];
-            return pool.length ? pool[randInt(pool.length)] : TAPE_COLORS[0];
-        }
-
-        function pullFromTray(color) {
-            for (let i = tray.length - 1; i >= 0; i -= 1) {
-                if (TAPE_COLORS[tray[i]] === color) { tray.splice(i, 1); return true; }
+        function insideArt(x, y) {
+            if (((x - 210) / 82) ** 2 + ((y - 218) / 98) ** 2 <= 1) return true;
+            if (((x - 210) / 94) ** 2 + ((y - 152) / 56) ** 2 <= 1) return true;
+            if ((x - 128) ** 2 + (y - 160) ** 2 <= 31 * 31) return true;
+            if ((x - 292) ** 2 + (y - 160) ** 2 <= 31 * 31) return true;
+            if (x > 189 && x < 233 && y > 293 && y < 396) return true;
+            if (y >= 396 && y <= 478) {
+                const t2 = (y - 396) / 82;
+                const leftX = 112 - t2 * 38;
+                const rightX = 308 + t2 * 38;
+                if (x > leftX + 2 && x < rightX - 2) return true;
             }
             return false;
         }
 
-        function refreshBoxes() {
-            boxes.forEach((b, i) => {
-                if (b.filled >= 3) return;
-                const alive = aliveColors();
-                if (alive.has(b.color)) return;
-                b.color = pickColor(i);
-                let guard = 0;
-                while (b.filled < 3 && pullFromTray(b.color) && guard < 5) { b.filled += 1; guard += 1; }
-            });
+        function makeStrips() {
+            const colorN = Math.min(5, 3 + Math.floor((level - 1) / 5));
+            const total = Math.min(18, 11 + Math.floor((level - 1) / 3));
+            const out = [];
+            const art = artPath();
+            for (let i = 0; i < total; i += 1) {
+                let x = 0;
+                let y = 0;
+                for (let g = 0; g < 60; g += 1) {
+                    x = rand(80, 340);
+                    y = rand(108, 470);
+                    if (insideArt(x, y)) break;
+                }
+                out.push({
+                    x,
+                    y,
+                    len: rand(58, 104),
+                    w: rand(19, 24),
+                    ang: rand(0, Math.PI),
+                    color: i % colorN,
+                    gone: false,
+                    peeling: false,
+                    peel: 0,
+                    seed: Math.random(),
+                });
+            }
+            for (let i = out.length - 1; i > 0; i -= 1) {
+                const k = Math.floor(Math.random() * (i + 1));
+                const tmp = out[i].color;
+                out[i].color = out[k].color;
+                out[k].color = tmp;
+            }
+            return { strips: out, colorN };
         }
 
-        function renderHud() {
+        function buildBoxes(colorN) {
+            const b = [];
+            for (let i = 0; i < 3; i += 1) b.push({ color: i % colorN, filled: 0 });
+            return b;
+        }
+
+        function pickColor() {
+            const hi = boxes.length ? Math.max(...boxes.map((b) => b.color)) + 1 : 3;
+            return Math.floor(Math.random() * Math.max(3, Math.min(5, hi)));
+        }
+
+        function start() {
+            const built = makeStrips();
+            strips = built.strips;
+            boxes = buildBoxes(built.colorN);
+            tray = [];
+            left = strips.length;
+            finished = false;
+            lvEl.textContent = `${level}/${TAPE_LEVELS}`;
+            msgEl.classList.remove('mgc-show');
+            refreshBoxes();
+            renderHud();
+            if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+            lastT = 0;
+            requestFrame();
+        }
+
+        function refreshBoxes() {
             boxesEl.innerHTML = '';
             boxes.forEach((b) => {
                 const box = document.createElement('div');
                 box.className = 'mgc-tape-box';
-                const strip = document.createElement('i');
-                strip.style.background = b.color;
-                const txt = document.createElement('span');
-                txt.textContent = `${b.filled}/3`;
-                box.appendChild(strip);
-                box.appendChild(txt);
+                const dots = document.createElement('div');
+                dots.className = 'mgc-tape-box-dots';
+                for (let i = 0; i < 3; i += 1) {
+                    const dot = document.createElement('b');
+                    if (i < b.filled) dot.classList.add('on');
+                    dot.style.setProperty('--c', TAPE_COLORS[b.color % TAPE_COLORS.length]);
+                    dots.appendChild(dot);
+                }
+                box.style.borderColor = TAPE_COLORS[b.color % TAPE_COLORS.length];
+                box.appendChild(dots);
                 boxesEl.appendChild(box);
             });
+        }
+
+        function pullFromTray(color) {
+            const i = tray.indexOf(color);
+            if (i < 0) return false;
+            tray.splice(i, 1);
+            return true;
+        }
+
+        function renderHud() {
+            leftEl.textContent = String(left);
             trayEl.innerHTML = '';
             for (let i = 0; i < TAPE_TRAY; i += 1) {
                 const slot = document.createElement('div');
                 slot.className = 'mgc-tape-slot' + (tray[i] !== undefined ? ' on' : '');
                 if (tray[i] !== undefined) {
-                    const bar = document.createElement('i');
-                    bar.style.background = TAPE_COLORS[tray[i]];
-                    slot.appendChild(bar);
+                    const dot = document.createElement('i');
+                    dot.style.background = TAPE_COLORS[tray[i] % TAPE_COLORS.length];
+                    slot.appendChild(dot);
                 }
                 trayEl.appendChild(slot);
             }
-            lvEl.textContent = `${level}/${TAPE_LEVELS}`;
-            leftEl.textContent = String(left);
         }
 
-        function buildLevel() {
-            resize();
-            colorN = Math.min(TAPE_COLORS.length, 3 + Math.floor((level - 1) / 6));
-            const total = Math.min(36, 9 + level * 2);
-            const count = total - (total % 3);
-            const palette = [];
-            for (let g = 0; g < count / 3; g += 1) palette.push(g % colorN, g % colorN, g % colorN);
-            for (let i = palette.length - 1; i > 0; i -= 1) {
-                const j = randInt(i + 1);
-                const tmp = palette[i];
-                palette[i] = palette[j];
-                palette[j] = tmp;
-            }
-
-            const minSide = Math.min(cardW, cardH);
-            strips = [];
-            for (let i = 0; i < count; i += 1) {
-                const ang = [-1.0, -0.55, -0.15, 0.15, 0.55, 1.0][randInt(6)] + (Math.random() - 0.5) * 0.12;
-                const len = minSide * (0.52 + Math.random() * 0.36);
-                const th = 24 + randInt(9);
-                strips.push({
-                    x: cardX + cardW * (0.22 + Math.random() * 0.56),
-                    y: cardY + cardH * (0.2 + Math.random() * 0.6),
-                    len, th, ang,
-                    color: TAPE_COLORS[palette[i]],
-                    peel: 0,
-                    gone: false,
-                });
-            }
-            left = count;
-            tray = [];
-            boxes = [];
-            for (let i = 0; i < 3; i += 1) boxes.push({ color: pickColor(i), filled: 0 });
-            finished = false;
-            msgEl.classList.remove('mgc-show');
-            msgEl.textContent = '';
-            renderHud();
-            kick();
+        function toLocal(e) {
+            const rect = canvas.getBoundingClientRect();
+            return [
+                (e.clientX - rect.left) / (rect.width / LOGW),
+                (e.clientY - rect.top) / (rect.height / LOGH),
+            ];
         }
 
-        function local(t, px, py) {
-            const dx = px - t.x;
-            const dy = py - t.y;
-            const c = Math.cos(-t.ang);
-            const s = Math.sin(-t.ang);
-            return { x: dx * c - dy * s, y: dx * s + dy * c };
+        function segDist(px, py, a, b) {
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const L2 = dx * dx + dy * dy || 1;
+            let t = ((px - a[0]) * dx + (py - a[1]) * dy) / L2;
+            t = Math.max(0, Math.min(1, t));
+            return Math.hypot(px - (a[0] + dx * t), py - (a[1] + dy * t));
+        }
+
+        function stripEnds(t) {
+            const c = Math.cos(t.ang);
+            const s = Math.sin(t.ang);
+            const half = t.len / 2;
+            return [
+                [t.x - c * half, t.y - s * half],
+                [t.x + c * half, t.y + s * half],
+            ];
         }
 
         function hitAt(px, py) {
             for (let i = strips.length - 1; i >= 0; i -= 1) {
                 const t = strips[i];
                 if (t.gone || t.peeling) continue;
-                const p = local(t, px, py);
-                if (Math.abs(p.x) <= t.len / 2 && Math.abs(p.y) <= t.th / 2) return i;
+                const e = stripEnds(t);
+                if (segDist(px, py, e[0], e[1]) <= t.w / 2 + 5) return i;
             }
             return -1;
         }
 
         function canReachBox() {
-            return strips.some((t) => !t.gone && boxes.some((b) => b.color === t.color && b.filled < 3));
+            return strips.some((t) => !t.gone && !t.peeling && boxes.some((b) => b.color === t.color && b.filled < 3));
         }
 
-        function tick() {
-            let moving = false;
-            strips.forEach((t) => {
-                if (!t.peeling) return;
-                t.peel = Math.min(1, t.peel + 0.07);
-                if (t.peel >= 1) t.gone = true;
-                else moving = true;
-            });
-            if (!strips.some((t) => !t.gone)) finishLevel();
-            if (moving) kick();
+        function take(idx) {
+            const t = strips[idx];
+            if (!t || t.gone || t.peeling || finished) return;
+            t.peeling = true;
+            t.peel = 0.001;
+            left = strips.filter((x) => !x.gone && !x.peeling).length;
+            const boxIdx = boxes.findIndex((b) => b.color === t.color && b.filled < 3);
+            if (boxIdx >= 0) {
+                boxes[boxIdx].filled += 1;
+                if (boxes[boxIdx].filled >= 3) {
+                    boxes[boxIdx].filled = 0;
+                    boxes[boxIdx].color = pickColor();
+                    let guard = 0;
+                    while (boxes[boxIdx].filled < 3 && pullFromTray(boxes[boxIdx].color) && guard < 5) {
+                        boxes[boxIdx].filled += 1;
+                        guard += 1;
+                    }
+                }
+            } else {
+                tray.push(t.color);
+            }
+            renderHud();
+            refreshBoxes();
+            requestFrame();
+
+            if (tray.length >= TAPE_TRAY && !canReachBox()) {
+                finished = true;
+                setTimeout(() => {
+                    msgEl.innerHTML = '<span>暂存塞满了 🩹</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一次</button>';
+                    msgEl.classList.add('mgc-show');
+                }, 500);
+            }
         }
 
         function finishLevel() {
@@ -7388,44 +7345,165 @@
             }, 350);
         }
 
-        function take(idx) {
-            const t = strips[idx];
-            if (!t || t.gone || t.peeling) return;
-            t.peeling = true;
-            t.peel = 0.001;
-            left = strips.filter((x) => !x.gone && !x.peeling).length;
-            const boxIdx = boxes.findIndex((b) => b.color === t.color && b.filled < 3);
-            if (boxIdx >= 0) {
-                boxes[boxIdx].filled += 1;
-                if (boxes[boxIdx].filled >= 3) {
-                    boxes[boxIdx].filled = 0;
-                    boxes[boxIdx].color = pickColor(boxIdx);
-                    let guard = 0;
-                    while (boxes[boxIdx].filled < 3 && pullFromTray(boxes[boxIdx].color) && guard < 5) {
-                        boxes[boxIdx].filled += 1;
-                        guard += 1;
-                    }
-                }
-            } else {
-                tray.push(t.color);
-            }
-            refreshBoxes();
-            renderHud();
-            tick();
+        function requestFrame() {
+            if (rafId) return;
+            const loop = (ts) => {
+                rafId = 0;
+                const dt = lastT ? Math.min(40, ts - lastT) : 16;
+                lastT = ts;
+                tick(dt);
+                draw();
+                if (strips.some((t) => t.peeling && !t.gone)) rafId = requestAnimationFrame(loop);
+            };
+            rafId = requestAnimationFrame(loop);
+        }
 
-            if (tray.length >= TAPE_TRAY && !canReachBox()) {
-                finished = true;
-                setTimeout(() => {
-                    msgEl.innerHTML = '<span>暂存格塞满了 🩹</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一次</button>';
-                    msgEl.classList.add('mgc-show');
-                }, 600);
+        function tick(dt) {
+            strips.forEach((t) => {
+                if (!t.peeling || t.gone) return;
+                t.peel = Math.min(1, t.peel + dt / 650);
+                if (t.peel >= 1) t.gone = true;
+            });
+            if (!finished && !strips.some((t) => !t.gone)) {
+                left = 0;
+                renderHud();
+                finishLevel();
             }
+        }
+
+        function drawCardboardArt() {
+            const dark = (typeof effectiveTheme === 'function' ? effectiveTheme() : 'light') === 'dark';
+            const art = artPath();
+            ctx.save();
+            ctx.shadowColor = 'rgba(90,70,45,0.28)';
+            ctx.shadowBlur = 12;
+            ctx.shadowOffsetY = 8;
+            ctx.lineWidth = 7;
+            ctx.strokeStyle = dark ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.96)';
+            ctx.stroke(art);
+            ctx.restore();
+
+            ctx.save();
+            ctx.fillStyle = dark ? '#8a6339' : '#c9904f';
+            ctx.fill(art);
+            const grad = ctx.createLinearGradient(120, 100, 320, 480);
+            grad.addColorStop(0, dark ? 'rgba(255,220,180,0.2)' : 'rgba(255,240,214,0.5)');
+            grad.addColorStop(1, 'rgba(110,72,40,0.16)');
+            ctx.fillStyle = grad;
+            ctx.fill(art);
+
+            // 头发纹理
+            ctx.strokeStyle = dark ? 'rgba(0,0,0,0.25)' : 'rgba(120,80,45,0.45)';
+            ctx.lineWidth = 1.3;
+            for (let i = -5; i <= 5; i += 1) {
+                const x = 210 + i * 16;
+                ctx.beginPath();
+                ctx.moveTo(x, 108 + Math.abs(i) * 4);
+                ctx.quadraticCurveTo(x + i * 2, 132, x + i * 3, 158);
+                ctx.stroke();
+            }
+            // 五官
+            ctx.strokeStyle = dark ? 'rgba(255,240,225,0.75)' : 'rgba(110,72,40,0.75)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(170, 252); ctx.quadraticCurveTo(182, 240, 194, 252);
+            ctx.moveTo(226, 252); ctx.quadraticCurveTo(238, 240, 250, 252);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(210, 262); ctx.lineTo(206, 286); ctx.quadraticCurveTo(200, 292, 208, 292);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(192, 308); ctx.quadraticCurveTo(210, 320, 228, 308);
+            ctx.stroke();
+            // 眉毛
+            ctx.beginPath();
+            ctx.moveTo(168, 232); ctx.quadraticCurveTo(182, 224, 196, 230);
+            ctx.moveTo(224, 230); ctx.quadraticCurveTo(238, 224, 252, 232);
+            ctx.stroke();
+
+            // 脸部剪裁虚线
+            ctx.setLineDash([5, 6]);
+            ctx.strokeStyle = dark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.55)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(210, 330); ctx.lineTo(210, 372);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+        }
+
+        function traceTape(t, visible) {
+            const c = Math.cos(t.ang);
+            const s = Math.sin(t.ang);
+            const half = t.len / 2;
+            const from = -half + t.len * visible;
+            const a = [t.x + c * from, t.y + s * from];
+            const b = [t.x + c * half, t.y + s * half];
+            ctx.beginPath();
+            ctx.moveTo(a[0] - s * t.w / 2, a[1] + c * t.w / 2);
+            ctx.lineTo(b[0] - s * t.w / 2, b[1] + c * t.w / 2);
+            ctx.quadraticCurveTo(b[0], b[1], b[0] + s * t.w / 2, b[1] - c * t.w / 2);
+            ctx.lineTo(a[0] + s * t.w / 2, a[1] - c * t.w / 2);
+            ctx.closePath();
+            return a;
+        }
+
+        function drawStrip(t) {
+            if (t.gone) return;
+            const col = TAPE_COLORS[t.color % TAPE_COLORS.length];
+            const visible = t.peeling ? 1 - t.peel : 1;
+            if (visible <= 0.02) return;
+            ctx.save();
+            ctx.translate(t.x, t.y);
+            ctx.rotate(t.ang);
+            const half = t.len / 2;
+            const leftX = -half + t.len * (1 - visible);
+            ctx.fillStyle = 'rgba(70,50,35,0.2)';
+            ctx.beginPath();
+            ctx.roundRect(leftX + 1, -t.w / 2 + 2, t.len * visible, t.w, 5);
+            ctx.fill();
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.roundRect(leftX, -t.w / 2, t.len * visible, t.w, 5);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.42)';
+            ctx.beginPath();
+            ctx.roundRect(leftX + 3, -t.w / 2 + 3, Math.max(0, t.len * visible - 6), t.w / 3, 3);
+            ctx.fill();
+            if (t.peeling) {
+                ctx.fillStyle = col;
+                ctx.beginPath();
+                ctx.arc(leftX, 0, t.w / 2 + 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(0,0,0,0.25)';
+                ctx.beginPath();
+                ctx.arc(leftX - 2, -1, t.w / 3.4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        function draw() {
+            const dark = (typeof effectiveTheme === 'function' ? effectiveTheme() : 'light') === 'dark';
+            ctx.clearRect(0, 0, LOGW, LOGH);
+            const bg = ctx.createLinearGradient(0, 0, 0, LOGH);
+            bg.addColorStop(0, dark ? '#242c38' : '#dfeaf6');
+            bg.addColorStop(1, dark ? '#181e27' : '#cddfef');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, LOGW, LOGH);
+
+            drawCardboardArt();
+
+            ctx.save();
+            ctx.clip(artPath());
+            strips.forEach(drawStrip);
+            ctx.restore();
         }
 
         canvas.addEventListener('pointerdown', (e) => {
             if (finished) return;
-            const rect = canvas.getBoundingClientRect();
-            const idx = hitAt(e.clientX - rect.left, e.clientY - rect.top);
+            const [x, y] = toLocal(e);
+            const idx = hitAt(x, y);
             if (idx >= 0) take(idx);
         });
 
@@ -7437,17 +7515,29 @@
                 level = Math.min(TAPE_LEVELS, level + 1);
                 LS.set('tapeLevel', level);
             }
-            buildLevel();
+            start();
         });
 
-        view.querySelector('[data-role="new"]').addEventListener('click', buildLevel);
+        view.querySelector('[data-role="new"]').addEventListener('click', start);
         if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(wrapEl);
+        start();
+        setTimeout(resize, 60);
 
-        buildLevel();
-        if (window.__MGC_DEBUG) window.__tape = { get strips() { return strips; }, get boxes() { return boxes; }, get tray() { return tray; }, get left() { return left; }, take };
+        if (window.__MGC_DEBUG) {
+            window.__tape = {
+                get strips() { return strips; },
+                get boxes() { return boxes; },
+                get tray() { return tray; },
+                get left() { return left; },
+                take,
+                hitAt,
+                LOGW,
+                LOGH,
+            };
+        }
 
         return {
-            activate() { resize(); kick(); },
+            activate() { resize(); },
             deactivate() { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } },
             onKey() { return false; },
         };
@@ -7689,7 +7779,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.4';
+    const MG_VER = '1.13.6';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {

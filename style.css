@@ -2664,3 +2664,10 @@
 /* 毛线团线轴行 */
 
 
+
+/* 撕胶带：盒子带三点 */
+.mgc-tape-box { gap: 8px; padding: 4px 9px; border-radius: 999px; }
+.mgc-tape-box i { width: 18px; height: 18px; border-radius: 50%; }
+.mgc-tape-box-dots { display: flex; gap: 3px; }
+.mgc-tape-box-dots b { width: 6px; height: 6px; border-radius: 50%; background: rgba(0, 0, 0, 0.12); }
+.mgc-tape-box-dots b.on { background: var(--c, #333); }
