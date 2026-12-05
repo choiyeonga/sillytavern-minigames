@@ -6310,7 +6310,7 @@
             const r = (n >> 16) & 255;
             const g2 = (n >> 8) & 255;
             const b2 = n & 255;
-            const mix = (v) => Math.round(v + (255 - v) * 0.26);
+            const mix = (v) => Math.round(v + (255 - v) * 0.12);
             return '#' + [mix(r), mix(g2), mix(b2)].map((v) => v.toString(16).padStart(2, '0')).join('');
         }
 
@@ -6328,8 +6328,10 @@
                 dots.className = 'mgc-screw-box-dots';
                 for (let d = 0; d < 3; d += 1) {
                     const dot = document.createElement('b');
-                    if (d < b.filled) dot.classList.add('on');
-                    dot.style.background = shownColor(SCREW_COLORS[b.color % SCREW_COLORS.length].c);
+                    if (d < b.filled) {
+                        dot.classList.add('on');
+                        dot.style.background = shownColor(SCREW_COLORS[b.color % SCREW_COLORS.length].c);
+                    }
                     dots.appendChild(dot);
                 }
                 box.appendChild(dots);
@@ -9655,7 +9657,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.31';
+    const MG_VER = '1.13.32';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
