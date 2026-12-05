@@ -6009,12 +6009,7 @@
             const vx = -px;
             const vy = -py;
             if (Math.hypot(vx, vy) < 1.5) return 0;
-            let a = Math.atan2(vx, vy);
-            const cur = p.hangCur || 0;
-            // 走最短的一圈，避免绕远路翻跟头
-            if (a - cur > Math.PI) a -= Math.PI * 2;
-            else if (cur - a > Math.PI) a += Math.PI * 2;
-            return a;
+            return Math.atan2(vx, vy);
         }
 
         function hangAngle(p) {
@@ -6100,14 +6095,35 @@
 
         function step(dt) {
             let moving = false;
+            const dtsec = Math.min(0.05, dt / 1000);
             panels.forEach((p) => {
                 const target = hangTarget(p);
                 const cur = p.hangCur || 0;
-                if (Math.abs(target - cur) > 0.004) {
-                    p.hangCur = cur + (target - cur) * Math.min(1, dt / 90);
-                    moving = true;
-                } else if (target !== cur) {
-                    p.hangCur = target;
+                const single = aliveScrews(p).length === 1 && !p.falling && !p.gone;
+                if (single) {
+                    /* 钟摆：绕着钉子这颗支点带角速度摆过去，会过冲、回摆、慢慢停，
+                       再叠一点极轻微的气流扰动，让它一直轻轻荡着。
+                       target 只是 atan2 的原始值，可能和当前角差整整一圈，
+                       所以先把它接成离当前最近的等价角，避免在半圈处卡住 */
+                    p.hangVel = p.hangVel || 0;
+                    p.hangPhase = (p.hangPhase || 0) + dtsec;
+                    let turn = target - cur;
+                    turn = ((turn + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+                    const gust = Math.sin(p.hangPhase * 0.95) * 0.055 + Math.sin(p.hangPhase * 0.47 + 0.9) * 0.030;
+                    const delta = turn + gust;
+                    const damp = 1.32 + Math.min(2.4, Math.abs(delta) * 4.0);
+                    const acc = -5.2 * Math.tanh(delta * 1.6) - damp * p.hangVel;
+                    p.hangVel = Math.max(-2.1, Math.min(2.1, p.hangVel + acc * dtsec));
+                    p.hangCur = cur + p.hangVel * dtsec;
+                    if (Math.abs(p.hangVel) > 0.002 || Math.abs(delta) > 0.002) moving = true;
+                } else {
+                    p.hangVel = 0;
+                    if (Math.abs(target - cur) > 0.004) {
+                        p.hangCur = cur + (target - cur) * Math.min(1, dt / 90);
+                        moving = true;
+                    } else if (target !== cur) {
+                        p.hangCur = target;
+                    }
                 }
                 if (p.falling) {
                     p.vy = (p.vy || 0) + 900 * (dt / 1000);
@@ -6393,6 +6409,8 @@
                         a: ang,
                         va: 0,
                         hangCur: 0,
+                        hangVel: 0,
+                        hangPhase: (i % 7) * 0.9,
                         hangDir: i % 2 ? 1 : -1,
                         tint: randInt(SCREW_TINTS.length),
                         pts: screwShape(shape, w, h),
@@ -6629,7 +6647,7 @@
                 }),
                 hangs: () => panels.filter((p) => !p.falling && aliveScrews(p).length === 1).map((p) => {
                     const s = aliveScrews(p)[0];
-                    return { x: p.x, y: p.y, a: p.a, cur: p.hangCur, t: hangTarget(p), lx: s.lx, ly: s.ly, w: p.w, h: p.h };
+                    return { x: p.x, y: p.y, a: p.a, cur: p.hangCur, t: hangTarget(p), vel: p.hangVel || 0, ph: p.hangPhase || 0, lx: s.lx, ly: s.ly, w: p.w, h: p.h };
                 }),
                 info: () => ({
                     left,
@@ -9581,7 +9599,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.25';
+    const MG_VER = '1.13.26';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
