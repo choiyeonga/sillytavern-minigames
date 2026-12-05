@@ -1467,7 +1467,7 @@
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
                 <div class="mgc-t1010-tray" data-role="tray"></div>
-                <p class="mgc-tip">先点下面三个方块里的一个选中它，再点棋盘上要放的格子（方块以点到的那格为左上角）。整行或整列填满就会消除。</p>
+                <p class="mgc-tip">三块轮流拖上去（也可以先点下方块、再点棋盘落位）；方块以点到的那格为中心，拖到边上会自动往回收、不会越界。整行或整列填满就消除。</p>
             </div>`;
 
         const wrapEl = view.querySelector('[data-role="wrap"]');
@@ -1770,22 +1770,26 @@
         function cellAt(clientX, clientY) {
             const b = boardEl.getBoundingClientRect();
             const step = cell + 2;
+            const slack = cell;
             const x = clientX - b.left - 3;
             const y = clientY - b.top - 3;
-            if (x < 0 || y < 0) return null;
-            const cc = Math.floor(x / step);
-            const rr = Math.floor(y / step);
-            if (cc < 0 || cc >= SIZE || rr < 0 || rr >= SIZE) return null;
+            if (x < -slack || y < -slack) return null;
+            if (x > SIZE * step + slack || y > SIZE * step + slack) return null;
+            const cc = Math.max(0, Math.min(SIZE - 1, Math.floor(x / step)));
+            const rr = Math.max(0, Math.min(SIZE - 1, Math.floor(y / step)));
             return { r: rr, c: cc };
         }
 
         function anchorFor(p, at) {
             const b = shapeBounds(p.shape);
+            const gr = Math.floor((b.rows - 1) / 2);
+            const gc = Math.floor((b.cols - 1) / 2);
             return {
-                r0: at.r - Math.floor((b.rows - 1) / 2),
-                c0: at.c - Math.floor((b.cols - 1) / 2),
+                r0: Math.max(0, Math.min(SIZE - b.rows, at.r - gr)),
+                c0: Math.max(0, Math.min(SIZE - b.cols, at.c - gc)),
             };
         }
+
 
         function showPreview(p, at) {
             clearPreview();
@@ -1863,7 +1867,12 @@
             }
             const r = Number(c.dataset.r);
             const col = Number(c.dataset.c);
-            place(sel, r, col);
+            const p = tray[sel];
+            if (!p) return;
+            const b = shapeBounds(p.shape);
+            const r0 = Math.max(0, Math.min(SIZE - b.rows, r - Math.floor((b.rows - 1) / 2)));
+            const c0 = Math.max(0, Math.min(SIZE - b.cols, col - Math.floor((b.cols - 1) / 2)));
+            place(sel, r0, c0);
         });
 
         msgEl.addEventListener('click', (e) => {
@@ -9572,7 +9581,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.22';
+    const MG_VER = '1.13.25';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
