@@ -5858,14 +5858,14 @@
 
     const SCREW_LEVELS = 30;
     const SCREW_COLORS = [
-        { name: '玫', c: '#d4738c', deep: '#a94e69' },
-        { name: '紫', c: '#9589d0', deep: '#6a5ca8' },
-        { name: '蓝', c: '#77a6c9', deep: '#4b7a9c' },
-        { name: '绿', c: '#7fb897', deep: '#4f8567' },
-        { name: '橙', c: '#d0a077', deep: '#9c6c46' },
-        { name: '青', c: '#84b6b0', deep: '#4f8b84' },
-        { name: '赭', c: '#c07f75', deep: '#8f564e' },
-        { name: '灰', c: '#9aa1a9', deep: '#6d747c' },
+        { name: '玫红', c: '#cf6a80', deep: '#a13f56' },
+        { name: '橙', c: '#d68a52', deep: '#a8632f' },
+        { name: '黄', c: '#c9a845', deep: '#9c7c25' },
+        { name: '绿', c: '#69a86d', deep: '#467a4a' },
+        { name: '青', c: '#4f9e97', deep: '#2f746e' },
+        { name: '蓝', c: '#5c8ac4', deep: '#3b6393' },
+        { name: '紫', c: '#8e74c4', deep: '#634da0' },
+        { name: '灰', c: '#8b9199', deep: '#646a72' },
     ];
     const SCREW_TINTS = [
         ['rgba(188,178,230,.34)', 'rgba(166,152,214,.18)'],
@@ -6000,6 +6000,8 @@
         }
 
         /* 只剩一颗螺丝时，板子绕它转，让重心落到支点正下方（按重力算，不是固定的左右） */
+        let clock = 0;
+
         function hangTarget(p) {
             const list = aliveScrews(p);
             if (list.length !== 1 || p.falling || p.gone) return 0;
@@ -6013,7 +6015,7 @@
         }
 
         function hangAngle(p) {
-            return p.hangCur || 0;
+            return (p.hangCur || 0) + (p.hangSwing || 0);
         }
 
         /* 螺丝坐标必须跟板子的“已渲染坐标系”一致：挂起时板心已移到 tx/ty、角度是 drawA，
@@ -6033,7 +6035,7 @@
             p.drawA = p.a + (p.va || 0);
             p.pivot = null;
             const list = aliveScrews(p);
-            if (!a || list.length !== 1) return;
+            if (list.length !== 1) return;
             const single = list[0];
             const px = p.x + single.lx * Math.cos(p.a) - single.ly * Math.sin(p.a);
             const py = p.y + single.lx * Math.sin(p.a) + single.ly * Math.cos(p.a);
@@ -6096,28 +6098,32 @@
         function step(dt) {
             let moving = false;
             const dtsec = Math.min(0.05, dt / 1000);
+            clock += dtsec;
             panels.forEach((p) => {
                 const target = hangTarget(p);
                 const cur = p.hangCur || 0;
                 const single = aliveScrews(p).length === 1 && !p.falling && !p.gone;
                 if (single) {
-                    /* 钟摆：绕着钉子这颗支点带角速度摆过去，会过冲、回摆、慢慢停，
-                       再叠一点极轻微的气流扰动，让它一直轻轻荡着。
-                       target 只是 atan2 的原始值，可能和当前角差整整一圈，
-                       所以先把它接成离当前最近的等价角，避免在半圈处卡住 */
-                    p.hangVel = p.hangVel || 0;
-                    p.hangPhase = (p.hangPhase || 0) + dtsec;
+                    /* 一条细线吊着板子：先平滑地转到「重心落在钉子正下方」，
+                       再叠一层摆动 —— 刚挂下来时带余震（慢慢衰减），
+                       之后一直有很轻的气流晃，看起来是一荡一荡的 */
                     let turn = target - cur;
                     turn = ((turn + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-                    const gust = Math.sin(p.hangPhase * 0.95) * 0.055 + Math.sin(p.hangPhase * 0.47 + 0.9) * 0.030;
-                    const delta = turn + gust;
-                    const damp = 1.32 + Math.min(2.4, Math.abs(delta) * 4.0);
-                    const acc = -5.2 * Math.tanh(delta * 1.6) - damp * p.hangVel;
-                    p.hangVel = Math.max(-2.1, Math.min(2.1, p.hangVel + acc * dtsec));
-                    p.hangCur = cur + p.hangVel * dtsec;
-                    if (Math.abs(p.hangVel) > 0.002 || Math.abs(delta) > 0.002) moving = true;
+                    p.hangCur = cur + turn * Math.min(1, dt / 150);
+                    if (!p.hangWasSingle) {
+                        p.hangWasSingle = true;
+                        p.hangSince = clock;
+                    }
+                    const since = clock - (p.hangSince || 0);
+                    const phase = p.hangPhase || 0;
+                    p.hangSwing = 0.26 * Math.exp(-1.7 * since) * Math.sin(2.6 * since)
+                        + 0.050 * Math.sin(0.9 * clock + phase)
+                        + 0.026 * Math.sin(0.47 * clock + phase * 1.7);
+                    moving = true;
                 } else {
+                    p.hangWasSingle = false;
                     p.hangVel = 0;
+                    p.hangSwing = 0;
                     if (Math.abs(target - cur) > 0.004) {
                         p.hangCur = cur + (target - cur) * Math.min(1, dt / 90);
                         moving = true;
@@ -6125,7 +6131,7 @@
                         p.hangCur = target;
                     }
                 }
-                if (p.falling) {
+            if (p.falling) {
                     p.vy = (p.vy || 0) + 900 * (dt / 1000);
                     p.y += p.vy * (dt / 1000);
                     p.va = (p.va || 0) + (p.spin || 0) * (dt / 1000);
@@ -6409,7 +6415,6 @@
                         a: ang,
                         va: 0,
                         hangCur: 0,
-                        hangVel: 0,
                         hangPhase: (i % 7) * 0.9,
                         hangDir: i % 2 ? 1 : -1,
                         tint: randInt(SCREW_TINTS.length),
@@ -6647,7 +6652,7 @@
                 }),
                 hangs: () => panels.filter((p) => !p.falling && aliveScrews(p).length === 1).map((p) => {
                     const s = aliveScrews(p)[0];
-                    return { x: p.x, y: p.y, a: p.a, cur: p.hangCur, t: hangTarget(p), vel: p.hangVel || 0, ph: p.hangPhase || 0, lx: s.lx, ly: s.ly, w: p.w, h: p.h };
+                    return { x: p.x, y: p.y, a: p.a, cur: p.hangCur, drawA: p.drawA, t: hangTarget(p), vel: p.hangVel || 0, ph: p.hangPhase || 0, lx: s.lx, ly: s.ly, w: p.w, h: p.h };
                 }),
                 info: () => ({
                     left,
@@ -9599,7 +9604,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.26';
+    const MG_VER = '1.13.27';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
