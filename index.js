@@ -5917,11 +5917,11 @@
                     <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
                 </div>
                 <div class="mgc-screw-boxes" data-role="boxes"></div>
+                <div class="mgc-screw-tray" data-role="tray"></div>
                 <div class="mgc-screw-stage" data-role="stage">
                     <canvas data-role="canvas"></canvas>
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
-                <div class="mgc-screw-tray" data-role="tray"></div>
             </div>`;
 
         const LOGW = 420;
@@ -6159,27 +6159,24 @@
                         p.hangSwing = 0;
                     }
                     const target = Math.PI / 2 - Math.atan2(-s.ly, -s.lx);
-                    if (!p.hangSettled) {
-                        /* 原版那种“阻尼修正”：速度被目标差反复拉回，甩几下再停 */
-                        const delta = normAngle(p.hangAbs - target);
-                        p.hangVel = (p.hangVel - delta * 0.020 * n) * Math.pow(0.86, n);
-                        p.hangAbs += p.hangVel * n;
-                        if ((Math.abs(delta) < 0.02 && Math.abs(p.hangVel) < 0.02)
-                            || (clock - p.hangSince > 2.6 && Math.abs(delta) < 0.12)) {
-                            p.hangAbs = target;
-                            p.hangVel = 0;
-                            p.hangSettled = true;
-                            p.hangHold = clock;
-                        }
-                    } else {
-                        /* 垂到位以后一直一荡一荡：刚落下来甩得大，之后收小但不停 */
-                        const after = clock - (p.hangHold || clock);
-                        const ph = (p.hangPhase || 0);
-                        p.hangSwing = 0.30 * Math.exp(-2.1 * after) * Math.sin(3.1 * after)
-                            + 0.105 * Math.sin(0.72 * clock + ph)
-                            + 0.048 * Math.sin(0.39 * clock + ph * 1.7);
-                        p.hangAbs = target + p.hangSwing;
+                    if (p.hangPhase === undefined) p.hangPhase = Math.random() * 6.28;
+                    const after = clock - (p.hangSince || clock);
+                    /* 晃动幅度从 0 慢慢长起来，不会再出现“到位那一帧突然一抖” */
+                    const ramp = 1 - Math.exp(-after / 1.1);
+                    p.hangSwing = ramp * (0.20 * Math.sin(1.06 * after + p.hangPhase)
+                        + 0.062 * Math.sin(0.47 * after + p.hangPhase * 1.7));
+                    const tgt = target + p.hangSwing;
+                    /* 二阶阻尼弹簧：一直被目标牵着、自己带惯性，永远一荡一荡不停；
+                       固定 6ms 小步积分，掉帧时也不会积错导致卡顿 */
+                    let remain = Math.max(0, Math.min(0.05, dt / 1000));
+                    while (remain > 1e-5) {
+                        const h = Math.min(0.006, remain);
+                        remain -= h;
+                        const acc = -9.0 * (p.hangAbs - tgt) - 5.2 * p.hangVel;
+                        p.hangVel += acc * h;
+                        p.hangAbs += p.hangVel * h;
                     }
+                    p.hangSettled = Math.abs(p.hangAbs - target) < 0.04 && Math.abs(p.hangVel) < 0.35;
                     const a2 = p.hangAbs;
                     p.tx = p.hangPivot.x - (s.lx * Math.cos(a2) - s.ly * Math.sin(a2));
                     p.ty = p.hangPivot.y - (s.lx * Math.sin(a2) + s.ly * Math.cos(a2));
@@ -6714,26 +6711,36 @@
             }
         }
 
-        canvas.addEventListener('pointerdown', (e) => {
-            if (finished) return;
-            const rect = canvas.getBoundingClientRect();
-            const x = (e.clientX - rect.left) / scale;
-            const y = (e.clientY - rect.top) / scale;
-            let hit = null;
-            let blocked = false;
-            let best = 999;
-            panels.forEach((p) => {
+        function hitTest(x, y) {
+            /* 命中判定：先看“哪块板压在上面”，上层的螺丝优先；
+               同层才比离手指的远近。之前只看最近距离，
+               上下两块板的螺丝挨得近时会拧到被压在下面那块，那块就只剩一颗垂下来了 */
+            const cands = [];
+            panels.forEach((p, idx) => {
                 if (p.gone || p.falling) return;
                 p.screws.forEach((s) => {
                     if (s.gone) return;
                     const w = worldOf(p, s);
                     const d = Math.hypot(w.x - x, w.y - y);
-                    if (d < 26) {
-                        if (covered(p, s)) { if (d < best) blocked = true; return; }
-                        if (d < best) { best = d; hit = { p, s }; blocked = false; }
-                    }
+                    if (d < 20) cands.push({ p, s, d, idx, blocked: covered(p, s) });
                 });
             });
+            const freeHit = cands.filter((c) => !c.blocked).sort((a, b) => (b.idx - a.idx) || (a.d - b.d))[0];
+            return {
+                hit: freeHit ? { p: freeHit.p, s: freeHit.s } : null,
+                blocked: !freeHit && cands.length > 0,
+                cands: cands.map((c) => ({ idx: c.idx, d: Math.round(c.d * 10) / 10, blocked: c.blocked })),
+            };
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (finished) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) / scale;
+            const y = (e.clientY - rect.top) / scale;
+            const res = hitTest(x, y);
+            const hit = res.hit;
+            const blocked = res.blocked;
             if (hit) take(hit.p, hit.s);
             else if (blocked) {
                 msgEl.textContent = '这颗被上面的板子压住了，先拧露出来的';
@@ -6765,6 +6772,15 @@
         buildLevel();
         if (window.__MGC_DEBUG) {
             window.__screw = {
+                probe: (x, y) => hitTest(x, y),
+                plates: () => panels.map((p, i) => ({
+                    i,
+                    hang: !!p.hangPivot,
+                    gone: !!p.gone,
+                    falling: !!p.falling,
+                    n: aliveScrews(p).length,
+                    pts: aliveScrews(p).map((s) => worldOf(p, s)),
+                })),
                 pivots: () => panels.filter((p) => p.pivot && !p.falling).map((p) => {
                     const s = aliveScrews(p)[0];
                     const w = worldOf(p, s);
@@ -7406,6 +7422,22 @@
             </div>`;
 
         const ICONS = ['🍎', '🍋', '🍇', '🍉', '🍑', '🥝', '🍊', '🍓', '🥥', '🌰', '🍄', '🫐'];
+        /* 牌面图案：直接照搬参考仓库的原版图标（内联成 data URI，不额外带图片文件） */
+        const UY_ART = [
+            'data:image/webp;base64,UklGRqAFAABXRUJQVlA4IJQFAAAQGQCdASpIAEgAPmEij0UkIaEXDo4AQAYEtgBi/kwy7ypsH/PZ+u6W3ij9J79APUh+yv6zdiD0AP8d/lesz9ADyx/2v+Cj9u/2y9oesTcyPt+SAS1v07xH+d/5je2sucSmkjmZeQD6j9g1i+HG385ktneZTygTeBFs3mLwDCAAI3Ov316/A/RvYtq7HV73N06sGMM731w7JVCz2dpIbVUgtM+gzAg7yu9+uruiIOah2bg1/4YAgHCC6A7HZEjHcmy2ZfEpst0LvpRdFCtM0arQAAD+x1Nu5sPDDOb//WLn/1i5/9Yuf9UhCPPVxIRgRY+dlFKE2d0gzxVtpMdk/Lw5b+p4+1DESddof33c53Vn+mwvKG3PGyUPczWYvuhAUYbjtsiPX0tDOKYUyQNAVwrCS7fZ8/1kNzzqplpua8TaZ/3c5mZBl5hBwRwW/I72AQlrV/vPvVGeQKcJpIah8KrzyqAHpMfzWt7xesqXAqKEm1gBrZS4BMZcQ1u71dIcLcwVGs5wIsZakpPOcxtsc3e5kHz1abjKwmKo17SnpLvX9LTyq1qOw5GIaMY9G0urD2Y44tFr71tJ8Eo/6V52NpzE7bKbRiDVtUijFksWKfEKlpsH7Z4+8Fq6NUcQ18nyyyNTHzB/FZIdBLwnH5fmJhfCkWoChS+p3jPJ2G+cicnIA8gxoBLgDn6BhuFp95acW/3BmiR9eDsJsAy7gG0ZDZK+zBoTG37caO0CrZZWeMwKmqd4EH/8wmH1RA1jG2I5et4ha4h3G+YvYX7X3z6sz4ejAp9w5rqjyVSDvBIwXyPYdd5d9/JnJDhobUc/AAbv5MJLC7QLfOATh4UdLqawX4FUfhfWnCVASDqOVVCQj8XNQWUGQGFs1ej6/6hq8vkdUoB+Ee3Xjm6p++8Sa7ciQK/gI/aBDZ20ssG1tR/xGV+q0ydVey1VWvcIzasF0D5PwvN3UrfJ3zYZxLp411phExUQ4obXbf8LOGPVCrf6MpRXKeFrDGYURXBA9ISIC/wnAaR8b6//+arpTpAqvc6c88vUX/l9/5t8DfkaYsPv+1TPItl0sPqYNd1RnYi+q/+R8zOit2/dkxBC7wB5KeJx+XxW9Jepd/szmb6SG3sR7Ifr8qZJYBlYa47W1vZhqjk3+wXHg+Dpt7+J5V+6qTQvi9oSI177/gzI279v9K7z5ejDAChqUt4/4juzb3/ewJx/Y8AbRYKlj5NaZV/v+XV/Tn5/a7fvcwm+OjtvN+jAMf1HR66r+FRrnrTstZetsmaGEjaghKA4COJ3t05/UrcSOS4/Beu7rqTcqPUebH4UUt9enUqLuT5IblRlIjwX3hU1g9QP6u57ZQczmD80571wnS1NopkLwok3Np6yac1AWORCoUVfSurZU4aZ2bGFTtzhqpj7V+Ir3Angz2vz0gf/6jWPEPbbggMBV3vHiPWIXdJtKpEVmsJXCqz5zdTrg/cW6b41cqnE3HcAByZ+h//NRHpiKlJkYk7LKjrbjzGxNCXjNyRdLksneZTmsHmXe/0TFUqM+x6mf4UDW26WJD257Ae6ZFDM/s4bf7dVKzPQ/tGtVlnJrjL4cEkGvDZ83ouVkRPa8bWvRmaFbJXbNWANBE2r0RB1jW0FKTHUZqwe3szk8RygSnu5oc4v/BmH42RP77Nlg07bmpOrUQR3uy1BN37YMQnOH8C5X4MHfbqywPF362hX5T5g/LE3bCTY/FPEFDsgX0ZgSl5JEyAbTA4b3mwfztQlbU9xrhD8OLOO/uSFYHAm4b5Sl8UsIrCXbbLvA1XhzrJGypijkCkOoi4OXKnT1U230FDou/n3PovDX9946y1CjhW2Ajm23cEy8YcxQzk+nz+h/5nY0HzFNB4gwLfkjTJBvbnj/FOOntQHHdaqYAG0AAA=',
+            'data:image/webp;base64,UklGRuIEAABXRUJQVlA4INYEAACwGACdASpIAEgAPmEokEUkIqGVyq68QAYEtgBgbIAdWFgXoH5Afjl8uVafvfEeoB7PcYn6Me5b8zf7nfAeYD9Y/Vo9A/oAf0n/VdYj6AHly+yN+5/7ae+ZdmHhOGf2JRiKprue1BkLUpzcM0lTVWMeCz/PkD5JAEkmYt714pyvNqmGAbX78X/Fzon5bLiA91UgQTs8K4GgWP/KWeoB8Foplj8dCPb4MbAPhIApDL8FLer/rnOTu1Sl2MzivPkoVV7f/P0ZYfA/8GiLPvhgAAD+8BTA/TCOqk+7X/racStV0g9Rd2V3+IIEvKyCdIr0TCkHY66WbMs4gPiIPIEmx5mRLzDoeXgGC8T9kHBCpC6To0ncY6F8UTu5je0BVJIV5MUeLzpg7fOmUWFdMdJ3Ovkx8M6uOwHO8l/fBkUPiS9yIa1wost7HI6HMJSoUyj1iDihY/ot3B10fIUfdIFbIZ2+sKKNBV3lUbFhbzKZUDM9HotzsgrAIqn8zKYVMudOTRUwDmXiu/gOE6oadt99meBtHYTpBY6wn7Z7ctkaCyH3FexyOWzzCsU3dT7APkMTjdnOtOpZvcfKrtxGsbdM0FhGau1OStm8Tt+QnF6Aa221ZKeJ8qLrG/e+/3cjb4pJlh0v4ynQ5cIjUmiRkjU5RyuhNceZXr7BHP2YDKueohR1X8wxmEZrZ8ra+Y7wFub+hNGtpC7MB2pbnU3Nl4jA8UwAn5k2TLo0gfq+ASE5ka5hYH5C1nR6N2rI8VCvfc8BZqGauCHuoqObuabR7gj3ZeWkG6B5MStaOgMRF7MQheYnxvamRumYyfw/4WMK70nfkuFm6C9aUGbh8wpkHg+1BpbOzjp35UqBcYt+nCPpvakHtn1U3H5J7MD9U5d1/USpP/7/8Ff8HgPokYpY/F8Vd/wmCKkJu/Av3XtwkBNF+Ij9Za6C8uj/pjeOjye6tYQdRHbs2DKVvdUNhRyrA1but1igSjsPGoRYV+0Hf+x1QBD9tJmkGQVJxP7r/6j7kd+m0eXTlg8+FajR3zv3ma7Fj/2d6D5rdspcfgTV0D15ejd+3yYj38P+uF8Zb6xf8W1s3Xs6KXBVzxWqOAVwejNc0VVAOAhEy1vI2hAdOXo0c0Vqwo0t2UqrM9QYobAw4H/4ag8uZBCtun5a+kYKGvqqdUX8AlQ+JOO2pPOhh1+LUuSCOMuY5nHu/VtglndLiQcviATZKZVwtil2tPZbsHRumC27nb5+w0nTik0uwGSEua2ZuUjtD4pdwu3iF6+43Q2KKGD/GHTfBb6YlF53kkGPOgfIaIKMg+Ph7FP1UPslAehjegDt9PhaBNzC7IRUEuWEDBGTtUy3P3VqFrHaN8lljpDsaMY0k5XHuQqr11aN3l5cJs6yXgcmw6Wb3Urnv8MaHNt49LyJpq++EcRpNfcBEYLFiu87yVn2jibpO5epE9hfIG5Sg/Q+rXTz+bkL9TlFdnPH8cB1GQrSMF9YQwRrozPNUs5csR+jp+uH6PGCTyatg5iShQ0N7xiI7N2neQJv0ffjXZQIoBbIQiUhkcVmWX7zD38rWES7haxHbM4GUBtR+yaaTLKb1FEK6gaUA209xNKXsTqQME0cVZN8qu59OYQxmWBUSzltPecFIZ7nnLsU0mlpykAAAA==',
+            'data:image/webp;base64,UklGRk4DAABXRUJQVlA4IEIDAADwEACdASpIAEgAPmEskkakIqGhJ7VbWIAMCWQAyA0/OsYsXVV9RviV9LPzAdCv0AP7n/o+sP9ADy2fZA/bOY15Yf7xxIrhekvmaeNz6Z9Ewpz+BHqtjgVdPXvTo65f+O+DCcR/owRT2QMFNAsHkg5rgpW3eYWjfuiQWeg2tdjNmq4KNRVz+QWdnalZD41FgAAA/v7/RiXS9zkP4nxfqVe3f4dwp+VYqYUkx5PIdzn/mT/WIy9XqsqofPeZsz/KlVQdY7yevcUZ+bx2DCZvbO0Ppvu74AGTqJK9ptCnzS2EAv46XxKCJH32tx5XYzGHZ/1H/W2LPRn8DDKsY1zZaE+DILFmLEB7DjsszSVgGKOdbBr93+B1hbnf6HyQRQveVtG77xntjFaiYJCJufLWhNjr8FAq7g4PNyx0DNngkzwQacsu/BWrQHgqQOwsjHDOQ0AABmGNcEq+AfiHm4g88H9+1eAcnR8merT3kZQutAOiPFW5MOYBenZ0Ly6O7scVMfpyoIX54H6A69gMx64QGrjmq/z/wUDhiwF/wl2n+P+TKd1p/HbjbCmDxPbrXVM5P79fld7MbsUh0NDeiTVOLRmDqaB9wDFLSHe0TNaOkdJ8MAIUWttrmgIEwJ/za8uMdNmZ/y3PHOROl/VPwZi6VULp3bnL+7i2D4mSrBA666y+geE7kwJxoQE84vA1yO8vxhb5INzD9Sy+d9n+2mCds/yk4H0mPVQXV8u2IEngH1+zZKucpJMw6DAddrmKR3ibgy2X6xK+Vyrka2unPVFvhX4kJcZB6ykDjsQPx0PsSP4smV02bE/geMX7eO/uiF0kMjue6yxhq3wk7jUb5e3mLIpr3LheuOjFhtktfqSMQh7SR+MyxCyNbhVXF6v1ye5FTreYj43wmubTXO3WX9kylcwcTfiVdLzCOHKTj0G2oQxS/m5YBNhQnLYZ4AsRDwrWsyi3oAHKGw2j8bmmFQw7RnoKI3wmAPGVdK1vB/c/wQwTo6s/QG7Qvr9YB7CT8BtMkqAKftskH5N3anWfumfz3R+v0D/sRZQtvVaaxdSHtiRsPokkX28QhrsbFCt67nv69bxZqZnZpKOlzWHn+G7fbZ/wQAA=',
+            'data:image/webp;base64,UklGRuwDAABXRUJQVlA4IOADAAAwFACdASpIAEgAPlkkjkUjoiGcKo1UOAWEtQBdmZVjlkn2T/Efh7oY4k9Avqg26vmi/Yz9mfeS9CO8cegB5b3sruBRdIFbMzzy4bukJv+0CaoXY8W4w31b+ejfp8qgLD4x46W7pYFCkjURjRF/4cIBVK6TASnMfBbtSbjg9rfx9Xw/gfuyC8u12/9RE5mPqigtxHo0o2ZdQNGmvlqzbfSYjAUSjywOAVqMAAD+/SA7z2vvsACpXDC7iBoTlnnAwXSlvOqgzcl4ieUX4R21jr6jfZTbaAuuKa0Eh1u3g6+JI+sgDv7bdXkW194Ku/W47aXkBpd9jl++p9crkzwW6BXrpZu4A+Tgi5yzfISw+NUDUW6l3BFiZun7MDTE5F2tG/0YJDorzgmE0DQHZPZZp68vVrMvOj7eMP7DlYpdWcDvabVi9gia2TC0CNvc9eRVgFwSarbf6HmI2bqcLlSxL7ZLOE54jljes3gZmaC9I4M+gai8TPF2ACLOVdW4T5nNLbMpYNP6ile9l8jmLzOnXTMUBjeWFKx0iVMURL6Qlafip2pmXpMRlybAIr5+8wLhbf7SAOECrlNHYiOCeQBkO5gtDJ02ZfiognECABWZV+oYrbCbmwESr42DYYMMr/+K1NsQKhHhvQtTa4t6XoY7b7LsMzmXM2+C9ITtRVeRpr7DeP9hMpUDEVIlL8GkO0oQ5u+Nk5e/p3u++zkbwl049L5pYE51sOIptFLkL0NH98f/drg/aBH/8lX/HmnVjS/rvfnk1vrNPVqB+XHUzd1ySs0omLmX+0AS6JMWDaNjoibtUHIVwXbaI+MWA/sH/zed/aJP7g/IWy58AKNb/hvaP6Jy7bevvT/btQcfph+h3VU29tkT/CJ6kKsdjWgjBKGKfskboIxh3WIyD8XXdh1IEnTZcci9BekB3ivkmGM3HugwVXJoMRGlWufLZ5Hrm8Uhd4wji439l5BUSXyzTXZATazJOhzo3F8k6cSC+799LVd0z5tquzZm5XeyKUenXlzwNWgNT7W37RV9aGIk0/H5PfSOaFM3IalgeRlBfuGtDY+XZFT9zl7KcmFu1BG3j3FzR5t4AtQcfjLSoQrebbkC++A2/rFPITNdR3wvOahh/YPd7qWi0bXretVVw0mmoSbnRvViZY0uLa2difLAgEN2Iz7m2t+tEW5gy2RTKJnNa5tLOILxW63Jp2vh0sgACkvFMvkOBGXLUnF7TNAUHFSGu4gDeceJPF0QjubdVtrd/iM+JpsGa5FzxsQAwflMSpcNqfOf00bGGnb2N51iA5GXIsrRkEJs7dd8Rh2N8CQ7QAAAAA==',
+            'data:image/webp;base64,UklGRjgDAABXRUJQVlA4ICwDAACQEACdASpIAEgAPmEukkckIqGhJTQLaIAMCWkA0jtuDktj6T8hwg6/G8EZP4itI7jP89POu9If+L/CfAH+tH+47Cv7M+yAYMSf6qk44X3H/OjxlBSSy+dBfLVa+QF4jwQXS0N7qaCT/blkivKRs3epL/YgfK99SNRjnPR/jo7n+XgjwQjY5dqTVpdxSYAA/vpXdnY9wcm5MTc1gnUVK/ib4oPHhgvATR34fAsVrID+JSxFhmrGbmPNuvykPe7qTXEgZ2G8sFvmOcD0BrmDrLZ+V8ghQ1zS02RsL0PbtFPgJagt97GAe3BwCX9gM/iLlHQGsa4Hf5EG8iGfVXDkVZlajQIrF7SfMgphamZwMB0nGQ0nvE6OQFfEyKhuUM7wP0Svu+VaiXeaIUbwjqjz+cuuS8D/fDQo36DRbUsnGyM9AYJIYCdLNVokrRDXPxB/zb6ZzLDfAUPvlAqlwqD26etLtULhO6v/Uf6Fth5Ec4LAvQOJS79LFhesOwAGwTJVeIQhRJpOMUxaDEu+XYjZtrrv82ON0Xqc7ocgjbqoDRBO43DcP+/0qYXvQxVjKXZPWDGPwoZ7k8pE8w/aKsZPtBUGFaoR1Fgd/ULvlgrsL1bjmOLTmZF946TmG/2N/L/T8ABv9nomScOQnXzn6v829dbou0KbtgXlu+9vlEulvv4wudRe32/sQXtOgeXO3n2CFt730VMueD/QrJSaYpT+R9Xi7iK32EmTdBvZ2FzATSJeuMMrS7Q+vD8/lfEyXD758QxAa2l4LZ/wkBaF5iQw0dmSxW0e3PaE9rmf9xuj2N9cpqFysDxQ/prELwsb1U3pZOtiv2kOlvJ16H215xRYx6qNxksKTye0fNx69FttB/p3JtYh/btt3/0yFT8Tvnnb+TrM2wONyvPC0CUHE0nfHt7rf6faKM30TjMxTJ4hIoDxAUuozB74pB38yl9+P0llrVjriIf9tWJbf0Cmf0ZYRBpWTsV5FEUIUQNnB2l237x68T3YCHLZ434qFRYG9F9XGrjIaGsYd5f760UMDMQeIeNbm9jTOzcUVh0NpizxY2TMEl1e1Reqos8Wlu8gAA==',
+            'data:image/webp;base64,UklGRlQFAABXRUJQVlA4IEgFAAAwGQCdASpIAEgAPmEoj0UkIqEWbmYgQAYEtgBkKkBiY+n5BjmGJu+A5u5y22h8wHmyejX0AP6H/lutI9ADy2P2q+Dj9o/2v9o3MAO17oKPQR8r+q4g9rf+4b9ZyTuNNTJVKNO8d31v7BR1IGgEUk83dPsblaUbk5d9IZTXes2vhs/hY5c+XzJpGQFeTB6Vm5p/Aq4WRAfQaNWATT2hrLhGAS5m8wSoPA1n65Bysf/H2S1sh2vCcVexz8zKbwKtrtldaQaftRRc3zzGKA9KFrGxjkAA+YrRXbU0wfDtcEiUP/19emTeh//v7P/37P/37P+ihNE42SF6MQFScwX0cFYvIFGs8Jt7EjFkjdzzXjShtl/OtyOc+SdEvWDcRuJVQIC2Tz8/+2Zf3MD/eCEsgT0TPhvgUdQ63L8VnT0incPcqxF22n+ykHtpQrWkOGiWjnmWwDsXOHY2tsf59OB4Yxb4XyKii9fSwx9Fw1BhNNGnvA74zu0KkVHXMrfpukTrIPG8FsM0SeJ12WktRS4CrIqvFnWTaHVPGFK9sopjU0cKMXksBWiSHSAW8vpvZoZkI4HMgN276K8GmKIrlo59agY5B5CVLXsMJEIf30bz19Ld/nQvr8N7IjEM7/4XfTkEGz8gQCdFu+PyeM5OW9Ora1cwVEwesAiYT8bOmYKfbSQEdezjNfqnfudAXvreIq2D4+apbWhdQ0Q8MTXknqwGsgCy48LLaQ5v2mO3rh4DTWk9vNE54RMobfqfq1vhJAiIEwe+KRGS7EknDNdfj6sCL5iPamEtKhIr09vqK7fRVrR8JG4FUNw2/+sjXQrFljOeeaFifXoMs7MlRhYT7i9ok8yjFbr+hawgZRGxwpkX3oMbQN8q89m2S032HRvQ4San1PROiZPKCyxhCKwFa3uEg/2f2Q6lTp5iRr8T5vfC1FwpECZRD7W3zeb1rpeWNiQ+E/SnUbS8oiaLXqFInuppxhr24Szix4aAbIv5cY2nB5HI7tLW10fXSN1WidbdblvUjD3jG3QGnIxgC5wrQqfcmG9LrGJC+4ckYglzr34xUiRJ8T7lAeFLwLy5sdixcNKI7mEflk3tyaLZ082EI/vKhzbsvJzs6BtuXbyp7GKufzlH1Bgx4Br/OxnYMUHtffRKr/bBimUaT8SLyR1x52PTb+DJJK8W3OCqX/99XHzTpsMnVgD52BwlqIKAawmkeX4nYbbVhLBwnlnh35XGl2vOUHrbWnjZZvtCFyYIDTn0eUcwtf3qdKlv6iS60ZIV+BXjsdYKH0h5bOdZl5zSooUNyvulAAE16zt/e8udqgV/54c+hwe7P1MwVvwkaIMT8TZn2w5ta/VbhA/rzviwLZzZTd9zgRO+1JcBsgHLS9RS64HNxhc7bsxk4vmaWnf5j272UIeB2D0Zeuva7+HPI5CGZnJ6avwsNTSwYFvltrm+Fo3KRyX328NZesprMI2thuUveneMiRoZeJBX6Y12uoFiOq25mI9JeqY5SLzXClwoPAr+7bSU6f0uHLkwxwsejtv1sLf3ZPmic72Jd2PqvPpc3hNNqCR1GWROcPwyoorOUiNyhQ0vFSybsXXWzmujmOTi4CCLdRnakVMBbd6n1h9qNSfWrpYtfcEh1sGezBesvMxxARXcphthO1JmObj/PFkODeD7IWANqdQeQQ0HgAwpBdXBchprovz+All6IXt1AEyUsiMB3M2rIiKJ4YnNhAVdkQmdhvctg1eK2MCkIYEoJns5O7YcVHeRUZIXatZ/LTvxtWvCl7f5nOvw0hv8SEiXSkHJ5agGZAAAAA==',
+            'data:image/webp;base64,UklGRqAEAABXRUJQVlA4IJQEAACwFgCdASpIAEgAPmEoj0UkIqEXrAU4QAYEtgBnyc6+P81So/4L716qvzdub/yR1APMA/WH9QOsR5gP2g/Y7sIegB+13WAegB+pvpvfth8IP7hfsl7UF3reFj6ThjlA8GdKnMe8cv077Bh7BjD912orsEP83wyIywyEXaMnIWiWVlCfGHxceAvu7PPm3TWQWIMDL5pto0NFR9ciEZG3l81uzGa0tb+tPcm/S/Wk7L6BkcXzxMSyjkj8KV5o11uAAP79VJsXIRk8cbNZgO7JTUN4sww7vacNZJXH2ABQn/Tyk9M6WXj9Xv/6DjXefEAckEyu7z4N0YaCAs3rhXbUYLEqRHdn+CFc1ofmXFOpxq2+NlJGR+aDVpOoYw1jO8Z7Bmd0j84m6DqndIytKgYmKP5JwPSPdf/mTF5pFOkzkNv3s7nmhX7lPISLUuGHMu0jDaX7+5itxkg4LtBUsXxTPw/tE2rSPpVhXCJWnn85/AefDPo336MHTMmn/C2gzD7bbd6tF+eSNqoIBly7tPxNs2BtEnoCBrWZfBp15a02IttpNtmTR0I3WchucuRjJe/318zun72YgWkf780cTi0Go1njy3RnK8avEYqha/TmOgOSCNuIeA2E5um9r/SUXRIDihSFHLFFpG81Mkci5EGAwsGl25gmChpebHvW4vrbI+rT/98bSntzrG6yNW3xILWJJJOKU3jZv+nKmMifoG2UUKaTGi/KV8/dsRttInUBWo2XER5lfTEJbeNpm9l55psW8+QiasT4674GTjf6r39WE/Uog95NlS6JXlBQEbKIuj3XELtgFlYqp/lJ37oy4STN8ekM4wNVxpUpYdOnMU/HWOs25aKp8l2hzqeylYdymX+82q3zPfrxjI9t7z2II0+dB9mtU3WTIf4MeqOGH8c14T3/lIQMva91K3iyNG8eaPYX7orV/qM7hh87zsQGAJXQ/CGar03U2BQuI5G6ZNI3V/3VRvo4ZzOw7AFNVWhj4opLuhQ1QFM6OR0DvKhb5SyNaQvAeaVplkXNQZbaO1O44xxln5MdELo82ePJKQu66SNk3hc1FmTrPRQ/Q84DKW2oKp+XKjZeCRucjGlWCQwsLFVOG5X+gRss7zwPGSlWq2fbOrE+jsOS0ZbMH2LWLxC0I/UK1U/P9NvJxllmECAzavUu8U6BmVzZxDA9Nl85k1stmj0TW3tfdA/z+mIAwKPxXbs9I1oJwVkxhzNnCjYHdnWlsaf4xSdo/qUzR9Hrftm4PcwyE5M7yxy2WZfmf4pmu57cCi/2f9HaB4JEa2+AjeJmH3NMAOOadTx2fxKgH+KM0+2VjbHttHFZnG8LWpeIPpXMTjzsM0BJ8vjYw08Xv3PA99HvZuAbtxsMf98I9qn8r+2rMEYPcGCJFivSxxpw/3wyaOuxnE62jWdzd96I+pp2C527eY7a04d4JETZF7n5ufTwe0miYVuxJw+5rv2Aih+unYFemoyFR1lbjTxp8vanj43Rauvr67Lvjvkl/Eq/rsrBPfVPu/qK7PNqReekvZkSRl5s2NRq7ZlgVMGXNCZPeAAAAA==',
+            'data:image/webp;base64,UklGRkoDAABXRUJQVlA4ID4DAAAwEgCdASpIAEgAPmEokEWkIqGYWd1UQAYEswBiiQavfze+9cbfxL4J5uWwHibdKnzAed10gH9m6iv0APLQ9kj9zPSWeRWNEtGbAxlHPnIq4SkRS5HJD1p+jOZO26YcPofwQznqcklknHiGF2QAyVin3423dCvoBjTeLyCRuqsCC7h1V+th+YbCd4IVoeeEQNTDPfKV8nIemidAAP7sn+fo9DGx6/7vN/283/bzb2ojMzNQbdIVEvdoqFkMt6Ocsa/TMs+rh/bHu14zvuy37MJyqx+FR7HaNHh3827iL7TnlD/f4Wr0FoQvbwLdeMDPxRN8MM7zphumEOlTP1CAEKfKe9YNQYINxP5IvDrvmkBZFgUcQ4vlFqhQ3vjGXviO55mD3Fzyd16zhrKM9loER+lIxjuoJ51CYmJeZhj1l/rqUrr0/HtQt6HSfKd2WJ0x8EWQ6ZqOvxDj7Te/GGoBRKdxBodqhp4ud8oKWZvUKj7W7/7bnmntaJHMdN2TOf8/ZYEQXcQQzq6a2sZNuDVmu3x2hRuAIlBIf9AWdwBF2q7e4CeFxD4pGmFIePfC7lG0SLTqmoZL0R1kqwtkCZ2nmcITz0VMlV/2U6dd4r/PA4kmbv/ERVsMKya4izLOPF73RzMCAxbhP8yXrjTf3m9353VD4LyGIchuQt4D3Ct6FYNDSa1xWukAfC6VPbRlopLGvPlpfBzyfWQ9793dPcVu/fx94vKQy3dcR6yA7T5jvId/OpxA2ZNK1IpZ8ULq2P3xls+j4stWy2CZHxo+GmrYF8Dg2LRaMDQ5wuWw0CDKwuU4LsJp7/5IX78x+zPRB/2mS93SN6hIZ1D9Uu5lzPIZHPyr4d1/+JC10/phQ/9saH36IsvQEQgw3O/PC48JhUQrqFq+zJcaekUl3s4l+vgufbtdzdQ8+lDoxYgmBhyJSeVtsYSLfpwYJn6HOYRieAJLPOqN1ET/5PHBj6PiU5FJtoxDNrdhHVPVqJ9AIM2vhnEinbPtYDcdTV8UfMfNMc0VB7QGlWdAis1AtdD5miVjxQWNW0fjr1YKIIc5I1CIAw6awfuPUvIX9dgmz4leSTPMaWkQbgJcVVzpvm0ggIAAAA==',
+            'data:image/webp;base64,UklGRqoDAABXRUJQVlA4IJ4DAABQEwCdASpIAEgAPmEokEWkIqGXqq2IQAYEswBmDPe/Vevgwv3T8luZHE/j7nAbYDzAedB6IPQA/tfUN8+97JflAXgBXfGo6G/Ejpbpnfj9+pfRdQWB96vzxhqXQy4lA1Y/NYPllrx4kS7y7aeRL1+AR3iOIB+4VSmyUMWhCW1LiWhE7RbcqhzH0At/1PjfabKgAfpSulOFTeTE4y6Q1eZV6oBoAP7fOvQ+yselY9Kx81PxZa8HOphLqDEQcuDpU8ZsjVUd8S/D32WUYQVsCzppf7dsAPl5Ojx1QozTNsO2ErWgbz9MEBSRz1n9oPTCyy5TVTTqogRySqkzhXH55Oh8kOKDZ18lXTyfdI7HIrGd/AkMCd4f2jaTakLf6kx17qxmnWDDzvyP/zlOukM5Cg7dHRNngvn9cy7jDzV3TzsMHH+EMvfP2hI5g78cOMIidXui4dPJ7/64JJ9G+VxsN0C3XXQ9HK7b7xCNk72dR+MPq7/jPvn6GgCCOzoediORSRJ/x6z8CjEcYDp7q1No4PHW1mOCvjsBdPffAeeVE8/fO3po3yxDZzSM3PRUzZPGf3MedztfO2TKInp757w6Pp1sfdUB9WxfI8HwMqGSfKxtSQfNq23lPqcRlKm84ej57M0u5nC8EgcEcdAvJHzHz7DMumNds6hj5EsFTIi4lNgBXc/lssRUlHWe7o1kH/GMOgdJQD1eu5LFNYdNnczoulIGy+v/Lf7l3aeKNiVh3HNNdLfcU6FVddiCLDCncXjY91TJSTOdMXv5y6/jjneIRKo229qJ4c9iT/AfDfWA2cIpNUFvu+u/jc844P/neLz8Xtff9Iv8rV/+JNz/lzYV9Gbv/X/07G2v5CPDgruPCB7ggY1KTlwVKr9S2cveWgzzDshaWc0eNIYXjsPpT+HHH/De8haVxya+B7ghfKqs/wOIWSG/7ClR2eg08+s9TZU6rL9o4EHW/KA103RtXFNcPp7aIL/j/HzlfebL27ycqiyd25wAuCzAoLnSD+B9ZAjwI/TAnRusQCPndKKC/HNMq3nYqvVfQ1tONYQz4BaCiPn8FAUC3Nmrj9zPAxihyeTn1/X+4Mw7qly19tUJratqZFwGHnTqrcpaSIek6nRxT/UEkIFFYQ1bzuHuC1D/qw1U+KRkgOJ7o6AIfn4Ye7azs2iJuOawB/pzSCdpPJFKnKi2eIbDNOLuiJ1TfYZhI2QIKWIAAJ5XSYXv2F9Tw8IAAA==',
+            'data:image/webp;base64,UklGRjoFAABXRUJQVlA4IC4FAAAQGACdASpIAEgAPmEqkEWkIqGUe27gQAYEswBgxB6+2kTucjtwPMB+s36q+0B+wHuA9AD+7f27rEPQA/YD0q/3A+Cn9xvSD//7zhfqfKjv391qhW4CV7zJ/2H9Df1D7A/62/7tDZVRW0t5uCulA1O9oU8MubdWye/0ONCOxcCXcord15bfM3wxs7begQhnfurvUekeJ1Ql4lIX2l+cu7dvSXQqhp0exnao4xq91ac+MUC76+rXWK/uRx8Yv+F5wUt+3pLhJgVlBAAA/uwc6qNOuz/64D//OA//0rHq420DnDLAXCfECKjPlnw/VHboDZXj74zdou9XarF79HyNtcFOVyTS0RSguVudUttVeID2hcjo6bNOL0kewK6ECQBvH323LSUclp8oDtd6W/TsYj4SrfmwR5H8CYi6RMvX1zdF5I6ew2tGZC77gGsX9kYNl3ru7Fuvmv3IKc+FrdxqXIQzsNxk3yr/VmLt2YxfkQlx9C+rCNv3L+/wA5e+bIspbf8JF7Kz/OLcGLVc8Bj9PfAI7vcj+gtlJ4JCpjJc0kfoZWQ1WPLBkp0LnFS5EP8sr/75NqgrfE082ERHn93HnYoUFjfHe5S3YWs+mSMn3G7SMRZVRXfJMTW/x56NKJpfN05/JvDIm1Cq3vHRflpV09A+ScB7JXo/gm/74LgVmt6hZ5BnBkMB9zeDYKRbCT84vyHKfIXfc+Kb7Igcm81+aQZH1DyIkJZxGSSvAS+bAVMF8i2Ul6MmEoD75GaMB9GZ67L/0An905j7u3CLrnu3VzKaYXugP1VpdfrU5KUrXMivX9i0rXUvAKsE91mf7Loy/g2y8/zbW6+KoVvOKklIt7Of5XsuDDbrggvKUQ26YnDmPGgfKOgpuh10Cx54T5WKKc08Q7cBkAj+DvjP4EfP+H3xYWP4JleA+7HvFAQSYLZP76d5Axmff3um59KseBo8nuzvzt/Pv5ywmDXEKWqcDjl0MkItCXx6mKcnW9tbST+0bsdCme6FATIPsGvcjf6Tyn3nA35f/6t41ZlS7rkoRZpThctuxpk8EvqbZPe+kY8R1QB3Hpofe6vRXiEnZBtS9PXZXZZ6w+soCn38OwtqUR1Te5ufRu9M+sP6LT47lSf9u4EVNEGXpJbQAMwVZjhOzjoNbrc19gqlC5Pd33hX/8XSVNwlLBWRvZACgAep8drMBokIbzngRyl3jnxWGMpwI7zBAa90nXjpW/dIU2sGJTgMmBIburUG9YB5xDMFCmCv/MKO9gAbV9IMjOZGlhZMyo+8PMKDrC2D4BLwBWPfm7YBbT0epospiZ16v2vlb7Vod8miwi5kwylGJgQKet9fXSsfGt5UH7bd6qHrVy1a6dCJdKRMRaubARjQoZ962eHku3yLXq0umKsMha70+tfUXZnTCXueAPq5XEY96WOWgdxHPpS0TG2ff7pfqjjqhR+37ff55M477W3ltXZ/w7aTfps2cHfL+MjtIF40H6o+QvWBb58oJP4E1o3WbYIeYouy8mA+/b5ZaXtfvSh/n43iFEzVtz/9e9cFP/ZxrL07L1f73Gds+8bSDTiLQFZ5yKf7TPUVuCjayfC3z+s7c1YKkv9M5o5o/PIKaPglHIk/ML958+v5C79TT/G3K/+FjTpIzbgLaVIGP66Royn49A2IRHQKmcjzX3QPvNCl6y3yaQzN7nyMBFO+0ybMzRkzX8QSmqPLYmWfC6L1MBvU3YtxucSwG/EnHhvqGsemcHUt0dy0vlHn3iP84WQqAwQAAAA=',
+            'data:image/webp;base64,UklGRtgDAABXRUJQVlA4IMwDAADQEgCdASpIAEgAPmEqkEYkIqGhLhLq2IAMCWoAyjAIrH+zcUSdHrax1+oDzAOcp5gOg3/ofUA/uH+O6wD0APLm9kX+3uIwGB2XBi6oIaB5A32CC50TsdCSSrAw50kzCU6SzhRC3vNmNkKqPcBM7J9I3vUut9IdXMdCIY3KhBN6O/MyPXYj0gwBMiRT+IoPI+Q2wp63Yn94YNYpnNkIVAAA/vyTJ9iN6J7DxVzQ9zUzVnT0AhF/JB/dqomtWCGOVmbr0HnmMmlScBZM3+PE8m3t/Qs+nhjwSRbYRsCgXlCcti99AtsKiPtxMgKtkhGY5qKWeBkgGg0zEJqvT/9VdxmjRr3Uqj29XRWP0z/0jDLGPzG7temd7vYsLfSYzRYMhafKcaoysz+cxgBsYj7TdWLKfHHB9i3VqRk9VoC7E+Otv4aq9tqKuQ8c3FLNVerBF319tjoceY+lXQ/BiD0k/D4GbKcX/l1v2m5NA7VSjxYvClK9etzD6Q1c7f+mM82/aW9HdHn23jm0b7DvmY+JLUTNYTh2qI5JI2quqhy9nqk9dKaF1QkcFBEQPZlCfSal+aRgKZnbaA/gfsR+TFgtG+VguWBCLYI7Lzcv2DHZMSvxVnhsker8XqQnKSp4fvH87xODAhXdfqNEap95cuZYvlsqbCkfNDL2zPbko1BfULpB32JVH4KRLj0T3uKMP8Dyz/ZSwYmtkMUDxbU4Al1IHhSh1/Epp7zJdxtnXqzWYX+prDU61vBnFA/2bL3XgQ+Da9h3WDqAJg/+vKBUuBi/HvB/4aq3a2reKpgYc3EvNoA03GLVRIAefjLZJ8gL9tNixfRWsmPWLpdjHatkECfEEVRZ2UBfugKyB2HSZMecfCtubis9UNsfm6MvN3TPVlsc0QE7afavrG6czSLGlqjMHOyg5mjH78FfOVAp24QlZBTBuJCtcqXjrQgQD8lqP4Dc5LsyiE5cmtkC1gcgpoztJlh4P/g3h1zk2DHlM/+JtOgWpaKMNV+Lk3iT+1nesgEHLnNos95/37a8RpMC5uENNybjyq0buOMMzEG464ZhXXngtwVSZCdq8NWQe7kFFFcJywAqOjZ88nipv5BNMwsP5Ql2NJYI98ZRFjyJ1Tef5pVxC+E56LPJQlXmXRBDwUTL8W1kZncgaIFVj1z2lEdDTTpLiBgEWAfBk//k4v6M5dU+yHTb/udJTpmsOdSz4TrDPQn1G7qoBEbhZvwvGxz4rTlAd/QZUMKT43qZPqPCS3MCq+Z9Zk+HgfAYS65bfvEYllDtAR81QxaJRALgAAA=',
+            'data:image/webp;base64,UklGRlgEAABXRUJQVlA4IEwEAACQFACdASpIAEgAPmEokEUkIqGWbAaoQAYEtgBkJ+t+L/Iz2WbP2ro99iD1L8aB7pfMB+xvrCegj0AP7T/gOsU9BPyzv3M+Ev+4/8X00miXu3l31TmZoT2L8hX/wOqGWmmukBasNaF7lOmABqeDyHnbVMJ/Bv7VaalBxW8Ye0M+EvbxXEBwHk+/E+h4Z38Mp09TXNToBGI2NvqFVrpuJliDLqpvVOZE04hCufDVcAD+9f0f/7pD+0h/aQ/30v/5vve2+nfdDajyZ7QZC2DfTE5HyVlW7e9ggJ42nLhrDVOuWkY45AqVN6sjBA9uo6wZfOavO7qLxZc7tJ9y+uq0RD25w12VNwaog/mShHE3SesTWHFIF23v2FIw+Kv2FLSvQuMvfVUvTBkPLv+8Nzynt8wFzOJ+JLAPrqQX30XIZD+KPNo4+cA+4R1MPBaSb0ioZU0kqRWUZ00FlDiu2HJqtwsCON8hEfxDW+pTLLJ6EOYUGz9Ycoz0beO4IH5uyNUJlmxOzcMnelrOB80vFQEBKsiFbVenPYumJStJmjgAP5rSylJi3XHz9hju8vW6jB/618xlcqmlDuFMcjDN34gxOFnS5e/rJjxc2tHPwftU2XJoHywVVY4feF2/QSReVK7E16xVPnUuS6Yf7thPjsxoOCQFTOE5YlbLmCHKUXxQtoHLgc3dsaBfEiAVqsbuDTEyZHIwbfmDy/YIo/dnlOzuIrQHR3sTPrPQRU9QbeVNM5Oe4BVGqvK8DFYkl07P9ynHalCfiQblw85lDZ1mhLpAclKC1rLVMIez833uvQrDb//pUNnFzyXGPBXyetf/qMIrMvsytHyKmec157od/ncvNtNfj7xknyhFI90XLCXt7uh1QQ0fRVb7KEtFYD/AD5n/NXHMvGD77Y9pJ37gYZM0AzQbznbsdvOA/2QGxXDJraMRR+lkmYL35skoSicWbeRGaCrm69CyV0wyNB708fC6LIoUAIjaPXTKT9zFIlvUpHrjrrjtoGy14FXf28V/kcj3rKdR1bf2Zr7be3ZU30b0Lw+lDjdyn7qfaB/c4vyd7nhx+38/GFBe+oq4kZmrRJUnmg7R3iZkNQKtvxfouKg7TpVYKEOIGtFS5dPTZv/aNtqT3tbfHMccDafhn/+oazdNwsqo0rWDxdMVMnevoLrW8+NZatNHsvEyXgMqyG0O/HW7R52tho9pEzmkNKfQpxH3gBT0//ln8IxCJuc9+a3Wrvan/KjkT7iahaSGQgY1T23v/6EMywZoVd6ei1ecbR48dlGpgY2qlz5vUXVSwSbPUlDbUXaBzv0x5PoNARzYdkzFpE+mEHPUU6fOrm/MD3RCtUuFE7mo36y6Wx6IBXAlytGZxFnqX02+LfCeFfWdi+LRvwTPn6aAfBJ87R7rIwCbKn8nr3iCQzOJ65OUGUxUjz1Z/OjRUZjSKNDjr0UFgnyJJMWZ5gt6BUlswjDgAA==',
+        ];
+
         const SHUFFLE_MAX = 3;
         const MOVEOUT_MAX = 3;
         const TRAY_SIZE = 7;
@@ -7458,14 +7490,9 @@
             const gridMaxY = 8;
             const centerX = Math.floor(gridMaxX / 2);
             const centerY = 4;
-            const pileShapes = ['middle', 'cross', 'butterfly', 'castle', 't', 'wings', 'taper'];
+            const pileShapes = ['middle', 'middle', 'castle', 'taper', 'middle'];
             const pileShape = pileShapes[randInt(pileShapes.length)];
-            const stackPairs = shuffleArr([
-                [{ x: 1, y: 1 }, { x: gridMaxX - 1, y: 1 }],
-                [{ x: 1, y: 7 }, { x: gridMaxX - 1, y: 7 }],
-                [{ x: 0, y: 4 }, { x: gridMaxX, y: 4 }],
-                [{ x: Math.max(1, centerX - 2), y: 8 }, { x: Math.min(gridMaxX - 1, centerX + 2), y: 8 }],
-            ]).slice(0, 1 + randInt(2));
+            const stackPairs = [];
             const stackPlans = stackPairs.reduce((acc, pair) => {
                 const height = 3 + randInt(6);
                 const baseLayer = Math.max(0, randInt(Math.max(1, layerTotal - height)));
@@ -7562,11 +7589,14 @@
                     id += 1;
                 });
             });
-            stackPlans.forEach((plan) => {
-                for (let i = 0; i < plan.height; i += 1) {
+            /* 一摞叠着的牌：叠在已有主层牌位上，看起来是“同一位置好几层”，
+               而不是棋盘边上单独杵一张 */
+            shuffleArr(out.slice()).slice(0, 2 + randInt(2)).forEach((spot) => {
+                const extra = 1 + randInt(2);
+                for (let i = 1; i <= extra; i += 1) {
                     out.push({
-                        id: id, icon: icons[iconIndex], x: plan.x, y: plan.y,
-                        layer: Math.min(layerTotal - 1, plan.baseLayer + i), gone: false,
+                        id: id, icon: icons[iconIndex % icons.length], x: spot.x, y: spot.y,
+                        layer: Math.min(layerTotal - 1, (Number(spot.layer) || 0) + i), gone: false,
                     });
                     iconIndex += 1;
                     id += 1;
@@ -7576,19 +7606,29 @@
         }
 
         function layerOffset(layer) {
+            /* 原版那种层层错开：每上一层整体偏 0.38 格，看着是乱堆而不是排队 */
             const offsets = [
                 { x: 0, y: 0 },
-                { x: 0.07, y: 0.05 },
-                { x: -0.07, y: 0.05 },
-                { x: 0.07, y: -0.05 },
-                { x: -0.07, y: -0.05 },
+                { x: 0.38, y: 0.26 },
+                { x: -0.38, y: 0.26 },
+                { x: 0.38, y: -0.26 },
+                { x: -0.38, y: -0.26 },
             ];
             return offsets[((layer % offsets.length) + offsets.length) % offsets.length];
         }
 
+        /* 每张牌自己的固定小抖动（按 id 算，永远同一个值，不会漂）：把网格的整齐感打散 */
+        function jitter(id, salt) {
+            const v = Math.sin((Number(id) || 0) * 12.9898 + (salt || 0) * 78.233) * 43758.5453;
+            return (v - Math.floor(v) - 0.5) * 0.30;
+        }
+
         function tilePos(tile) {
             const off = layerOffset(tile.layer);
-            return { x: tile.x + off.x, y: tile.y + off.y };
+            return {
+                x: tile.x + off.x + jitter(tile.id, 1),
+                y: tile.y + off.y + jitter(tile.id, 2),
+            };
         }
 
         function renderMetrics() {
@@ -7602,12 +7642,30 @@
             return metricCache;
         }
 
+        let boardBox = null;
+
+        /* 牌域在开局时算一次并固定下来：牌铺满整块棋盘，之后不管消掉多少都不再缩放 */
+        function computeBox(list) {
+            const pts = list.map(tilePos);
+            const xs = pts.map((p) => p.x);
+            const ys = pts.map((p) => p.y);
+            const spanX = Math.max(1, Math.max(...xs) - Math.min(...xs));
+            const spanY = Math.max(1, Math.max(...ys) - Math.min(...ys));
+            return {
+                minX: Math.min(...xs) - 0.5,
+                minY: Math.min(...ys) - 0.5,
+                spanX: spanX + 1,
+                spanY: spanY + 1,
+            };
+        }
+
         function renderPoint(tile) {
             const pos = tilePos(tile);
-            const m = renderMetrics();
+            const b = boardBox || { minX: -0.5, minY: -0.5, spanX: 11, spanY: 9 };
+            const ex = PERCENT_EDGE;
             return {
-                left: m.edge + ((pos.x - m.minX) / m.spanX) * (100 - m.edge * 2),
-                top: m.edge + ((pos.y - m.minY) / m.spanY) * (100 - m.edge * 2),
+                left: ex + ((pos.x - b.minX) / b.spanX) * (100 - ex * 2),
+                top: ex + ((pos.y - b.minY) / b.spanY) * (100 - ex * 2),
             };
         }
 
@@ -7648,7 +7706,9 @@
                     node.type = 'button';
                     node.className = 'mgc-uy-tile';
                     node.dataset.id = String(tile.id);
-                    node.textContent = ICONS[tile.icon];
+                    const artI = (Number(tile.icon) || 0) % UY_ART.length;
+                    node.textContent = '';
+                    node.style.backgroundImage = 'url(' + UY_ART[artI] + ')';
                     boardEl.appendChild(node);
                     nodeMap.set(tile.id, node);
                 }
@@ -7668,7 +7728,9 @@
             if (!card) return '<div class="mgc-uy-slot"></div>';
             const cls = 'mgc-uy-chip' + (pickable ? ' pickable' : '');
             const attr = pickable ? ' data-i="' + index + '"' : '';
-            return '<div class="mgc-uy-slot"><button type="button" class="' + cls + '"' + attr + '>' + ICONS[card.icon] + '</button></div>';
+            const artI = (Number(card.icon) || 0) % UY_ART.length;
+            return '<div class="mgc-uy-slot"><button type="button" class="' + cls + '"' + attr
+                + ' style="background-image:url(' + UY_ART[artI] + ')"></button></div>';
         }
 
         function syncSlots() {
@@ -7681,7 +7743,7 @@
         function save() {
             if (over) return;
             LS.set('uyState', {
-                tiles, tray, hold, shuffles, moveouts, matches, moves,
+                tiles, tray, hold, shuffles, moveouts, matches, moves, boardBox,
             });
         }
 
@@ -7693,6 +7755,9 @@
                 tiles: s.tiles.map((t) => ({ id: Number(t.id) || 0, icon: Number(t.icon) || 0, x: t.x, y: t.y, layer: t.layer, gone: !!t.gone })),
                 tray: s.tray.slice(0, TRAY_SIZE).map((c) => ({ icon: Number(c.icon) || 0 })),
                 hold: s.hold.slice(0, HOLD_SIZE).map((c) => ({ icon: Number(c.icon) || 0 })),
+                boardBox: s.boardBox && Number.isFinite(s.boardBox.spanX) && s.boardBox.spanX > 0
+                    ? { minX: s.boardBox.minX, minY: s.boardBox.minY, spanX: s.boardBox.spanX, spanY: s.boardBox.spanY }
+                    : null,
                 shuffles: Number(s.shuffles) || 0,
                 moveouts: Number(s.moveouts) || 0,
                 matches: Number(s.matches) || 0,
@@ -7710,7 +7775,11 @@
         function draw() {
             const alive = activeTiles();
             const rect0 = boardEl.getBoundingClientRect();
-            if (rect0.width) boardEl.style.setProperty('--uy-fs', Math.round(Math.max(11, rect0.width * 0.052)) + 'px');
+            const bb = boardBox || { spanX: 11, spanY: 9 };
+            boardEl.style.aspectRatio = String((bb.spanX / bb.spanY).toFixed(3));
+            const cellPct = (100 - PERCENT_EDGE * 2) / bb.spanX;
+            boardEl.style.setProperty('--uy-tile', '8.6%');
+            if (rect0.width) boardEl.style.setProperty('--uy-fs', Math.round(Math.max(10, rect0.width * (cellPct / 100) * 0.55)) + 'px');
             blockedSet = computeBlocked();
             syncBoard(alive);
             syncSlots();
@@ -7829,6 +7898,7 @@
             boardEl.innerHTML = '';
             if (s) {
                 tiles = s.tiles;
+                boardBox = s.boardBox || computeBox(s.tiles);
                 tray = s.tray;
                 hold = s.hold;
                 shuffles = s.shuffles;
@@ -7837,6 +7907,7 @@
                 moves = s.moves;
             } else {
                 tiles = makeTiles(144);
+                boardBox = computeBox(tiles);
                 tray = [];
                 hold = [];
                 shuffles = 0;
@@ -9713,7 +9784,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.33';
+    const MG_VER = '1.13.37';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
