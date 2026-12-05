@@ -5924,7 +5924,7 @@
             <div class="mgc-game mgc-screw">
                 <div class="mgc-bar">
                     <div class="mgc-stat"><span>已拧</span><b data-role="lv">0</b></div>
-                    <div class="mgc-stat"><span>剩余</span><b data-role="left">0</b></div>
+                    <div class="mgc-stat"><span>收纳</span><b data-role="left">0</b></div>
                     <div class="mgc-grow"></div>
                     <button type="button" class="mgc-btn mgc-btn-sm" data-role="addbox">增加盒子 <b data-role="addleft">3</b></button>
                     <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
@@ -5935,7 +5935,7 @@
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
                 <div class="mgc-screw-tray" data-role="tray"></div>
-                <p class="mgc-tip">无尽模式：清空一波自动接下一波。点没被压住的螺丝，同色就飞进上面的盒子，凑三颗这盒就封箱，空出来的位置补上一种新颜色；点「增加盒子」可以多开一个（最多六个）。颜色对不上先落进下面五格暂存。暂存满、又没一颗能进盒时这局结束。被上层板子压住的螺丝点不动，先拧上面的；板子只剩一颗螺丝会绕着它吊下来挡住别的螺丝。</p>
+                <p class="mgc-tip">无尽模式：没有关卡，也没有“剩余多少颗”。板子拧掉一大半，新的一层就从底下铺上来接着拧，永远拧不完；只有暂存格塞满、又没一颗能进盒时才结束。点没被压住的螺丝，同色就飞进上面的盒子，凑三颗这盒就封箱；点「增加盒子」可以多开一个（最多六个）。被上层板子压住的螺丝点不动，先拧上面的。板子只剩一颗螺丝时会绕着它垂到钉子下面，一荡一荡地盖住底下别的螺丝，得先把这颗拧掉才能拧底下的。</p>
             </div>`;
 
         const LOGW = 420;
@@ -5959,6 +5959,9 @@
         let boxes = [];
         let tray = [];
         let left = 0;
+        let packs = 0;
+        let layerNo = 1;
+        let layerFactory = null;
         let finished = false;
         let scale = 1;
         let rafId = 0;
@@ -5999,23 +6002,23 @@
             return p.screws.filter((s) => !s.gone);
         }
 
-        /* 只剩一颗螺丝时，板子绕它转，让重心落到支点正下方（按重力算，不是固定的左右） */
+        /* 只剩一颗螺丝时，板子绕它转，把这颗螺丝转到板子的正上方，
+           板子就整个垂到钉子下面（原版做法：target = π/2 - atan2(-ly,-lx)） */
         let clock = 0;
+
+        function normAngle(a) {
+            return ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+        }
 
         function hangTarget(p) {
             const list = aliveScrews(p);
             if (list.length !== 1 || p.falling || p.gone) return 0;
             const s = list[0];
-            const px = s.lx * Math.cos(p.a) - s.ly * Math.sin(p.a);
-            const py = s.lx * Math.sin(p.a) + s.ly * Math.cos(p.a);
-            const vx = -px;
-            const vy = -py;
-            if (Math.hypot(vx, vy) < 1.5) return 0;
-            return Math.atan2(vx, vy);
+            return Math.PI / 2 - Math.atan2(-s.ly, -s.lx);
         }
 
         function hangAngle(p) {
-            return (p.hangCur || 0) + (p.hangSwing || 0);
+            return p.drawA === undefined ? p.a : p.drawA;
         }
 
         /* 螺丝坐标必须跟板子的“已渲染坐标系”一致：挂起时板心已移到 tx/ty、角度是 drawA，
@@ -6029,24 +6032,11 @@
             return { x: baseX + s.lx * ca - s.ly * sa, y: baseY + s.lx * sa + s.ly * ca };
         }
 
-        /* 挂着的板子要绕剩下那颗螺丝转，所以先把螺丝位置算成绕点后的坐标 */
+        /* 垂挂几何在 step() 里每帧算好（绕钉子转 + 摆动），这里只兜底不垂挂的板 */
         function applyHangGeometry(p) {
-            let a = hangAngle(p);
-            p.drawA = p.a + (p.va || 0);
+            if (p.hangPivot) return;
             p.pivot = null;
-            const list = aliveScrews(p);
-            if (list.length !== 1) return;
-            const single = list[0];
-            const px = p.x + single.lx * Math.cos(p.a) - single.ly * Math.sin(p.a);
-            const py = p.y + single.lx * Math.sin(p.a) + single.ly * Math.cos(p.a);
-            p.pivot = { x: px, y: py };
-            const ca = Math.cos(a);
-            const sa = Math.sin(a);
-            const dx = p.x - px;
-            const dy = p.y - py;
-            p.tx = px + dx * ca - dy * sa;
-            p.ty = py + dx * sa + dy * ca;
-            p.drawA = p.a + (p.va || 0) + a;
+            p.drawA = p.a + (p.va || 0);
         }
 
         function insidePoly(pts, x, y) {
@@ -6076,7 +6066,10 @@
 
         function covered(p, s) {
             const w = worldOf(p, s);
-            for (let j = panels.indexOf(p) + 1; j < panels.length; j += 1) {
+            const myIdx = panels.indexOf(p);
+            for (let j = 0; j < panels.length; j += 1) {
+                if (panels[j] === p) continue;
+                if (j < myIdx && !panels[j].hangPivot) continue;
                 const q = panels[j];
                 if (q.gone || q.falling) continue;
                 if (panelContains(q, w.x, w.y)) return true;
@@ -6099,37 +6092,61 @@
             let moving = false;
             const dtsec = Math.min(0.05, dt / 1000);
             clock += dtsec;
+            const n = Math.max(0.2, Math.min(3, dt / 33));
             panels.forEach((p) => {
-                const target = hangTarget(p);
-                const cur = p.hangCur || 0;
-                const single = aliveScrews(p).length === 1 && !p.falling && !p.gone;
+                const list = aliveScrews(p);
+                const single = list.length === 1 && !p.falling && !p.gone;
                 if (single) {
-                    /* 一条细线吊着板子：先平滑地转到「重心落在钉子正下方」，
-                       再叠一层摆动 —— 刚挂下来时带余震（慢慢衰减），
-                       之后一直有很轻的气流晃，看起来是一荡一荡的 */
-                    let turn = target - cur;
-                    turn = ((turn + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-                    p.hangCur = cur + turn * Math.min(1, dt / 150);
-                    if (!p.hangWasSingle) {
-                        p.hangWasSingle = true;
+                    const s = list[0];
+                    /* 第一次只剩一颗：记下垂挂转轴（这颗螺丝在世界里的位置，之后一直不变） */
+                    if (!p.hangPivot) {
+                        p.hangPivot = {
+                            x: p.x + s.lx * Math.cos(p.a) - s.ly * Math.sin(p.a),
+                            y: p.y + s.lx * Math.sin(p.a) + s.ly * Math.cos(p.a),
+                        };
+                        p.hangAbs = p.a + (p.va || 0);
+                        p.hangVel = p.va || 0;
                         p.hangSince = clock;
+                        p.hangHold = clock;
+                        p.hangSettled = false;
+                        p.hangSwing = 0;
                     }
-                    const since = clock - (p.hangSince || 0);
-                    const phase = p.hangPhase || 0;
-                    p.hangSwing = 0.26 * Math.exp(-1.7 * since) * Math.sin(2.6 * since)
-                        + 0.050 * Math.sin(0.9 * clock + phase)
-                        + 0.026 * Math.sin(0.47 * clock + phase * 1.7);
+                    const target = Math.PI / 2 - Math.atan2(-s.ly, -s.lx);
+                    if (!p.hangSettled) {
+                        /* 原版那种“阻尼修正”：速度被目标差反复拉回，甩几下再停 */
+                        const delta = normAngle(p.hangAbs - target);
+                        p.hangVel = (p.hangVel - delta * 0.020 * n) * Math.pow(0.86, n);
+                        p.hangAbs += p.hangVel * n;
+                        if ((Math.abs(delta) < 0.02 && Math.abs(p.hangVel) < 0.02)
+                            || (clock - p.hangSince > 2.6 && Math.abs(delta) < 0.12)) {
+                            p.hangAbs = target;
+                            p.hangVel = 0;
+                            p.hangSettled = true;
+                            p.hangHold = clock;
+                        }
+                    } else {
+                        /* 垂到位以后一直一荡一荡：刚落下来甩得大，之后收小但不停 */
+                        const after = clock - (p.hangHold || clock);
+                        const ph = (p.hangPhase || 0);
+                        p.hangSwing = 0.30 * Math.exp(-2.1 * after) * Math.sin(3.1 * after)
+                            + 0.105 * Math.sin(0.72 * clock + ph)
+                            + 0.048 * Math.sin(0.39 * clock + ph * 1.7);
+                        p.hangAbs = target + p.hangSwing;
+                    }
+                    const a2 = p.hangAbs;
+                    p.tx = p.hangPivot.x - (s.lx * Math.cos(a2) - s.ly * Math.sin(a2));
+                    p.ty = p.hangPivot.y - (s.lx * Math.sin(a2) + s.ly * Math.cos(a2));
+                    p.drawA = a2;
+                    p.pivot = p.hangPivot;
                     moving = true;
                 } else {
-                    p.hangWasSingle = false;
-                    p.hangVel = 0;
+                    p.hangPivot = null;
+                    p.hangSettled = false;
+                    p.hangSince = 0;
                     p.hangSwing = 0;
-                    if (Math.abs(target - cur) > 0.004) {
-                        p.hangCur = cur + (target - cur) * Math.min(1, dt / 90);
-                        moving = true;
-                    } else if (target !== cur) {
-                        p.hangCur = target;
-                    }
+                    p.hangCur = 0;
+                    p.pivot = null;
+                    p.drawA = p.a + (p.va || 0);
                 }
             if (p.falling) {
                     p.vy = (p.vy || 0) + 900 * (dt / 1000);
@@ -6189,7 +6206,12 @@
             ctx.save();
             ctx.globalAlpha = reachable ? 1 : 0.55;
             const R = reachable ? 14.5 : 12;
-            ctx.fillStyle = spec.c;
+            /* 球面：主体就是本色，边缘压到 deep —— 和盒子里的小球同一套配色，对照才准 */
+            const body = ctx.createRadialGradient(w.x - R * 0.18, w.y - R * 0.22, R * 0.12, w.x, w.y, R * 1.02);
+            body.addColorStop(0, spec.c);
+            body.addColorStop(0.62, spec.c);
+            body.addColorStop(1, spec.deep);
+            ctx.fillStyle = body;
             ctx.strokeStyle = reachable ? 'rgba(52,42,44,0.5)' : 'rgba(52,42,44,0.3)';
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -6197,11 +6219,11 @@
             ctx.fill();
             ctx.stroke();
 
-            // 头顶的球形高光
-            const g = ctx.createRadialGradient(w.x - 4, w.y - 5, 2, w.x, w.y, 14);
-            g.addColorStop(0, 'rgba(255,255,255,0.82)');
-            g.addColorStop(0.55, 'rgba(255,255,255,0.18)');
-            g.addColorStop(1, 'rgba(40,30,30,0.14)');
+            // 左上角一小块高光：只点一下，不要糊白整颗
+            const g = ctx.createRadialGradient(w.x - R * 0.3, w.y - R * 0.36, 0.5, w.x - R * 0.22, w.y - R * 0.28, R * 0.7);
+            g.addColorStop(0, 'rgba(255,255,255,0.72)');
+            g.addColorStop(0.45, 'rgba(255,255,255,0.18)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
             ctx.fillStyle = g;
             ctx.beginPath();
             ctx.arc(w.x, w.y, R - 1, 0, Math.PI * 2);
@@ -6272,13 +6294,15 @@
             ctx.fill();
             ctx.restore();
 
-            panels.forEach((p) => { if (!p.gone) drawPanel(p); });
-            panels.forEach((p) => {
+            /* 垂挂的板子（只剩一颗螺丝、正吊着）永远画在最上面，因为它挡住了底下 */
+            const order = panels.slice().sort((a, b) => (a.hangPivot ? 1 : 0) - (b.hangPivot ? 1 : 0));
+            order.forEach((p) => { if (!p.gone) drawPanel(p); });
+            order.forEach((p) => {
                 if (p.gone || p.falling) return;
                 p.screws.forEach((s) => { if (!s.gone) drawScrew(p, s, !covered(p, s)); });
             });
             // 能拧的螺丝再描一遍，保证露在板子上面
-            panels.forEach((p) => {
+            order.forEach((p) => {
                 if (p.gone || p.falling) return;
                 p.screws.forEach((s) => { if (!s.gone && !covered(p, s)) drawScrew(p, s, true); });
             });
@@ -6290,7 +6314,10 @@
                 const box = document.createElement('div');
                 box.className = 'mgc-screw-box';
                 const head = document.createElement('i');
-                head.style.background = SCREW_COLORS[b.color % SCREW_COLORS.length].c;
+                const spec = SCREW_COLORS[b.color % SCREW_COLORS.length];
+                head.style.setProperty('--c', spec.c);
+                head.style.setProperty('--cd', spec.deep);
+                head.title = spec.name;
                 box.appendChild(head);
                 const dots = document.createElement('div');
                 dots.className = 'mgc-screw-box-dots';
@@ -6298,6 +6325,7 @@
                     const dot = document.createElement('b');
                     if (d < b.filled) dot.classList.add('on');
                     dot.style.setProperty('--c', SCREW_COLORS[b.color % SCREW_COLORS.length].c);
+                    dot.style.setProperty('--cd', SCREW_COLORS[b.color % SCREW_COLORS.length].deep);
                     dots.appendChild(dot);
                 }
                 box.appendChild(dots);
@@ -6309,13 +6337,16 @@
                 slot.className = 'mgc-screw-slot' + (tray[i] !== undefined ? ' on' : '');
                 if (tray[i] !== undefined) {
                     const dot = document.createElement('i');
-                    dot.style.background = SCREW_COLORS[tray[i] % SCREW_COLORS.length].c;
+                    const ts = SCREW_COLORS[tray[i] % SCREW_COLORS.length];
+                    dot.style.setProperty('--c', ts.c);
+                    dot.style.setProperty('--cd', ts.deep);
+                    dot.title = ts.name;
                     slot.appendChild(dot);
                 }
                 trayEl.appendChild(slot);
             }
             lvEl.textContent = String(accN);
-            leftEl.textContent = String(left);
+            leftEl.textContent = String(packs);
             const addBtn = view.querySelector('[data-role="addbox"]');
             const addLeft = view.querySelector('[data-role="addleft"]');
             if (addBtn && addLeft) {
@@ -6336,7 +6367,6 @@
 
         function buildLevel() {
             resize();
-            let genQueue = [];
             const shuffledColors = () => {
                 const order = SCREW_COLORS.map((_, i) => i);
                 for (let i = order.length - 1; i > 0; i -= 1) {
@@ -6449,7 +6479,6 @@
                     cursor += 1;
                 }
                 const queueTrim = queue.slice(0, colorSets);
-                genQueue = queueTrim;
                 const colorPool = queueTrim.reduce((acc, c) => acc.concat([c, c, c]), []);
                 for (let i = colorPool.length - 1; i > 0; i -= 1) {
                     const j = randInt(i + 1);
@@ -6474,14 +6503,15 @@
                     if (!pts.length) pts.push([0, 0]);
                     p.screws = pts.map(([lx, ly]) => ({ lx, ly, color: colorPool[ci++ % colorPool.length], gone: false }));
                 });
-                return list;
+                return { list, queue: queueTrim };
             }
 
+            layerFactory = gen;
             let made = gen();
             let tries = 0;
             while (tries < 12) {
                 const saved = panels;
-                panels = made;
+                panels = made.list;
                 const vis = visibleScrews().length;
                 const tot = panels.reduce((sum, p) => sum + p.screws.length, 0);
                 panels = saved;
@@ -6489,11 +6519,12 @@
                 made = gen();
                 tries += 1;
             }
-            panels = made;
+            panels = made.list;
             left = panels.reduce((sum, p) => sum + p.screws.length, 0);
 
             tray = [];
-            boxQueue = genQueue;
+            packs = 0;
+            boxQueue = made.queue;
             boxIndex = Math.min(3, boxQueue.length);
             maxBoxes = 3;
             addBoxUses = 3;
@@ -6504,6 +6535,29 @@
             msgEl.textContent = '';
             renderHud();
             kick();
+        }
+
+        /* 无尽：新的一层从底下铺上来（垫在旧层下面），旧层照旧压在上面 */
+        function extendEndless() {
+            const next = layerFactory ? layerFactory() : null;
+            if (!next) return;
+            layerNo += 1;
+            const topZ = panels.reduce((m, p) => Math.max(m, (p.z || 0) + 1), 0);
+            const incoming = next.list.map((p, i) => {
+                p.z = i;
+                p.id = p.id + '_L' + layerNo;
+                return p;
+            });
+            panels = incoming.concat(panels.filter((p) => !p.gone).map((p) => { p.z = (p.z || 0) + topZ; return p; }));
+            boxQueue = boxQueue.concat(next.queue);
+            refillBoxes();
+            drainTray();
+            renderHud();
+        }
+
+        function maybeExtendEndless() {
+            if (finished) return;
+            if (visibleScrews().length <= 22 || panels.filter((p) => !p.gone).length <= 8) extendEndless();
         }
 
         function acceptBox(color) {
@@ -6524,6 +6578,7 @@
             if (b.filled >= 3) {
                 const idx = boxes.indexOf(b);
                 if (idx >= 0) boxes.splice(idx, 1);
+                packs += 1;
                 refillBoxes();
             }
             return true;
@@ -6574,16 +6629,7 @@
             need = true;
             kick();
 
-            if (!left) {
-                finished = true;
-                setTimeout(() => {
-                    if (finished) {
-                        level += 1;
-                        buildLevel();
-                    }
-                }, 620);
-                return;
-            }
+            maybeExtendEndless();
             if (tray.length >= SCREW_TRAY && !canReachBox()) {
                 finished = true;
                 setTimeout(() => {
@@ -6652,7 +6698,7 @@
                 }),
                 hangs: () => panels.filter((p) => !p.falling && aliveScrews(p).length === 1).map((p) => {
                     const s = aliveScrews(p)[0];
-                    return { x: p.x, y: p.y, a: p.a, cur: p.hangCur, drawA: p.drawA, t: hangTarget(p), vel: p.hangVel || 0, ph: p.hangPhase || 0, lx: s.lx, ly: s.ly, w: p.w, h: p.h };
+                    return { x: p.x, y: p.y, a: p.a, drawA: p.drawA, t: hangTarget(p), settled: !!p.hangSettled, swing: p.hangSwing || 0, vel: p.hangVel || 0, ph: p.hangPhase || 0, lx: s.lx, ly: s.ly, w: p.w, h: p.h };
                 }),
                 info: () => ({
                     left,
@@ -7459,10 +7505,10 @@
         function layerOffset(layer) {
             const offsets = [
                 { x: 0, y: 0 },
-                { x: 0.38, y: 0.26 },
-                { x: -0.38, y: 0.26 },
-                { x: 0.38, y: -0.26 },
-                { x: -0.38, y: -0.26 },
+                { x: 0.07, y: 0.05 },
+                { x: -0.07, y: 0.05 },
+                { x: 0.07, y: -0.05 },
+                { x: -0.07, y: -0.05 },
             ];
             return offsets[((layer % offsets.length) + offsets.length) % offsets.length];
         }
@@ -7522,7 +7568,6 @@
             nodeMap.forEach((node, id) => {
                 if (!live.has(id)) { node.remove(); nodeMap.delete(id); }
             });
-            const minLayer = alive.length ? Math.min(...alive.map((t) => Number(t.layer) || 0)) : 0;
             alive.slice().sort((a, b) => a.layer - b.layer || a.id - b.id).forEach((tile) => {
                 let node = nodeMap.get(tile.id);
                 if (!node) {
@@ -7536,9 +7581,12 @@
                 }
                 const p = renderPoint(tile);
                 const blocked = blockedSet.has(tile.id);
-                node.style.left = p.left.toFixed(2) + '%';
-                node.style.top = p.top.toFixed(2) + '%';
-                node.style.zIndex = String(10 + (Number(tile.layer) || 0) - minLayer);
+                const lx = p.left.toFixed(2) + '%';
+                const ly = p.top.toFixed(2) + '%';
+                if (node.style.left !== lx) node.style.left = lx;
+                if (node.style.top !== ly) node.style.top = ly;
+                const z = String(10 + (Number(tile.layer) || 0));
+                if (node.style.zIndex !== z) node.style.zIndex = z;
                 node.classList.toggle('blocked', blocked);
             });
         }
@@ -9604,7 +9652,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.27';
+    const MG_VER = '1.13.30';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
