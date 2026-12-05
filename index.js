@@ -6206,12 +6206,7 @@
             ctx.save();
             ctx.globalAlpha = reachable ? 1 : 0.55;
             const R = reachable ? 14.5 : 12;
-            /* 球面：主体就是本色，边缘压到 deep —— 和盒子里的小球同一套配色，对照才准 */
-            const body = ctx.createRadialGradient(w.x - R * 0.18, w.y - R * 0.22, R * 0.12, w.x, w.y, R * 1.02);
-            body.addColorStop(0, spec.c);
-            body.addColorStop(0.62, spec.c);
-            body.addColorStop(1, spec.deep);
-            ctx.fillStyle = body;
+            ctx.fillStyle = spec.c;
             ctx.strokeStyle = reachable ? 'rgba(52,42,44,0.5)' : 'rgba(52,42,44,0.3)';
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -6219,11 +6214,11 @@
             ctx.fill();
             ctx.stroke();
 
-            // 左上角一小块高光：只点一下，不要糊白整颗
-            const g = ctx.createRadialGradient(w.x - R * 0.3, w.y - R * 0.36, 0.5, w.x - R * 0.22, w.y - R * 0.28, R * 0.7);
-            g.addColorStop(0, 'rgba(255,255,255,0.72)');
-            g.addColorStop(0.45, 'rgba(255,255,255,0.18)');
-            g.addColorStop(1, 'rgba(255,255,255,0)');
+            // 头顶的球形高光
+            const g = ctx.createRadialGradient(w.x - 4, w.y - 5, 2, w.x, w.y, 14);
+            g.addColorStop(0, 'rgba(255,255,255,0.82)');
+            g.addColorStop(0.55, 'rgba(255,255,255,0.18)');
+            g.addColorStop(1, 'rgba(40,30,30,0.14)');
             ctx.fillStyle = g;
             ctx.beginPath();
             ctx.arc(w.x, w.y, R - 1, 0, Math.PI * 2);
@@ -6308,6 +6303,17 @@
             });
         }
 
+        /* 盘面上的螺丝有一层白色高光，看上去比色号浅；盒子里的色点就取这个“看上去的颜色”，
+           但平涂、不加任何亮斑，免得盒子里出现一颗发光的球 */
+        function shownColor(hex) {
+            const n = parseInt(hex.slice(1), 16);
+            const r = (n >> 16) & 255;
+            const g2 = (n >> 8) & 255;
+            const b2 = n & 255;
+            const mix = (v) => Math.round(v + (255 - v) * 0.26);
+            return '#' + [mix(r), mix(g2), mix(b2)].map((v) => v.toString(16).padStart(2, '0')).join('');
+        }
+
         function renderHud() {
             boxesEl.innerHTML = '';
             boxes.forEach((b) => {
@@ -6315,8 +6321,7 @@
                 box.className = 'mgc-screw-box';
                 const head = document.createElement('i');
                 const spec = SCREW_COLORS[b.color % SCREW_COLORS.length];
-                head.style.setProperty('--c', spec.c);
-                head.style.setProperty('--cd', spec.deep);
+                head.style.background = shownColor(spec.c);
                 head.title = spec.name;
                 box.appendChild(head);
                 const dots = document.createElement('div');
@@ -6324,8 +6329,7 @@
                 for (let d = 0; d < 3; d += 1) {
                     const dot = document.createElement('b');
                     if (d < b.filled) dot.classList.add('on');
-                    dot.style.setProperty('--c', SCREW_COLORS[b.color % SCREW_COLORS.length].c);
-                    dot.style.setProperty('--cd', SCREW_COLORS[b.color % SCREW_COLORS.length].deep);
+                    dot.style.background = shownColor(SCREW_COLORS[b.color % SCREW_COLORS.length].c);
                     dots.appendChild(dot);
                 }
                 box.appendChild(dots);
@@ -6338,8 +6342,7 @@
                 if (tray[i] !== undefined) {
                     const dot = document.createElement('i');
                     const ts = SCREW_COLORS[tray[i] % SCREW_COLORS.length];
-                    dot.style.setProperty('--c', ts.c);
-                    dot.style.setProperty('--cd', ts.deep);
+                    dot.style.background = shownColor(ts.c);
                     dot.title = ts.name;
                     slot.appendChild(dot);
                 }
@@ -9652,7 +9655,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.30';
+    const MG_VER = '1.13.31';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
