@@ -3057,3 +3057,38 @@
     top: 50%;
     transform: translate(-50%, -50%);
 }
+
+/* ------------------------------------------------ 界面放大 + 消灭星星的星星 */
+.mgc-overlay {
+    padding: 4px;
+}
+
+.mgc-body {
+    padding: 8px 10px 10px;
+}
+
+.mgc-game {
+    gap: 8px;
+}
+
+/* 纯色方块上压一颗小白星，还是方块底色，只是多一个星形标记 */
+.mgc-pop-cell {
+    position: relative;
+}
+
+.mgc-pop-cell::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 54%;
+    aspect-ratio: 1 / 1;
+    transform: translate(-50%, -50%);
+    background: rgba(255, 255, 255, 0.46);
+    clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+    pointer-events: none;
+}
+
+.mgc-pop-cell.empty::after {
+    display: none;
+}

@@ -121,7 +121,6 @@
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
                 <div data-role="pad-slot"></div>
-                <p class="mgc-tip">方向键 / WASD / 滑动合并相同数字，拼出 2048。</p>
             </div>`;
 
         const SIZE = 4;
@@ -622,7 +621,6 @@
                     <canvas data-role="canvas"></canvas>
                     <div class="mgc-msg mgc-show" data-role="msg">点一下让小鸟起飞</div>
                 </div>
-                <p class="mgc-tip">点一下屏幕（或空格）让小鸟往上飞，穿过水管之间的缝隙。撞到水管或掉到地面就失败，过够本关要求的水管数就通关。</p>
             </div>`;
 
         const wrapEl = view.querySelector('[data-role="wrap"]');
@@ -1142,7 +1140,6 @@
                     <div class="mgc-kl-board" data-role="board"></div>
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
-                <p class="mgc-tip">点空格旁边的数字让它滑进去；也可以用方向键，或直接在棋盘上朝想让它滑的方向划一下。把 1、2、3… 按顺序排好、空格回到右下角就完成。</p>
             </div>`;
 
         const wrapEl = view.querySelector('[data-role="wrap"]');
@@ -1200,7 +1197,7 @@
             const gap = 4;
             const availH = wrapEl.clientHeight > 200
                 ? wrapEl.clientHeight - 12
-                : Math.min(460, Math.max(300, window.innerHeight * 0.52));
+                : Math.min(720, Math.max(320, window.innerHeight * 0.72));
             cell = Math.max(28, Math.min(
                 Math.floor((w - (N + 1) * gap) / N),
                 Math.floor((availH - (N + 1) * gap) / N),
@@ -1467,7 +1464,6 @@
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
                 <div class="mgc-t1010-tray" data-role="tray"></div>
-                <p class="mgc-tip">三块轮流拖上去（也可以先点下方块、再点棋盘落位）；方块以点到的那格为中心，拖到边上会自动往回收、不会越界。整行或整列填满就消除。</p>
             </div>`;
 
         const wrapEl = view.querySelector('[data-role="wrap"]');
@@ -2007,7 +2003,6 @@
                     <div class="mgc-llk-tag" data-role="rule">本关：无变化</div>
                     <div class="mgc-llk-theme" style="display:none"></div>
                 </div>
-                <p class="mgc-tip">点两张相同图案，能连上（最多转两次弯、可绕棋盘外圈）就一起消除。每关通过自动进下一关。</p>
             </div>`;
 
         const wrapEl = view.querySelector('[data-role="wrap"]');
@@ -2719,7 +2714,6 @@
                 </div>
                 <div class="mgc-mem-grid" data-role="grid"></div>
                 <div class="mgc-msg" data-role="msg"></div>
-                <p class="mgc-tip">翻开两张相同的水果即可消除，通关后自动解锁下一关。</p>
             </div>`;
 
         const gridEl = view.querySelector('[data-role="grid"]');
@@ -2961,7 +2955,6 @@
                     <div class="mgc-mgrid" data-role="grid"></div>
                 </div>
                 <div class="mgc-msg" data-role="msg"></div>
-                <p class="mgc-tip">点击翻开，长按或右键插旗；点右上角按钮可切到「🚩 插旗中」，这时点一下格子就插旗、再点一下取消。</p>
             </div>`;
 
         const wrapEl = view.querySelector('[data-role="wrap"]');
@@ -3520,7 +3513,6 @@
                 <div class="mgc-llk-foot">
                     <div class="mgc-llk-tag" data-role="rule">本关：随便消</div>
                 </div>
-                <p class="mgc-tip">点一个图案，再点它旁边那个——凑成三个以上就消掉。四个出直线特效，L / T 出炸弹，五个出彩虹。</p>
             </div>`;
 
         const boardEl = view.querySelector('[data-role="board"]');
@@ -4385,7 +4377,6 @@
                 <div class="mgc-llk-foot">
                     <div class="mgc-llk-tag" data-role="rule">倒进同色或空杯</div>
                 </div>
-                <p class="mgc-tip">点一个杯子拿起最上面那层，再点另一个杯子倒进去。颜色一样、或者目标杯子是空的才能倒，倒得下多少就倒多少。</p>
             </div>`;
 
         const tubesEl = view.querySelector('[data-role="tubes"]');
@@ -4668,7 +4659,6 @@
                 </div>
                 <div class="mgc-pile-slots" data-role="slots"></div>
                 <div class="mgc-msg" data-role="msg"></div>
-                <p class="mgc-tip">点最上面没被压住的牌，它会飞进下面的卡槽。卡槽里凑够三张相同的就消掉；七个槽全满还没消，这局就输了。</p>
             </div>`;
 
         const boardEl = view.querySelector('[data-role="board"]');
@@ -5059,7 +5049,6 @@
                     <div class="mgc-sp-board" data-role="board"></div>
                 </div>
                 <div class="mgc-msg" data-role="msg"></div>
-                <p class="mgc-tip">每列只有最下面一张是明的；移走一张，下面一张才翻开。点「同一花色、往下递减」的那一段选中，再点目标列放下（目标顶牌要大一点）。凑齐 K 到 A 同花色 13 张自动收走，收满 8 组即通关。</p>
             </div>`;
 
         const boardEl = view.querySelector('[data-role="board"]');
@@ -5424,7 +5413,6 @@
                     <canvas data-role="canvas"></canvas>
                     <div class="mgc-msg mgc-show" data-role="msg">按住左右移动，松手丢水果</div>
                 </div>
-                <p class="mgc-tip">移动手指决定落点，松手丢下水果。两个同级水果碰到一起就合成更大的一级，一路合到大西瓜；堆过顶线就结束。</p>
             </div>`;
 
         const wrap = view.querySelector('[data-role="wrap"]');
@@ -5467,7 +5455,7 @@
         function resize() {
             if (!view.classList.contains('mgc-active')) return;
             W = Math.max(240, Math.min(420, wrap.clientWidth || 320));
-            H = Math.max(360, Math.min(560, Math.round(window.innerHeight * 0.5)));
+            H = Math.max(380, Math.min(760, Math.round(window.innerHeight * 0.68)));
             unit = W / 26;
             const dpr = window.devicePixelRatio || 1;
             canvas.style.width = W + 'px';
@@ -5682,7 +5670,6 @@
                 </div>
                 <div class="mgc-pop-wrap" data-role="wrap"><div class="mgc-pop-board" data-role="board"></div></div>
                 <div class="mgc-msg" data-role="msg"></div>
-                <p class="mgc-tip">点两个以上同色相邻的星星就会一起消掉，上面的星星落下来、空掉的列往左合。分数达标即过关。</p>
             </div>`;
 
         const COLORS = ['#e89292', '#e7c377', '#8fc7a5', '#8db6de', '#b6a2dd'];
@@ -5935,7 +5922,6 @@
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
                 <div class="mgc-screw-tray" data-role="tray"></div>
-                <p class="mgc-tip">无尽模式：没有关卡，也没有“剩余多少颗”。板子拧掉一大半，新的一层就从底下铺上来接着拧，永远拧不完；只有暂存格塞满、又没一颗能进盒时才结束。点没被压住的螺丝，同色就飞进上面的盒子，凑三颗这盒就封箱；点「增加盒子」可以多开一个（最多六个）。被上层板子压住的螺丝点不动，先拧上面的。板子只剩一颗螺丝时会绕着它垂到钉子下面，一荡一荡地盖住底下别的螺丝，得先把这颗拧掉才能拧底下的。</p>
             </div>`;
 
         const LOGW = 420;
@@ -5971,7 +5957,7 @@
         function resize() {
             if (!view.classList.contains('mgc-active')) return;
             const availW = stageEl.clientWidth || 340;
-            const availH = Math.max(280, Math.min(560, window.innerHeight * 0.56));
+            const availH = Math.max(300, Math.min(820, window.innerHeight * 0.74));
             scale = Math.min(availW / LOGW, availH / LOGH);
             const dpr = window.devicePixelRatio || 1;
             const w = Math.round(LOGW * scale);
@@ -6088,6 +6074,67 @@
             return list;
         }
 
+        /* 旋转矩形的粗略相交（分离轴），只判断“板子落下来有没有压到下面那张” */
+        function boxOf(p, x, y, a, shrink) {
+            return { cx: x, cy: y, hw: p.w * 0.5 * shrink, hh: p.h * 0.5 * shrink, a };
+        }
+
+        function boxesHit(A, B) {
+            const axes = [];
+            [A.a, B.a].forEach((ang) => {
+                axes.push([Math.cos(ang), Math.sin(ang)], [-Math.sin(ang), Math.cos(ang)]);
+            });
+            const radius = (o, ax) => Math.abs(o.hw * (ax[0] * Math.cos(o.a) + ax[1] * Math.sin(o.a))
+                * 1) + Math.abs(o.hh * (-ax[0] * Math.sin(o.a) + ax[1] * Math.cos(o.a)));
+            for (let i = 0; i < axes.length; i += 1) {
+                const ax = axes[i];
+                const d = Math.abs((B.cx - A.cx) * ax[0] + (B.cy - A.cy) * ax[1]);
+                if (d > radius(A, ax) + radius(B, ax)) return false;
+            }
+            return true;
+        }
+
+        function lowerPanels(p) {
+            const myIdx = panels.indexOf(p);
+            const out = [];
+            for (let j = 0; j < myIdx; j += 1) {
+                const q = panels[j];
+                if (q.gone || q.falling) continue;
+                out.push(q);
+            }
+            return out;
+        }
+
+        function landedOnLowerPanel(p, oldX, oldY) {
+            const list = lowerPanels(p);
+            const a2 = p.a + (p.va || 0);
+            const nowBox = boxOf(p, p.x, p.y, a2, 0.8);
+            const wasBox = boxOf(p, oldX, oldY, a2, 0.8);
+            for (let i = 0; i < list.length; i += 1) {
+                const q = list[i];
+                const qa = q.drawA === undefined ? q.a : q.drawA;
+                const qx = q.pivot ? q.tx : q.x;
+                const qy = q.pivot ? q.ty : q.y;
+                const qBox = boxOf(q, qx, qy, qa, 0.86);
+                if (boxesHit(nowBox, qBox) && !boxesHit(wasBox, qBox)) return true;
+            }
+            return false;
+        }
+
+        function stillBlocked(p) {
+            const list = lowerPanels(p);
+            const a2 = p.a + (p.va || 0);
+            const nowBox = boxOf(p, p.x, p.y, a2, 0.8);
+            for (let i = 0; i < list.length; i += 1) {
+                const q = list[i];
+                const qa = q.drawA === undefined ? q.a : q.drawA;
+                const qx = q.pivot ? q.tx : q.x;
+                const qy = q.pivot ? q.ty : q.y;
+                if (boxesHit(nowBox, boxOf(q, qx, qy, qa, 0.86))) return true;
+            }
+            return false;
+        }
+
         function step(dt) {
             let moving = false;
             const dtsec = Math.min(0.05, dt / 1000);
@@ -6148,13 +6195,35 @@
                     p.pivot = null;
                     p.drawA = p.a + (p.va || 0);
                 }
-            if (p.falling) {
+                if (p.falling) {
+                    const oldX = p.x;
+                    const oldY = p.y;
                     p.vy = (p.vy || 0) + 900 * (dt / 1000);
                     p.y += p.vy * (dt / 1000);
                     p.va = (p.va || 0) + (p.spin || 0) * (dt / 1000);
                     p.x += (p.vx || 0) * (dt / 1000);
                     moving = true;
-                    if (p.y > LOGH + 200) p.gone = true;
+                    /* 落到下面那张板上面就停住，不许穿过去 */
+                    if (landedOnLowerPanel(p, oldX, oldY)) {
+                        p.x = oldX;
+                        p.y = oldY;
+                        p.vy = 0;
+                        p.vx = 0;
+                        p.spin = 0;
+                        p.falling = false;
+                        p.stuck = true;
+                    } else if (p.y > LOGH + 200) {
+                        p.gone = true;
+                    }
+                } else if (p.stuck) {
+                    /* 一旦压着的板没了，就继续往下掉 */
+                    p.y += 0;
+                    if (!stillBlocked(p)) {
+                        p.stuck = false;
+                        p.falling = true;
+                        p.vy = Math.max(2, p.vy || 0);
+                        moving = true;
+                    }
                 }
             });
             if (moving) need = true;
@@ -6706,6 +6775,8 @@
                     return { x: p.x, y: p.y, a: p.a, drawA: p.drawA, t: hangTarget(p), settled: !!p.hangSettled, swing: p.hangSwing || 0, vel: p.hangVel || 0, ph: p.hangPhase || 0, lx: s.lx, ly: s.ly, w: p.w, h: p.h };
                 }),
                 info: () => ({
+                    stuck: panels.filter((p) => p.stuck).length,
+                    falling: panels.filter((p) => p.falling).length,
                     left,
                     visible: visibleScrews().length,
                     panels: panels.map((p) => ({ gone: p.gone, n: aliveScrews(p).length })),
@@ -6737,7 +6808,6 @@
                     <canvas data-role="canvas"></canvas>
                     <div class="mgc-msg mgc-show" data-role="msg">按住瞄准，松手发射</div>
                 </div>
-                <p class="mgc-tip">按住屏幕调整角度，松手打出泡泡。三个以上同色连在一起就会爆掉，悬空的泡泡也会掉下来。泡泡压到底线就结束。</p>
             </div>`;
 
         const COLORS = ['#ef6461', '#f0a83c', '#4ba3e3', '#66c08a', '#a884d8'];
@@ -6773,7 +6843,7 @@
             if (!view.classList.contains('mgc-active')) return;
             W = Math.max(240, Math.min(420, wrap.clientWidth || 320));
             r = Math.floor(W / (COLS * 2));
-            H = Math.max(380, Math.min(560, Math.round(window.innerHeight * 0.52)));
+            H = Math.max(380, Math.min(760, Math.round(window.innerHeight * 0.7)));
             const dpr = window.devicePixelRatio || 1;
             canvas.style.width = W + 'px';
             canvas.style.height = H + 'px';
@@ -7054,7 +7124,6 @@
                     <canvas data-role="canvas"></canvas>
                     <div class="mgc-msg mgc-show" data-role="msg">转动青蛙，点一下发射</div>
                 </div>
-                <p class="mgc-tip">彩球沿着轨道往洞里走，瞄准打出去，插进队伍里三个以上同色就连锁爆掉。珠子滚进洞里就结束。</p>
             </div>`;
 
         const COLORS = ['#ef6461', '#f0a83c', '#4ba3e3', '#66c08a'];
@@ -7088,7 +7157,7 @@
         function resize() {
             if (!view.classList.contains('mgc-active')) return;
             W = Math.max(240, Math.min(420, wrap.clientWidth || 320));
-            H = Math.max(360, Math.min(520, Math.round(window.innerHeight * 0.5)));
+            H = Math.max(360, Math.min(720, Math.round(window.innerHeight * 0.68)));
             r = Math.max(10, Math.floor(W / 26));
             const dpr = window.devicePixelRatio || 1;
             canvas.style.width = W + 'px';
@@ -7334,7 +7403,6 @@
                     <button type="button" class="mgc-btn mgc-btn-sm" data-role="shuffle">打乱 <b data-role="shufbadge">3</b></button>
                 </div>
                 <div class="mgc-msg" data-role="msg"></div>
-                <p class="mgc-tip">点没被压住的牌，收进下面 7 个槽位，同样的三张会自己消掉。槽位塞满 7 张还没消掉就结束。同一图案在暂存里也算。</p>
             </div>`;
 
         const ICONS = ['🍎', '🍋', '🍇', '🍉', '🍑', '🥝', '🍊', '🍓', '🥥', '🌰', '🍄', '🫐'];
@@ -7846,7 +7914,6 @@
                     <button type="button" class="mgc-turkey-tool" data-tool="stardust">✦ 星尘<b data-role="tStardust">3</b></button>
                     <button type="button" class="mgc-turkey-tool" data-tool="hammer">🔨 粉碎<b data-role="tHammer">3</b></button>
                 </div>
-                <p class="mgc-tip">拖动横条左右移动，让整行填满就会消掉、上面的掉下来接着消。每次有效移动底部都会挤进新的一行，方块顶出屏幕就结束。云雷炸一片、星尘消掉同色、粉碎机把长条敲成单格。</p>
             </div>`;
 
         const W = 8;
@@ -8397,7 +8464,6 @@
                     <div class="mgc-msg" data-role="msg"></div>
                 </div>
                 <div class="mgc-tape-tray" data-role="tray"></div>
-                <p class="mgc-tip">纸板小物件糊满彩色胶带，跨过棱角会跟着折一道。左右拖动转着看背面，双击回正；点一条就整条撕下。同色进上面的盒子，凑三条打包换色，对不上先落进下面五格暂存。</p>
             </div>`;
 
         const canvas = view.querySelector('[data-role="canvas"]');
@@ -9502,14 +9568,6 @@
             factory: createGameBubble,
         },
         {
-            key: 'zuma', label: '祖玛', icon: '🐸', desc: '打珠子进队伍，三个同色爆掉',
-            best: () => {
-                const v = Math.max(0, Number(LS.get('zumaBest', 0)) || 0);
-                return v ? `最高 ${v} 分` : '还没开始';
-            },
-            factory: createGameZuma,
-        },
-        {
             key: 'mines', label: '扫雷', icon: '🚩', desc: '长按插旗，避开所有雷',
             best: () => {
                 const lv = LS.get('mineLevel', 'begin');
@@ -9605,8 +9663,6 @@
         '土耳其': 'turkey',
         'bubble': 'bubble',
         '泡泡龙': 'bubble',
-        '祖玛': 'zuma',
-        'zuma': 'zuma',
         't1010': 't1010',
         '1010!': 't1010',
         'flap': 'flappy',
@@ -9657,7 +9713,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.32';
+    const MG_VER = '1.13.33';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
