@@ -2941,6 +2941,18 @@
     transform: translate(-50%, -50%) scale(0.72);
 }
 
+.mgc-uy .mgc-bar {
+    flex-wrap: nowrap;
+    gap: 6px;
+}
+
+.mgc-uy-mode.on {
+    background: var(--mgc-accent-soft, rgba(90, 140, 200, 0.22));
+    border-color: var(--mgc-accent, #5a8cc8);
+    color: var(--mgc-accent, #5a8cc8);
+    font-weight: 900;
+}
+
 .mgc-uy-holdlabel {
     margin: 5px 0 2px;
     text-align: center;

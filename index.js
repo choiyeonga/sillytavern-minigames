@@ -6687,6 +6687,8 @@
                 drainTray();
             } else {
                 tray.push(s.color);
+                /* 等待区就 5 格：塞不进去就直接裁到 5，下面立刻判死 */
+                if (tray.length > SCREW_TRAY) tray.length = SCREW_TRAY;
             }
 
             if (!aliveScrews(p).length) {
@@ -6701,7 +6703,7 @@
             kick();
 
             maybeExtendEndless();
-            if (tray.length >= SCREW_TRAY && !canReachBox()) {
+            if (tray.length >= SCREW_TRAY) {
                 finished = true;
                 setTimeout(() => {
                     LS.set('screwBestAcc', Math.max(LS.get('screwBestAcc', 0), accN));
@@ -7407,7 +7409,8 @@
                     <div class="mgc-stat"><span>已消</span><b data-role="matches">0</b></div>
                     <div class="mgc-stat"><span>槽位</span><b data-role="slots">0/7</b></div>
                     <div class="mgc-grow"></div>
-                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
+                    <button type="button" class="mgc-btn mgc-btn-sm mgc-uy-mode" data-role="endless">♾</button>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳</button>
                 </div>
                 <div class="mgc-uy-progress"><div class="mgc-uy-track"><i data-role="prog"></i></div><span data-role="progtext">进度 0%</span></div>
                 <div class="mgc-uy-board" data-role="board"></div>
@@ -7467,6 +7470,8 @@
         let moves = 0;
         let moveMode = false;
         let over = false;
+        let endless = false;
+        let layerMin = 0;
         let blockedSet = new Set();
         let metricCache = null;
         let layerBase = 0;
@@ -7718,7 +7723,7 @@
                 const ly = p.top.toFixed(2) + '%';
                 if (node.style.left !== lx) node.style.left = lx;
                 if (node.style.top !== ly) node.style.top = ly;
-                const z = String(10 + (Number(tile.layer) || 0));
+                const z = String(20 + ((Number(tile.layer) || 0) - layerMin));
                 if (node.style.zIndex !== z) node.style.zIndex = z;
                 node.classList.toggle('blocked', blocked);
             });
@@ -7743,7 +7748,7 @@
         function save() {
             if (over) return;
             LS.set('uyState', {
-                tiles, tray, hold, shuffles, moveouts, matches, moves, boardBox,
+                tiles, tray, hold, shuffles, moveouts, matches, moves, boardBox, endless,
             });
         }
 
@@ -7762,6 +7767,7 @@
                 moveouts: Number(s.moveouts) || 0,
                 matches: Number(s.matches) || 0,
                 moves: Number(s.moves) || 0,
+                endless: !!s.endless,
             };
         }
 
@@ -7780,6 +7786,7 @@
             const cellPct = (100 - PERCENT_EDGE * 2) / bb.spanX;
             boardEl.style.setProperty('--uy-tile', '8.6%');
             if (rect0.width) boardEl.style.setProperty('--uy-fs', Math.round(Math.max(10, rect0.width * (cellPct / 100) * 0.55)) + 'px');
+            layerMin = tiles.length ? Math.min(...tiles.map((t) => Number(t.layer) || 0)) : 0;
             blockedSet = computeBlocked();
             syncBoard(alive);
             syncSlots();
@@ -7788,8 +7795,8 @@
             leftEl.textContent = String(alive.length);
             matchesEl.textContent = String(matches);
             slotsEl.textContent = Math.min(tray.length, TRAY_SIZE) + '/' + TRAY_SIZE;
-            progFillEl.style.width = progress + '%';
-            progTextEl.textContent = '进度 ' + progress + '%';
+            progFillEl.style.width = endless ? '0%' : progress + '%';
+            progTextEl.textContent = endless ? ('已消 ' + matches + ' 组') : ('进度 ' + progress + '%');
             moveBadgeEl.textContent = String(Math.max(0, MOVEOUT_MAX - moveouts));
             shufBadgeEl.textContent = String(Math.max(0, SHUFFLE_MAX - shuffles));
             moveBtn.disabled = moveouts >= MOVEOUT_MAX || !tray.length || over;
@@ -7797,7 +7804,31 @@
             moveBtn.classList.toggle('active', moveMode);
         }
 
+        function extendEndless() {
+            const next = makeTiles(144);
+            const alive = activeTiles();
+            const offset = Math.max(-1, ...tiles.map((t) => Number(t.id) || 0)) + 1;
+            const minL = Math.min(0, ...alive.map((t) => Number(t.layer) || 0));
+            const nextMax = next.reduce((mm, t) => Math.max(mm, Number(t.layer) || 0), 0);
+            const drop = minL - nextMax - 1;
+            tiles = alive.concat(next.map((t) => Object.assign({}, t, {
+                id: t.id + offset,
+                layer: (Number(t.layer) || 0) + drop,
+            })));
+            layerMin = Math.min(...tiles.map((t) => Number(t.layer) || 0));
+            flash('新的一层从底下垫上来了');
+            draw();
+            save();
+        }
+
+        function maybeExtendEndless() {
+            if (!endless || over) return;
+            const threshold = Math.max(50, Math.floor(144 * 0.24));
+            if (activeTiles().length <= threshold) extendEndless();
+        }
+
         function finish() {
+            if (endless) { extendEndless(); return; }
             over = true;
             const score = Math.max(0, 5000 - Math.round((moves || 0) * 30) - shuffles * 300);
             const best = Math.max(Number(LS.get('uyBest', 0)) || 0, score);
@@ -7850,6 +7881,7 @@
             }
             if (tray.length > TRAY_SIZE) { draw(); fail(); return; }
             if (!activeTiles().length && !tray.length && !hold.length) { draw(); finish(); return; }
+            if (endless) maybeExtendEndless();
             if (tray.length >= TRAY_SIZE - 1) flash('槽位快满了');
             draw();
             save();
@@ -7863,7 +7895,7 @@
             alive.forEach((t, i) => { t.icon = icons[i]; });
             nodeMap.forEach((node, id) => {
                 const t = tiles.find((x) => x.id === id);
-                if (t) node.textContent = ICONS[t.icon];
+                if (t) node.style.backgroundImage = 'url(' + UY_ART[(Number(t.icon) || 0) % UY_ART.length] + ')';
             });
             shuffles += 1;
             draw();
@@ -7898,6 +7930,7 @@
             boardEl.innerHTML = '';
             if (s) {
                 tiles = s.tiles;
+                endless = !!s.endless;
                 boardBox = s.boardBox || computeBox(s.tiles);
                 tray = s.tray;
                 hold = s.hold;
@@ -7938,6 +7971,17 @@
         view.querySelector('[data-role="shuffle"]').addEventListener('click', shuffleBoard);
         view.querySelector('[data-role="moveout"]').addEventListener('click', toggleMoveOut);
         view.querySelector('[data-role="new"]').addEventListener('click', () => start(true));
+        const endlessBtn = view.querySelector('[data-role="endless"]');
+        function syncEndlessBtn() {
+            endlessBtn.textContent = '♾';
+            endlessBtn.title = endless ? '无尽模式（点一下切回普通）' : '切到无尽模式';
+            endlessBtn.classList.toggle('on', endless);
+        }
+        endlessBtn.addEventListener('click', () => {
+            endless = !endless;
+            syncEndlessBtn();
+            start(true);
+        });
         msgEl.addEventListener('click', (e) => {
             if (!e.target.closest('button[data-act]')) return;
             msgEl.className = 'mgc-msg';
@@ -7955,6 +7999,7 @@
             };
         }
 
+        syncEndlessBtn();
         start(false);
 
         return {
@@ -9784,7 +9829,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.37';
+    const MG_VER = '1.13.38';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
