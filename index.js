@@ -6620,6 +6620,8 @@
                 return p;
             });
             panels = incoming.concat(panels.filter((p) => !p.gone).map((p) => { p.z = (p.z || 0) + topZ; return p; }));
+            /* 新层的螺丝也算进总数：否则 left 会一路往下掉，每次点一颗都触发垫层，盘面越堆越厚 */
+            left += incoming.reduce((sum, p) => sum + p.screws.length, 0);
             boxQueue = boxQueue.concat(next.queue);
             refillBoxes();
             drainTray();
@@ -6628,7 +6630,9 @@
 
         function maybeExtendEndless() {
             if (finished) return;
-            if (visibleScrews().length <= 22 || panels.filter((p) => !p.gone).length <= 8) extendEndless();
+            /* 看“盘上还剩多少颗”而不是“现在有几颗露着”：新层垫在底下全被旧层压住，
+               用可见数判会一直为真，变成每拧一颗就再垫一层 */
+            if (left <= 26) extendEndless();
         }
 
         function acceptBox(color) {
@@ -9831,7 +9835,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.39';
+    const MG_VER = '1.13.40';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
