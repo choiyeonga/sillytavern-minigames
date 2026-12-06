@@ -5662,7 +5662,7 @@
         view.innerHTML = `
             <div class="mgc-game mgc-pop">
                 <div class="mgc-bar">
-                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1/20</b></div>
+                    <div class="mgc-stat"><span>关卡</span><b data-role="lv">1</b></div>
                     <div class="mgc-stat"><span>分数</span><b data-role="score">0</b></div>
                     <div class="mgc-stat"><span>目标</span><b data-role="target">1000</b></div>
                     <div class="mgc-grow"></div>
@@ -5680,10 +5680,11 @@
         const scoreEl = view.querySelector('[data-role="score"]');
         const targetEl = view.querySelector('[data-role="target"]');
 
-        let level = Math.min(Math.max(LS.get('popLevel', 1), 1), POP_LEVELS);
+        let level = Math.max(1, LS.get('popLevel', 1));
         let grid = [];
         let score = 0;
-        let target = 0;
+        let target = 1000;
+        let best = LS.get('popBest', 0);
         let busy = false;
         let size = 10;
         let cell = 32;
@@ -5703,10 +5704,11 @@
             boardEl.style.setProperty('--pop-cell', cell + 'px');
         }
 
-        function newRound() {
+        /* 一局就消到再没有两块同色相邻为止，然后直接进下一关；分数一直累计不清零 */
+        function newRound(reset) {
             size = 10;
-            target = 800 + level * 350;
-            score = 0;
+            if (reset) { level = 1; score = 0; }
+            target = 200 + level * 800;
             busy = false;
             grid = [];
             for (let r = 0; r < size; r += 1) {
@@ -5714,9 +5716,9 @@
                 for (let c = 0; c < size; c += 1) row.push(randInt(COLORS.length));
                 grid.push(row);
             }
-            lvEl.textContent = `${level}/${POP_LEVELS}`;
+            lvEl.textContent = String(level);
+            scoreEl.textContent = String(score);
             targetEl.textContent = String(target);
-            scoreEl.textContent = '0';
             msgEl.classList.remove('mgc-show');
             render();
             layout();
@@ -5784,19 +5786,14 @@
             return false;
         }
 
+        /* 一局消到没得消为止再结算：够目标就进下一关（目标跟着涨），不够就停在这一局 */
         function finish() {
-            if (score >= target) {
-                if (level >= POP_LEVELS) {
-                    msgEl.innerHTML = '<span>🏆 20 关全部通过！</span>';
-                } else {
-                    msgEl.innerHTML = '<span>✅ 过关！</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="next">下一关</button>';
-                }
-                if (level >= POP_LEVELS) LS.set('popLevel', POP_LEVELS);
-            } else {
-                msgEl.innerHTML = '<span>差一点，再来一次？</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">重玩本关</button>';
-            }
-            msgEl.classList.add('mgc-show');
             busy = true;
+            if (score > best) { best = score; LS.set('popBest', best); }
+            if (score < target) return;
+            level += 1;
+            LS.set('popLevel', level);
+            setTimeout(() => { newRound(false); }, 700);
         }
 
         boardEl.addEventListener('click', (e) => {
@@ -5813,22 +5810,12 @@
             g.forEach(([y, x]) => { grid[y][x] = -1; });
             collapse();
             render();
-            if (!hasMove()) { setTimeout(finish, 260); return; }
-            if (score >= target) { setTimeout(finish, 300); }
+            if (!hasMove()) setTimeout(finish, 220);
         });
 
-        msgEl.addEventListener('click', (e) => {
-            const btn = e.target.closest('button[data-act]');
-            if (!btn) return;
-            msgEl.classList.remove('mgc-show');
-            if (btn.dataset.act === 'next') {
-                level = Math.min(POP_LEVELS, level + 1);
-                LS.set('popLevel', level);
-            }
-            newRound();
-        });
+        msgEl.addEventListener('click', () => {});
 
-        view.querySelector('[data-role="new"]').addEventListener('click', newRound);
+        view.querySelector('[data-role="new"]').addEventListener('click', () => newRound(true));
 
         if (typeof ResizeObserver === 'function') new ResizeObserver(() => layout()).observe(wrapEl);
 
@@ -6175,7 +6162,7 @@
                     while (remain > 1e-5) {
                         const h = Math.min(0.006, remain);
                         remain -= h;
-                        const acc = -9.0 * (p.hangAbs - tgt) - 5.2 * p.hangVel;
+                        const acc = -17.0 * (p.hangAbs - tgt) - 6.4 * p.hangVel;
                         p.hangVel += acc * h;
                         p.hangAbs += p.hangVel * h;
                     }
@@ -6689,13 +6676,15 @@
             s.gone = true;
             left -= 1;
             accN += 1;
+            let overflow = false;
             if (acceptBox(s.color)) {
                 addToBox(s.color);
                 drainTray();
-            } else {
+            } else if (tray.length < SCREW_TRAY) {
+                /* 5 格能塞就塞满；塞满了还不算输，下一颗没地方放才算 */
                 tray.push(s.color);
-                /* 等待区就 5 格：塞不进去就直接裁到 5，下面立刻判死 */
-                if (tray.length > SCREW_TRAY) tray.length = SCREW_TRAY;
+            } else {
+                overflow = true;
             }
 
             if (!aliveScrews(p).length) {
@@ -6710,11 +6699,11 @@
             kick();
 
             maybeExtendEndless();
-            if (tray.length >= SCREW_TRAY) {
+            if (overflow) {
                 finished = true;
                 setTimeout(() => {
                     LS.set('screwBestAcc', Math.max(LS.get('screwBestAcc', 0), accN));
-                    msgEl.innerHTML = '<span>攒到 ' + accN + ' 颗 · 暂存格满了 😵</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一次</button>';
+                    msgEl.innerHTML = '<span>攒到 ' + accN + ' 颗 · 等待区满了，这颗没地方放 😵</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一次</button>';
                     msgEl.classList.add('mgc-show');
                 }, 600);
             }
@@ -9661,10 +9650,11 @@
             factory: createGameMerge,
         },
         {
-            key: 'pop', label: '消灭星星', icon: '⭐', desc: '点同色成群，20 关',
+            key: 'pop', label: '消灭星星', icon: '⭐', desc: '消到没有两块同色相邻，分数累计',
             best: () => {
-                const lv = Math.min(Math.max(LS.get('popLevel', 1), 1), POP_LEVELS);
-                return `进度 第 ${lv} 关 / ${POP_LEVELS}`;
+                const lv = Math.max(1, LS.get('popLevel', 1));
+                const b = LS.get('popBest', 0);
+                return '第 ' + lv + ' 盘' + (b ? ' · 最高 ' + b : '');
             },
             factory: createGamePop,
         },
@@ -9846,7 +9836,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.41';
+    const MG_VER = '1.14.4';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
@@ -10102,6 +10092,29 @@
 
     const HOME = 'home';
 
+    /* 一律不出文字提示：提示框整体隐藏。过关那种“下一关 →”的按钮还在 DOM 里，
+       这里自动替玩家点掉（延时 900ms），关卡照常往下走，也不会有弹窗挡着 */
+    function installAutoAdvance(root) {
+        const armed = new WeakMap();
+        const tick = () => {
+            root.querySelectorAll('.mgc-msg').forEach((el) => {
+                const btn = el.querySelector('button[data-act="next"], button[data-role="next"]');
+                if (!btn) { armed.delete(el); return; }
+                if (armed.get(el) === btn && el.__autoDone === btn) return;
+                armed.set(el, btn);
+                clearTimeout(el.__autoT);
+                el.__autoT = setTimeout(() => {
+                    el.__autoDone = btn;
+                    if (btn.isConnected) btn.click();
+                }, 900);
+            });
+        };
+        try {
+            new MutationObserver(tick).observe(root, { childList: true, subtree: true, characterData: true });
+        } catch (err) { /* 忽略 */ }
+        tick();
+    }
+
     function buildPanel() {
         const root = document.createElement('div');
         root.id = PANEL_ID;
@@ -10217,7 +10230,10 @@
 
     function openPanel(key) {
         try {
-            if (!panel) panel = buildPanel();
+            if (!panel) {
+                panel = buildPanel();
+                installAutoAdvance(panel);
+            }
             lastOpenAt = Date.now();
             panel.classList.add('mgc-open');
             applyTheme();

@@ -2934,13 +2934,18 @@
 }
 
 .mgc-uy-tile.blocked {
-    filter: saturate(0.75) brightness(0.82);
-    opacity: 0.82;
     cursor: default;
 }
 
 .mgc-uy-tile.blocked::after {
-    background: rgba(0, 0, 0, 0.18);
+    background: rgba(0, 0, 0, 0.26);
+    opacity: 1;
+}
+
+.mgc-uy-tile::after {
+    background: rgba(0, 0, 0, 0.26);
+    opacity: 0;
+    transition: opacity .18s ease;
 }
 
 .mgc-uy-tile.gone {
@@ -3202,4 +3207,10 @@
     font-size: 12px;
     padding: 4px 12px;
     min-height: 30px;
+}
+
+/* ------------------------------------------------ 一律不出文字提示 */
+/* 所有 toast / 结束弹窗都不显示，游戏直接进入结束状态，靠顶栏按钮重开 */
+.mgc-msg {
+    display: none !important;
 }
