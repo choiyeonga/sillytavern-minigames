@@ -7445,7 +7445,8 @@
         const MOVEOUT_MAX = 3;
         const TRAY_SIZE = 7;
         const HOLD_SIZE = 3;
-        const PERCENT_EDGE = 6;
+        const PERCENT_EDGE_X = 5.5;
+        const PERCENT_EDGE_Y = 3.5;
 
         const boardEl = view.querySelector('[data-role="board"]');
         const trayEl = view.querySelector('[data-role="tray"]');
@@ -7643,7 +7644,7 @@
             const maxX = Math.max(...allPos.map((p) => p.x));
             const minY = Math.min(...allPos.map((p) => p.y));
             const maxY = Math.max(...allPos.map((p) => p.y));
-            metricCache = { minX, minY, spanX: Math.max(1, maxX - minX), spanY: Math.max(1, maxY - minY), edge: PERCENT_EDGE };
+            metricCache = { minX, minY, spanX: Math.max(1, maxX - minX), spanY: Math.max(1, maxY - minY), edge: PERCENT_EDGE_X };
             return metricCache;
         }
 
@@ -7667,10 +7668,11 @@
         function renderPoint(tile) {
             const pos = tilePos(tile);
             const b = boardBox || { minX: -0.5, minY: -0.5, spanX: 11, spanY: 9 };
-            const ex = PERCENT_EDGE;
+            const exX = PERCENT_EDGE_X;
+            const exY = PERCENT_EDGE_Y;
             return {
-                left: ex + ((pos.x - b.minX) / b.spanX) * (100 - ex * 2),
-                top: ex + ((pos.y - b.minY) / b.spanY) * (100 - ex * 2),
+                left: exX + ((pos.x - b.minX) / b.spanX) * (100 - exX * 2),
+                top: exY + ((pos.y - b.minY) / b.spanY) * (100 - exY * 2),
             };
         }
 
@@ -7683,7 +7685,7 @@
             const rect = boardEl.getBoundingClientRect();
             const W = Math.max(1, rect.width);
             const H = Math.max(1, rect.height);
-            const tileW = W * 0.088;
+            const tileW = W * 0.086;
             const tileH = tileW;
             const blocked = new Set();
             const order = alive.slice().sort((a, b) => b.layer - a.layer || b.id - a.id);
@@ -7783,7 +7785,7 @@
             const rect0 = boardEl.getBoundingClientRect();
             const bb = boardBox || { spanX: 11, spanY: 9 };
             boardEl.style.aspectRatio = String((bb.spanX / bb.spanY).toFixed(3));
-            const cellPct = (100 - PERCENT_EDGE * 2) / bb.spanX;
+            const cellPct = (100 - PERCENT_EDGE_X * 2) / bb.spanX;
             boardEl.style.setProperty('--uy-tile', '8.6%');
             if (rect0.width) boardEl.style.setProperty('--uy-fs', Math.round(Math.max(10, rect0.width * (cellPct / 100) * 0.55)) + 'px');
             layerMin = tiles.length ? Math.min(...tiles.map((t) => Number(t.layer) || 0)) : 0;
@@ -9829,7 +9831,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.38';
+    const MG_VER = '1.13.39';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {

@@ -3119,3 +3119,80 @@
 .mgc-pop-cell.empty::after {
     display: none;
 }
+
+/* ------------------------------------ U了个U：棋盘放大、下方存区收紧 */
+.mgc-uy .mgc-body {
+    padding: 4px 0 8px;
+}
+
+.mgc-uy-board {
+    width: calc(100% + 34px);
+    margin-left: -17px;
+    margin-top: 2px;
+    border-radius: 10px;
+}
+
+.mgc-uy .mgc-stat {
+    flex: 0 0 auto;
+    padding: 2px 8px;
+    min-width: 58px;
+    text-align: center;
+}
+
+.mgc-uy .mgc-stat span {
+    font-size: 10px;
+}
+
+.mgc-uy .mgc-stat b {
+    font-size: 17px;
+    line-height: 1.15;
+}
+
+.mgc-uy-progress {
+    margin: 1px 0 0;
+}
+
+.mgc-uy-track {
+    height: 6px;
+}
+
+.mgc-uy-holdlabel {
+    margin: 3px 0 0;
+    font-size: 10px;
+    line-height: 1.3;
+}
+
+.mgc-uy-hold,
+.mgc-uy-tray {
+    gap: 4px;
+}
+
+.mgc-uy-hold {
+    grid-template-columns: repeat(3, 26px);
+    padding: 2px 4px;
+    border-radius: 5px;
+}
+
+.mgc-uy-tray {
+    grid-template-columns: repeat(7, 28px);
+    margin-top: 3px;
+    padding: 4px;
+    border-radius: 5px;
+}
+
+.mgc-uy-slot {
+    width: 28px;
+    height: 28px;
+    border-radius: 3px;
+}
+
+.mgc-uy-actions {
+    margin-top: 2px;
+    gap: 6px;
+}
+
+.mgc-uy-actions .mgc-btn {
+    font-size: 12px;
+    padding: 4px 12px;
+    min-height: 30px;
+}
