@@ -6162,9 +6162,12 @@
                     if (p.hangPhase === undefined) p.hangPhase = Math.random() * 6.28;
                     const after = clock - (p.hangSince || clock);
                     /* 晃动幅度从 0 慢慢长起来，不会再出现“到位那一帧突然一抖” */
-                    const ramp = 1 - Math.exp(-after / 1.1);
-                    p.hangSwing = ramp * (0.20 * Math.sin(1.06 * after + p.hangPhase)
-                        + 0.062 * Math.sin(0.47 * after + p.hangPhase * 1.7));
+                    /* 起手快、两下就衰减干净：板子垂下来甩一下就安静，不再一直摆 */
+                    const ramp = 1 - Math.exp(-after / 0.4);
+                    const decay = Math.exp(-after / 1.25);
+                    /* 频率提高到约 1.5 秒一下：垂下去甩一次、来回两下，三秒左右就安静 */
+                    p.hangSwing = ramp * decay * (0.20 * Math.sin(1.9 * after + p.hangPhase)
+                        + 0.062 * Math.sin(0.85 * after + p.hangPhase * 1.7));
                     const tgt = target + p.hangSwing;
                     /* 二阶阻尼弹簧：一直被目标牵着、自己带惯性，永远一荡一荡不停；
                        固定 6ms 小步积分，掉帧时也不会积错导致卡顿 */
@@ -7686,21 +7689,23 @@
 
         function computeBlocked() {
             const alive = activeTiles();
-            const rect = boardEl.getBoundingClientRect();
-            const W = Math.max(1, rect.width);
-            const H = Math.max(1, rect.height);
-            const tileW = W * 0.086;
-            const tileH = tileW;
             const blocked = new Set();
             const order = alive.slice().sort((a, b) => b.layer - a.layer || b.id - a.id);
             const placed = [];
+            /* 用节点在屏幕上的真实矩形：重叠超过两成就算被压住 */
             order.forEach((tile) => {
-                const p = renderPoint(tile);
-                const cx = (p.left / 100) * W;
-                const cy = (p.top / 100) * H;
-                const hit = placed.some((q) => Math.abs(q.cx - cx) < tileW - 2 && Math.abs(q.cy - cy) < tileH - 2);
+                const node = nodeMap.get(tile.id);
+                if (!node) return;
+                const r = node.getBoundingClientRect();
+                const area = Math.max(1, r.width * r.height);
+                const hit = placed.some((q) => {
+                    const w = Math.min(r.right, q.right) - Math.max(r.left, q.left);
+                    const h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+                    if (w <= 0 || h <= 0) return false;
+                    return (w * h) / area > 0.18;
+                });
                 if (hit) blocked.add(tile.id);
-                placed.push({ cx, cy });
+                placed.push(r);
             });
             return blocked;
         }
@@ -7793,8 +7798,14 @@
             boardEl.style.setProperty('--uy-tile', '8.6%');
             if (rect0.width) boardEl.style.setProperty('--uy-fs', Math.round(Math.max(10, rect0.width * (cellPct / 100) * 0.55)) + 'px');
             layerMin = tiles.length ? Math.min(...tiles.map((t) => Number(t.layer) || 0)) : 0;
-            blockedSet = computeBlocked();
+            /* 先把牌子摆好再算遮挡：判定按屏幕上的真实矩形来，和眼睛看到的完全一致，
+               不会再出现“明明被压着，却点得到，一点它就跑了” */
             syncBoard(alive);
+            blockedSet = computeBlocked();
+            alive.forEach((t) => {
+                const node = nodeMap.get(t.id);
+                if (node) node.classList.toggle('blocked', blockedSet.has(t.id));
+            });
             syncSlots();
             const cleared = Math.max(0, tiles.length - alive.length);
             const progress = tiles.length ? Math.round((cleared / tiles.length) * 100) : 0;
@@ -9835,7 +9846,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.13.40';
+    const MG_VER = '1.13.41';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {

@@ -2234,11 +2234,18 @@
 .mgc-screw-boxes {
     display: flex;
     justify-content: center;
-    flex-wrap: wrap;
-    max-width: 208px;
+    flex-wrap: nowrap;
+    max-width: none;
     margin: 0 auto;
-    gap: 5px;
+    gap: 4px;
     padding: 3px 0 2px;
+}
+
+.mgc-screw-box {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 3px 4px;
+    gap: 3px;
 }
 
 .mgc-screw-box {
