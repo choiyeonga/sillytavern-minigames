@@ -5832,23 +5832,23 @@
 
     const SCREW_LEVELS = 30;
     const SCREW_COLORS = [
-        { name: '玫红', c: '#cf6a80', deep: '#a13f56' },
-        { name: '橙', c: '#d68a52', deep: '#a8632f' },
-        { name: '黄', c: '#c9a845', deep: '#9c7c25' },
-        { name: '绿', c: '#69a86d', deep: '#467a4a' },
-        { name: '青', c: '#4f9e97', deep: '#2f746e' },
-        { name: '蓝', c: '#5c8ac4', deep: '#3b6393' },
-        { name: '紫', c: '#8e74c4', deep: '#634da0' },
-        { name: '灰', c: '#8b9199', deep: '#646a72' },
+        { name: '红', c: '#dd8f8f', deep: '#b56565' },
+        { name: '青', c: '#7fc2d6', deep: '#569bb0' },
+        { name: '绿', c: '#b1cf80', deep: '#88a95a' },
+        { name: '紫', c: '#b08ad6', deep: '#8560b2' },
+        { name: '粉', c: '#d88ab0', deep: '#ae5d87' },
+        { name: '棕', c: '#bf9d87', deep: '#96755e' },
+        { name: '灰', c: '#bcbcbc', deep: '#959595' },
+        { name: '蓝', c: '#8fb2df', deep: '#6588ba' },
     ];
     const SCREW_TINTS = [
-        ['rgba(184,172,232,.46)', 'rgba(160,144,216,.26)'],
-        ['rgba(166,200,228,.46)', 'rgba(134,176,212,.26)'],
-        ['rgba(232,186,198,.42)', 'rgba(210,158,176,.24)'],
-        ['rgba(236,204,182,.42)', 'rgba(212,174,148,.24)'],
-        ['rgba(186,218,186,.44)', 'rgba(154,192,158,.26)'],
-        ['rgba(232,188,174,.40)', 'rgba(212,164,146,.24)'],
-        ['rgba(206,196,228,.38)', 'rgba(178,166,208,.22)'],
+        'rgba(176,144,218,.52)',
+        'rgba(136,202,226,.48)',
+        'rgba(224,146,184,.48)',
+        'rgba(228,196,148,.56)',
+        'rgba(194,218,146,.50)',
+        'rgba(228,146,146,.50)',
+        'rgba(166,192,220,.44)',
     ];
     const SCREW_TRAY = 5;
 
@@ -5943,6 +5943,7 @@
         let removed = 0;
         let packed = 0;
         let layerNo = 1;
+        let palette = null;
         let scale = 1;
         let rafId = 0;
         let lastTs = 0;
@@ -6214,7 +6215,7 @@
                     w,
                     h,
                     a,
-                    tint: i % TINTS.length,
+                    tint: (i * 3 + randInt(TINTS.length)) % TINTS.length,
                     screws: holes.map((pt, j) => ({
                         id: 'L' + layerNo + 'p' + i + 's' + j,
                         lx: pt[0],
@@ -6509,15 +6510,11 @@
         }
 
         function drawPanel(p) {
-            const tint = TINTS[p.tint % TINTS.length];
             ctx.save();
             ctx.translate(p.x, p.y);
             ctx.rotate(p.a || 0);
-            const fill = ctx.createLinearGradient(0, -p.h / 2, 0, p.h / 2);
-            fill.addColorStop(0, tint[0]);
-            fill.addColorStop(1, tint[1]);
-            ctx.fillStyle = fill;
-            ctx.strokeStyle = 'rgba(255,255,255,.92)';
+            ctx.fillStyle = TINTS[p.tint % TINTS.length];
+            ctx.strokeStyle = 'rgba(255,255,255,.96)';
             ctx.lineWidth = 7;
             ctx.lineJoin = 'round';
             ctx.lineCap = 'round';
@@ -6607,47 +6604,51 @@
         }
 
         function drawScrew(pt, colorId, reachable) {
-            const spec = COL[colorId % COL.length];
-            const r = reachable ? 13 : 11;
+            const col = COL[colorId % COL.length].c;
             ctx.save();
-            ctx.globalAlpha = reachable ? 1 : 0.6;
-            const g = ctx.createLinearGradient(pt.x - r, pt.y - r, pt.x + r * 0.7, pt.y + r);
-            g.addColorStop(0, spec.c);
-            g.addColorStop(1, spec.deep);
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = reachable ? 'rgba(255,255,255,.86)' : 'rgba(255,255,255,.4)';
-            ctx.lineWidth = 1.6;
-            ctx.stroke();
-            if (reachable) {
-                ctx.fillStyle = 'rgba(255,255,255,.30)';
-                ctx.beginPath();
-                ctx.arc(pt.x - r * 0.35, pt.y - r * 0.42, r * 0.5, 0, Math.PI * 2);
-                ctx.fill();
-            }
-            ctx.strokeStyle = reachable ? 'rgba(255,255,255,.86)' : 'rgba(255,255,255,.32)';
+            ctx.globalAlpha = reachable ? 1 : 0.52;
+            ctx.fillStyle = col;
+            ctx.strokeStyle = reachable ? 'rgba(20,20,20,.55)' : 'rgba(20,20,20,.34)';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            if (colorId % 2) {
-                ctx.moveTo(pt.x - 5.5, pt.y);
-                ctx.lineTo(pt.x + 5.5, pt.y);
+            ctx.arc(pt.x, pt.y, reachable ? 13 : 11, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            const g = ctx.createRadialGradient(pt.x - 4, pt.y - 5, 2, pt.x, pt.y, 14);
+            g.addColorStop(0, 'rgba(255,255,255,.58)');
+            g.addColorStop(1, 'rgba(0,0,0,.12)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, reachable ? 12 : 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,.82)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            if ((colorId % COL.length) % 2) {
+                ctx.moveTo(pt.x - 6, pt.y);
+                ctx.lineTo(pt.x + 6, pt.y);
             } else {
-                ctx.moveTo(pt.x - 4.5, pt.y);
-                ctx.lineTo(pt.x + 4.5, pt.y);
-                ctx.moveTo(pt.x, pt.y - 4.5);
-                ctx.lineTo(pt.x, pt.y + 4.5);
+                ctx.moveTo(pt.x - 5, pt.y);
+                ctx.lineTo(pt.x + 5, pt.y);
+                ctx.moveTo(pt.x, pt.y - 5);
+                ctx.lineTo(pt.x, pt.y + 5);
             }
             ctx.stroke();
+            if (reachable) {
+                ctx.strokeStyle = 'rgba(255,255,255,.45)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, 15, 0, Math.PI * 2);
+                ctx.stroke();
+            }
             ctx.restore();
         }
 
         function draw() {
             const bg = ctx.createLinearGradient(0, 0, 0, H);
-            bg.addColorStop(0, '#dfeefb');
-            bg.addColorStop(0.55, '#cfe6f7');
-            bg.addColorStop(1, '#d9ecfa');
+            bg.addColorStop(0, '#c9ebff');
+            bg.addColorStop(0.55, '#a9d7f5');
+            bg.addColorStop(1, '#bfe4ff');
             ctx.fillStyle = bg;
             ctx.fillRect(0, 0, W, H);
             ctx.save();
@@ -6667,13 +6668,11 @@
             ctx.fill();
             ctx.restore();
             const alive2 = panels.filter((p) => !p.gone).sort((a, b) => a.z - b.z);
+            /* 先铺板子（从下往上），再统一铺螺丝：螺丝永远在最上层，没有重影，
+               被压住的那颗只是变暗 */
+            alive2.forEach((p) => drawPanel(p));
             alive2.forEach((p) => {
-                drawPanel(p);
                 p.screws.forEach((s) => { if (!s.gone) drawScrew(screwWorld(p, s), s.color, isScrewReachable(p, s)); });
-            });
-            /* 能拧的再描一遍，保证压在板子上也看得见 */
-            alive2.forEach((p) => {
-                p.screws.forEach((s) => { if (!s.gone && isScrewReachable(p, s)) drawScrew(screwWorld(p, s), s.color, true); });
             });
         }
 
@@ -6695,7 +6694,7 @@
                 box.className = 'mgc-screw-box';
                 const head = document.createElement('i');
                 const spec = COL[b.color % COL.length];
-                head.style.background = shownColor(spec.c);
+                head.style.background = spec.c;
                 box.appendChild(head);
                 const dots = document.createElement('div');
                 dots.className = 'mgc-screw-box-dots';
@@ -6703,7 +6702,7 @@
                     const dot = document.createElement('b');
                     if (d < b.filled) {
                         dot.classList.add('on');
-                        dot.style.background = shownColor(spec.c);
+                        dot.style.background = spec.c;
                     }
                     dots.appendChild(dot);
                 }
@@ -6716,7 +6715,7 @@
                 slot.className = 'mgc-screw-slot' + (tray[i] !== undefined ? ' on' : '');
                 if (tray[i] !== undefined) {
                     const dot = document.createElement('i');
-                    dot.style.background = shownColor(COL[tray[i] % COL.length].c);
+                    dot.style.background = COL[tray[i] % COL.length].c;
                     slot.appendChild(dot);
                 }
                 trayEl.appendChild(slot);
@@ -6731,6 +6730,7 @@
         /* ---------------------------------------------- 起步 / 重开 */
 
         function start() {
+            palette = null;
             over = false;
             removed = 0;
             packed = 0;
@@ -9891,7 +9891,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.14.6';
+    const MG_VER = '1.15.2';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
