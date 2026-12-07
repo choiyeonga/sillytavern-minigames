@@ -5842,13 +5842,13 @@
         { name: '灰', c: '#8b9199', deep: '#646a72' },
     ];
     const SCREW_TINTS = [
-        ['rgba(188,178,230,.34)', 'rgba(166,152,214,.18)'],
-        ['rgba(170,200,224,.34)', 'rgba(142,178,208,.18)'],
-        ['rgba(230,190,200,.30)', 'rgba(212,164,178,.16)'],
-        ['rgba(234,206,188,.30)', 'rgba(214,180,158,.16)'],
-        ['rgba(190,216,190,.32)', 'rgba(162,196,164,.18)'],
-        ['rgba(230,194,182,.28)', 'rgba(212,172,158,.16)'],
-        ['rgba(208,200,224,.26)', 'rgba(184,176,206,.14)'],
+        ['rgba(184,172,232,.46)', 'rgba(160,144,216,.26)'],
+        ['rgba(166,200,228,.46)', 'rgba(134,176,212,.26)'],
+        ['rgba(232,186,198,.42)', 'rgba(210,158,176,.24)'],
+        ['rgba(236,204,182,.42)', 'rgba(212,174,148,.24)'],
+        ['rgba(186,218,186,.44)', 'rgba(154,192,158,.26)'],
+        ['rgba(232,188,174,.40)', 'rgba(212,164,146,.24)'],
+        ['rgba(206,196,228,.38)', 'rgba(178,166,208,.22)'],
     ];
     const SCREW_TRAY = 5;
 
@@ -5900,7 +5900,7 @@
                     <div class="mgc-stat"><span>已拧</span><b data-role="lv">0</b></div>
                     <div class="mgc-stat"><span>收纳</span><b data-role="left">0</b></div>
                     <div class="mgc-grow"></div>
-                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="addbox">增加盒子 <b data-role="addleft">3</b></button>
+                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="addbox">增加盒子 <b data-role="addleft">0</b></button>
                     <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
                 </div>
                 <div class="mgc-screw-boxes" data-role="boxes"></div>
@@ -5911,744 +5911,341 @@
                 </div>
             </div>`;
 
-        const LOGW = 420;
-        const LOGH = 560;
+        /* 逻辑坐标与原版一致：420×560，画布按容器等比缩放 */
+        const W = 420;
+        const H = 560;
+        const STEP_MS = 33;
+
         const canvas = view.querySelector('[data-role="canvas"]');
         const ctx = canvas.getContext('2d');
         const stageEl = view.querySelector('[data-role="stage"]');
         const boxesEl = view.querySelector('[data-role="boxes"]');
         const trayEl = view.querySelector('[data-role="tray"]');
-        const msgEl = view.querySelector('[data-role="msg"]');
         const lvEl = view.querySelector('[data-role="lv"]');
-        const leftEl = view.querySelector('[data-role="left"]');
+        const statEl = view.querySelector('[data-role="left"]');
+        const addBtn = view.querySelector('[data-role="addbox"]');
+        const addLeftEl = view.querySelector('[data-role="addleft"]');
+        const newBtn = view.querySelector('[data-role="new"]');
 
-        let level = 1;
-        let accN = 0;
-        let boxQueue = [];
-        let boxIndex = 0;
-        let maxBoxes = 6;
-        let addBoxUses = 3;
+        const COL = SCREW_COLORS;
+        const TINTS = SCREW_TINTS;
+        const SHAPES = ['capsule', 'capsule', 'l', 'tri', 'circle', 'crescent', 'heart', 'flower', 'square', 'wing', 'diamond'];
+        const TWO_SCREW_SHAPES = ['flower', 'star', 'heart'];
+
         let panels = [];
         let boxes = [];
+        let boxQueue = [];
+        let boxIndex = 0;
+        let maxBoxes = 3;
+        let addBoxUses = 0;
         let tray = [];
-        let left = 0;
-        let packs = 0;
+        let over = false;
+        let removed = 0;
+        let packed = 0;
         let layerNo = 1;
-        let layerFactory = null;
-        let finished = false;
         let scale = 1;
         let rafId = 0;
-        let need = false;
-        let lastT = 0;
+        let lastTs = 0;
+        let acc = 0;
 
-        function resize() {
-            if (!view.classList.contains('mgc-active')) return;
-            const availW = stageEl.clientWidth || 340;
-            const availH = Math.max(300, Math.min(820, window.innerHeight * 0.74));
-            scale = Math.min(availW / LOGW, availH / LOGH);
-            const dpr = window.devicePixelRatio || 1;
-            const w = Math.round(LOGW * scale);
-            const h = Math.round(LOGH * scale);
-            canvas.style.width = w + 'px';
-            canvas.style.height = h + 'px';
-            canvas.width = Math.floor(w * dpr);
-            canvas.height = Math.floor(h * dpr);
-            ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-            kick();
-        }
-
-        function kick() {
-            if (rafId) return;
-            lastT = 0;
-            const loop = (ts) => {
-                rafId = 0;
-                const dt = lastT ? Math.min(40, ts - lastT) : 16;
-                lastT = ts;
-                step(dt);
-                draw();
-                if (need) { need = false; rafId = requestAnimationFrame(loop); }
-            };
-            rafId = requestAnimationFrame(loop);
-        }
-
-        function aliveScrews(p) {
-            return p.screws.filter((s) => !s.gone);
-        }
-
-        /* 只剩一颗螺丝时，板子绕它转，把这颗螺丝转到板子的正上方，
-           板子就整个垂到钉子下面（原版做法：target = π/2 - atan2(-ly,-lx)） */
-        let clock = 0;
-
-        function normAngle(a) {
-            return ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-        }
-
-        function hangTarget(p) {
-            const list = aliveScrews(p);
-            if (list.length !== 1 || p.falling || p.gone) return 0;
-            const s = list[0];
-            return Math.PI / 2 - Math.atan2(-s.ly, -s.lx);
-        }
-
-        function hangAngle(p) {
-            return p.drawA === undefined ? p.a : p.drawA;
-        }
-
-        /* 螺丝坐标必须跟板子的“已渲染坐标系”一致：挂起时板心已移到 tx/ty、角度是 drawA，
-           否则一转螺丝就会脱离钉子乱跑 */
-        function worldOf(p, s) {
-            const a = p.drawA === undefined ? (p.a + (p.va || 0)) : p.drawA;
-            const ca = Math.cos(a);
-            const sa = Math.sin(a);
-            const baseX = p.pivot ? p.tx : p.x;
-            const baseY = p.pivot ? p.ty : p.y;
-            return { x: baseX + s.lx * ca - s.ly * sa, y: baseY + s.lx * sa + s.ly * ca };
-        }
-
-        /* 垂挂几何在 step() 里每帧算好（绕钉子转 + 摆动），这里只兜底不垂挂的板 */
-        function applyHangGeometry(p) {
-            if (p.hangPivot) return;
-            p.pivot = null;
-            p.drawA = p.a + (p.va || 0);
-        }
-
-        function insidePoly(pts, x, y) {
-            let hit = false;
-            for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
-                const xi = pts[i][0];
-                const yi = pts[i][1];
-                const xj = pts[j][0];
-                const yj = pts[j][1];
-                if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-            }
-            return hit;
-        }
-
-        function panelPoly(p) {
-            const a = p.drawA || p.a;
-            const ca = Math.cos(a);
-            const sa = Math.sin(a);
-            const ox = p.pivot ? p.tx : p.x;
-            const oy = p.pivot ? p.ty : p.y;
-            return p.pts.map(([lx, ly]) => [ox + lx * ca - ly * sa, oy + lx * sa + ly * ca]);
-        }
-
-        function panelContains(p, x, y) {
-            return insidePoly(panelPoly(p), x, y);
-        }
-
-        function covered(p, s) {
-            const w = worldOf(p, s);
-            const myIdx = panels.indexOf(p);
-            for (let j = 0; j < panels.length; j += 1) {
-                if (panels[j] === p) continue;
-                if (j < myIdx && !panels[j].hangPivot) continue;
-                const q = panels[j];
-                if (q.gone || q.falling) continue;
-                if (panelContains(q, w.x, w.y)) return true;
-            }
-            return false;
-        }
-
-        function visibleScrews() {
-            const list = [];
-            panels.forEach((p) => {
-                if (p.gone || p.falling) return;
-                p.screws.forEach((s) => {
-                    if (!s.gone && !covered(p, s)) list.push({ p, s });
-                });
-            });
-            return list;
-        }
-
-        /* 旋转矩形的粗略相交（分离轴），只判断“板子落下来有没有压到下面那张” */
-        function boxOf(p, x, y, a, shrink) {
-            return { cx: x, cy: y, hw: p.w * 0.5 * shrink, hh: p.h * 0.5 * shrink, a };
-        }
-
-        function boxesHit(A, B) {
-            const axes = [];
-            [A.a, B.a].forEach((ang) => {
-                axes.push([Math.cos(ang), Math.sin(ang)], [-Math.sin(ang), Math.cos(ang)]);
-            });
-            const radius = (o, ax) => Math.abs(o.hw * (ax[0] * Math.cos(o.a) + ax[1] * Math.sin(o.a))
-                * 1) + Math.abs(o.hh * (-ax[0] * Math.sin(o.a) + ax[1] * Math.cos(o.a)));
-            for (let i = 0; i < axes.length; i += 1) {
-                const ax = axes[i];
-                const d = Math.abs((B.cx - A.cx) * ax[0] + (B.cy - A.cy) * ax[1]);
-                if (d > radius(A, ax) + radius(B, ax)) return false;
-            }
-            return true;
-        }
-
-        function lowerPanels(p) {
-            const myIdx = panels.indexOf(p);
-            const out = [];
-            for (let j = 0; j < myIdx; j += 1) {
-                const q = panels[j];
-                if (q.gone || q.falling) continue;
-                out.push(q);
+        const rnd = (a, b) => a + Math.random() * (b - a);
+        const pickOne = (arr) => arr[randInt(arr.length)];
+        const shuffleArr = (arr) => {
+            const out = arr.slice();
+            for (let i = out.length - 1; i > 0; i -= 1) {
+                const j = randInt(i + 1);
+                const t = out[i];
+                out[i] = out[j];
+                out[j] = t;
             }
             return out;
-        }
+        };
+        const shuffleColors = () => shuffleArr(COL.map((_, i) => i));
 
-        function landedOnLowerPanel(p, oldX, oldY) {
-            const list = lowerPanels(p);
-            const a2 = p.a + (p.va || 0);
-            const nowBox = boxOf(p, p.x, p.y, a2, 0.8);
-            const wasBox = boxOf(p, oldX, oldY, a2, 0.8);
-            for (let i = 0; i < list.length; i += 1) {
-                const q = list[i];
-                const qa = q.drawA === undefined ? q.a : q.drawA;
-                const qx = q.pivot ? q.tx : q.x;
-                const qy = q.pivot ? q.ty : q.y;
-                const qBox = boxOf(q, qx, qy, qa, 0.86);
-                if (boxesHit(nowBox, qBox) && !boxesHit(wasBox, qBox)) return true;
-            }
-            return false;
-        }
+        /* ---------------------------------------------- 几何 */
 
-        function stillBlocked(p) {
-            const list = lowerPanels(p);
-            const a2 = p.a + (p.va || 0);
-            const nowBox = boxOf(p, p.x, p.y, a2, 0.8);
-            for (let i = 0; i < list.length; i += 1) {
-                const q = list[i];
-                const qa = q.drawA === undefined ? q.a : q.drawA;
-                const qx = q.pivot ? q.tx : q.x;
-                const qy = q.pivot ? q.ty : q.y;
-                if (boxesHit(nowBox, boxOf(q, qx, qy, qa, 0.86))) return true;
-            }
-            return false;
+        function rotatePoint(x, y, a) {
+            const ca = Math.cos(a || 0);
+            const sa = Math.sin(a || 0);
+            return { x: x * ca - y * sa, y: x * sa + y * ca };
         }
-
-        function step(dt) {
-            let moving = false;
-            const dtsec = Math.min(0.05, dt / 1000);
-            clock += dtsec;
-            const n = Math.max(0.2, Math.min(3, dt / 33));
-            panels.forEach((p) => {
-                const list = aliveScrews(p);
-                const single = list.length === 1 && !p.falling && !p.gone;
-                if (single) {
-                    const s = list[0];
-                    /* 第一次只剩一颗：记下垂挂转轴（这颗螺丝在世界里的位置，之后一直不变） */
-                    if (!p.hangPivot) {
-                        p.hangPivot = {
-                            x: p.x + s.lx * Math.cos(p.a) - s.ly * Math.sin(p.a),
-                            y: p.y + s.lx * Math.sin(p.a) + s.ly * Math.cos(p.a),
-                        };
-                        p.hangAbs = p.a + (p.va || 0);
-                        p.hangVel = p.va || 0;
-                        p.hangSince = clock;
-                        p.hangHold = clock;
-                        p.hangSettled = false;
-                        p.hangSwing = 0;
-                    }
-                    const target = Math.PI / 2 - Math.atan2(-s.ly, -s.lx);
-                    if (p.hangPhase === undefined) p.hangPhase = Math.random() * 6.28;
-                    const after = clock - (p.hangSince || clock);
-                    /* 晃动幅度从 0 慢慢长起来，不会再出现“到位那一帧突然一抖” */
-                    /* 起手快、两下就衰减干净：板子垂下来甩一下就安静，不再一直摆 */
-                    const ramp = 1 - Math.exp(-after / 0.4);
-                    const decay = Math.exp(-after / 1.25);
-                    /* 频率提高到约 1.5 秒一下：垂下去甩一次、来回两下，三秒左右就安静 */
-                    p.hangSwing = ramp * decay * (0.20 * Math.sin(1.9 * after + p.hangPhase)
-                        + 0.062 * Math.sin(0.85 * after + p.hangPhase * 1.7));
-                    const tgt = target + p.hangSwing;
-                    /* 二阶阻尼弹簧：一直被目标牵着、自己带惯性，永远一荡一荡不停；
-                       固定 6ms 小步积分，掉帧时也不会积错导致卡顿 */
-                    let remain = Math.max(0, Math.min(0.05, dt / 1000));
-                    while (remain > 1e-5) {
-                        const h = Math.min(0.006, remain);
-                        remain -= h;
-                        const acc = -17.0 * (p.hangAbs - tgt) - 6.4 * p.hangVel;
-                        p.hangVel += acc * h;
-                        p.hangAbs += p.hangVel * h;
-                    }
-                    p.hangSettled = Math.abs(p.hangAbs - target) < 0.04 && Math.abs(p.hangVel) < 0.35;
-                    const a2 = p.hangAbs;
-                    p.tx = p.hangPivot.x - (s.lx * Math.cos(a2) - s.ly * Math.sin(a2));
-                    p.ty = p.hangPivot.y - (s.lx * Math.sin(a2) + s.ly * Math.cos(a2));
-                    p.drawA = a2;
-                    p.pivot = p.hangPivot;
-                    moving = true;
-                } else {
-                    p.hangPivot = null;
-                    p.hangSettled = false;
-                    p.hangSince = 0;
-                    p.hangSwing = 0;
-                    p.hangCur = 0;
-                    p.pivot = null;
-                    p.drawA = p.a + (p.va || 0);
-                }
-                if (p.falling) {
-                    const oldX = p.x;
-                    const oldY = p.y;
-                    p.vy = (p.vy || 0) + 900 * (dt / 1000);
-                    p.y += p.vy * (dt / 1000);
-                    p.va = (p.va || 0) + (p.spin || 0) * (dt / 1000);
-                    p.x += (p.vx || 0) * (dt / 1000);
-                    moving = true;
-                    /* 落到下面那张板上面就停住，不许穿过去 */
-                    if (landedOnLowerPanel(p, oldX, oldY)) {
-                        p.x = oldX;
-                        p.y = oldY;
-                        p.vy = 0;
-                        p.vx = 0;
-                        p.spin = 0;
-                        p.falling = false;
-                        p.stuck = true;
-                    } else if (p.y > LOGH + 200) {
-                        p.gone = true;
-                    }
-                } else if (p.stuck) {
-                    /* 一旦压着的板没了，就继续往下掉 */
-                    p.y += 0;
-                    if (!stillBlocked(p)) {
-                        p.stuck = false;
-                        p.falling = true;
-                        p.vy = Math.max(2, p.vy || 0);
-                        moving = true;
-                    }
-                }
-            });
-            if (moving) need = true;
+        function localToWorld(p, lx, ly) {
+            const r = rotatePoint(lx, ly, p.a || 0);
+            return { x: p.x + r.x, y: p.y + r.y };
         }
-
-        function tracePoly(poly, radius) {
-            const n = poly.length;
-            if (!n) return;
-            const r = Math.max(4, radius || 14);
-            const ptOn = (a, b, d) => {
-                const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-                const k = Math.min(d, L / 2) / L;
-                return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+        function worldToLocal(p, x, y) {
+            return rotatePoint(x - p.x, y - p.y, -(p.a || 0));
+        }
+        function normAngle(a) {
+            let v = a;
+            while (v > Math.PI) v -= Math.PI * 2;
+            while (v < -Math.PI) v += Math.PI * 2;
+            return v;
+        }
+        function panelVisualExtents(p) {
+            const ca = Math.abs(Math.cos(p.a || 0));
+            const sa = Math.abs(Math.sin(p.a || 0));
+            return {
+                x: Math.min(W / 2 - 14, ca * (p.w || 0) / 2 + sa * (p.h || 0) / 2 + 14),
+                y: Math.min(H / 2 - 14, sa * (p.w || 0) / 2 + ca * (p.h || 0) / 2 + 14),
             };
-            const start = ptOn(poly[0], poly[1], r);
-            ctx.moveTo(start[0], start[1]);
-            for (let i = 1; i <= n; i += 1) {
-                const cur = poly[i % n];
-                const prev = poly[(i - 1) % n];
-                const next = poly[(i + 1) % n];
-                const a = ptOn(cur, prev, r);
-                const b = ptOn(cur, next, r);
-                ctx.lineTo(a[0], a[1]);
-                ctx.quadraticCurveTo(cur[0], cur[1], b[0], b[1]);
+        }
+        function clampPanelInsideCanvas(p, allowBottomExit) {
+            const e = panelVisualExtents(p);
+            p.x = Math.max(e.x, Math.min(W - e.x, p.x));
+            p.y = allowBottomExit ? Math.max(e.y, p.y) : Math.max(e.y, Math.min(H - e.y, p.y));
+        }
+
+        /* 形状内判定：与原版一致，按形状名算，而不是拿重叠率猜 */
+        function panelContains(p, x, y) {
+            const q = worldToLocal(p, x, y);
+            const lx = q.x;
+            const ly = q.y;
+            const w = p.w;
+            const h = p.h;
+            if (p.shape === 'circle') return lx * lx + ly * ly <= (w * 0.5) * (w * 0.5);
+            if (p.shape === 'capsule') return (Math.abs(lx) <= w / 2 - h / 2 && Math.abs(ly) <= h / 2) || Math.hypot(Math.abs(lx) - (w / 2 - h / 2), ly) <= h / 2;
+            if (p.shape === 'square') return Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2;
+            if (p.shape === 'diamond') return Math.abs(lx) / (w / 2) + Math.abs(ly) / (h / 2) <= 1;
+            if (p.shape === 'wing') return Math.abs(lx) <= w / 2 && Math.abs(ly) <= h * 0.34 && ly > -h * 0.44 + Math.abs(lx) * 0.18;
+            if (p.shape === 'crescent') { const d = Math.hypot(lx, ly); return d <= w * 0.5 && d >= w * 0.22 && !(lx > w * 0.1 && ly < h * 0.22 && ly > -h * 0.28); }
+            if (p.shape === 'ring') { const d = lx * lx + ly * ly; return d <= (w * 0.5) * (w * 0.5) && d >= (w * 0.23) * (w * 0.23); }
+            if (p.shape === 'tri') {
+                const x1 = 0, y1 = -h / 2, x2 = w / 2, y2 = h / 2, x3 = -w / 2, y3 = h / 2;
+                const d = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
+                const a1 = ((y2 - y3) * (lx - x3) + (x3 - x2) * (ly - y3)) / d;
+                const b1 = ((y3 - y1) * (lx - x3) + (x1 - x3) * (ly - y3)) / d;
+                const g1 = 1 - a1 - b1;
+                return a1 >= 0 && b1 >= 0 && g1 >= 0;
             }
-            ctx.closePath();
-        }
-
-        function drawPanel(p) {
-            applyHangGeometry(p);
-            const poly = panelPoly(p);
-            const tint = SCREW_TINTS[p.tint % SCREW_TINTS.length];
-            ctx.save();
-            ctx.beginPath();
-            tracePoly(poly, Math.min(20, Math.min(p.w, p.h) * 0.24));
-            ctx.fillStyle = tint[0];
-            ctx.fill();
-            ctx.lineJoin = 'round';
-            ctx.lineCap = 'round';
-            ctx.lineWidth = 6;
-            ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        function drawScrew(p, s, reachable) {
-            const w = worldOf(p, s);
-            const spec = SCREW_COLORS[s.color % SCREW_COLORS.length];
-            ctx.save();
-            ctx.globalAlpha = reachable ? 1 : 0.55;
-            const R = reachable ? 14.5 : 12;
-            ctx.fillStyle = spec.c;
-            ctx.strokeStyle = reachable ? 'rgba(52,42,44,0.5)' : 'rgba(52,42,44,0.3)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(w.x, w.y, R, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-
-            // 头顶的球形高光
-            const g = ctx.createRadialGradient(w.x - 4, w.y - 5, 2, w.x, w.y, 14);
-            g.addColorStop(0, 'rgba(255,255,255,0.82)');
-            g.addColorStop(0.55, 'rgba(255,255,255,0.18)');
-            g.addColorStop(1, 'rgba(40,30,30,0.14)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(w.x, w.y, R - 1, 0, Math.PI * 2);
-            ctx.fill();
-
-            // 边缘一圈细暗环，圆盘才有硬度
-            ctx.beginPath();
-            ctx.arc(w.x, w.y, R - 2.2, 0, Math.PI * 2);
-            ctx.strokeStyle = 'rgba(60,40,40,0.16)';
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-
-            // 底部一圈环境反光
-            ctx.beginPath();
-            ctx.arc(w.x, w.y, R - 3.4, Math.PI * 0.18, Math.PI * 0.82, false);
-            ctx.strokeStyle = 'rgba(255,255,255,0.34)';
-            ctx.lineWidth = 1.6;
-            ctx.stroke();
-
-            // 白色槽：按颜色轮流一字 / 十字
-            ctx.strokeStyle = 'rgba(255,255,255,0.86)';
-            ctx.lineWidth = 2;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            if (s.color % 2) {
-                ctx.moveTo(w.x - 6.5, w.y);
-                ctx.lineTo(w.x + 6.5, w.y);
-            } else {
-                ctx.moveTo(w.x - 5.5, w.y);
-                ctx.lineTo(w.x + 5.5, w.y);
-                ctx.moveTo(w.x, w.y - 5.5);
-                ctx.lineTo(w.x, w.y + 5.5);
+            if (p.shape === 'l') return (lx >= -w / 2 && lx <= -w * 0.08 && ly >= -h / 2 && ly <= h / 2) || (lx >= -w / 2 && lx <= w / 2 && ly >= h * 0.08 && ly <= h / 2);
+            if (p.shape === 'heart') {
+                const nx = lx / (w * 0.46);
+                const ny = (ly + h * 0.05) / (h * 0.48);
+                return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * Math.pow(ny, 3) <= 0.35 && ly <= h * 0.38;
             }
-            ctx.stroke();
-
-            if (reachable) {
-                ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.arc(w.x, w.y, 16.5, 0, Math.PI * 2);
-                ctx.stroke();
-            }
-            ctx.restore();
-        }
-
-        function draw() {
-            ctx.clearRect(0, 0, LOGW, LOGH);
-            const bg = ctx.createLinearGradient(0, 0, 0, LOGH);
-            bg.addColorStop(0, '#eaf1f8');
-            bg.addColorStop(0.55, '#d5e2ee');
-            bg.addColorStop(1, '#e3ecf5');
-            ctx.fillStyle = bg;
-            ctx.fillRect(0, 0, LOGW, LOGH);
-            ctx.save();
-            ctx.globalAlpha = 0.28;
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.moveTo(220, 20);
-            ctx.lineTo(380, 90);
-            ctx.lineTo(292, 150);
-            ctx.closePath();
-            ctx.fill();
-            ctx.beginPath();
-            ctx.moveTo(110, 270);
-            ctx.lineTo(230, 330);
-            ctx.lineTo(120, 380);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-
-            /* 垂挂的板子（只剩一颗螺丝、正吊着）永远画在最上面，因为它挡住了底下 */
-            const order = panels.slice().sort((a, b) => (a.hangPivot ? 1 : 0) - (b.hangPivot ? 1 : 0));
-            order.forEach((p) => { if (!p.gone) drawPanel(p); });
-            order.forEach((p) => {
-                if (p.gone || p.falling) return;
-                p.screws.forEach((s) => { if (!s.gone) drawScrew(p, s, !covered(p, s)); });
-            });
-            // 能拧的螺丝再描一遍，保证露在板子上面
-            order.forEach((p) => {
-                if (p.gone || p.falling) return;
-                p.screws.forEach((s) => { if (!s.gone && !covered(p, s)) drawScrew(p, s, true); });
-            });
-        }
-
-        /* 盘面上的螺丝有一层白色高光，看上去比色号浅；盒子里的色点就取这个“看上去的颜色”，
-           但平涂、不加任何亮斑，免得盒子里出现一颗发光的球 */
-        function shownColor(hex) {
-            const n = parseInt(hex.slice(1), 16);
-            const r = (n >> 16) & 255;
-            const g2 = (n >> 8) & 255;
-            const b2 = n & 255;
-            const mix = (v) => Math.round(v + (255 - v) * 0.12);
-            return '#' + [mix(r), mix(g2), mix(b2)].map((v) => v.toString(16).padStart(2, '0')).join('');
-        }
-
-        function renderHud() {
-            boxesEl.innerHTML = '';
-            boxes.forEach((b) => {
-                const box = document.createElement('div');
-                box.className = 'mgc-screw-box';
-                const head = document.createElement('i');
-                const spec = SCREW_COLORS[b.color % SCREW_COLORS.length];
-                head.style.background = shownColor(spec.c);
-                head.title = spec.name;
-                box.appendChild(head);
-                const dots = document.createElement('div');
-                dots.className = 'mgc-screw-box-dots';
-                for (let d = 0; d < 3; d += 1) {
-                    const dot = document.createElement('b');
-                    if (d < b.filled) {
-                        dot.classList.add('on');
-                        dot.style.background = shownColor(SCREW_COLORS[b.color % SCREW_COLORS.length].c);
-                    }
-                    dots.appendChild(dot);
+            if (p.shape === 'flower') {
+                if (lx * lx + ly * ly <= (w * 0.2) * (w * 0.2)) return true;
+                for (let i = 0; i < 6; i += 1) {
+                    const r = rotatePoint(lx, ly, -i * Math.PI / 3);
+                    const dx = r.x;
+                    const dy = r.y + h * 0.3;
+                    if ((dx * dx) / (w * 0.17 * w * 0.17) + (dy * dy) / (h * 0.3 * h * 0.3) <= 1) return true;
                 }
-                box.appendChild(dots);
-                boxesEl.appendChild(box);
-            });
-            trayEl.innerHTML = '';
-            for (let i = 0; i < SCREW_TRAY; i += 1) {
-                const slot = document.createElement('div');
-                slot.className = 'mgc-screw-slot' + (tray[i] !== undefined ? ' on' : '');
-                if (tray[i] !== undefined) {
-                    const dot = document.createElement('i');
-                    const ts = SCREW_COLORS[tray[i] % SCREW_COLORS.length];
-                    dot.style.background = shownColor(ts.c);
-                    dot.title = ts.name;
-                    slot.appendChild(dot);
-                }
-                trayEl.appendChild(slot);
+                return false;
             }
-            lvEl.textContent = String(accN);
-            leftEl.textContent = String(packs);
-            const addBtn = view.querySelector('[data-role="addbox"]');
-            const addLeft = view.querySelector('[data-role="addleft"]');
-            if (addBtn && addLeft) {
-                addLeft.textContent = String(addBoxUses);
-                addBtn.disabled = addBoxUses <= 0 || maxBoxes >= 6 || boxIndex >= boxQueue.length;
-            }
+            return Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2;
         }
 
-        function pickColor(except) {
-            const live = new Set(tray.map((c) => c));
-            panels.forEach((p) => p.screws.forEach((s) => { if (!s.gone) live.add(s.color); }));
-            const taken = boxes.filter((_, i) => i !== except).map((b) => b.color);
-            const free = Array.from(live).filter((c) => !taken.includes(c));
-            if (free.length) return free[randInt(free.length)];
-            const all = Array.from(live);
-            return all.length ? all[randInt(all.length)] : 0;
+        /* 螺丝孔位：照原版的 makeLocalHoles / localHoleInside / fitHoleCount */
+        function makeLocalHoles(shape, w, h) {
+            if (shape === 'capsule') return [[-w * 0.32, -h * 0.2], [w * 0.32, -h * 0.18], [rnd(-w * 0.08, w * 0.08), h * 0.2]];
+            if (shape === 'square') return [[-w * 0.26, -h * 0.25], [w * 0.28, -h * 0.25], [rnd(-w * 0.14, w * 0.14), h * 0.26]];
+            if (shape === 'wing') return [[-w * 0.28, -h * 0.2], [w * 0.28, -h * 0.12], [rnd(-w * 0.08, w * 0.1), h * 0.2]];
+            if (shape === 'diamond') return [[0, -h * 0.28], [-w * 0.26, h * 0.08], [w * 0.25, h * 0.1]];
+            if (shape === 'crescent') return [[-w * 0.24, -h * 0.18], [w * 0.18, -h * 0.03], [-w * 0.12, h * 0.24]];
+            if (shape === 'ring') return [[-w * 0.28, -h * 0.16], [w * 0.3, -h * 0.18], [w * 0.02, h * 0.34]];
+            if (shape === 'tri') return [[0, -h * 0.24], [-w * 0.24, h * 0.18], [w * 0.25, h * 0.2]];
+            if (shape === 'l') return [[-w * 0.28, -h * 0.2], [-w * 0.27, h * 0.28], [w * 0.2, h * 0.25]];
+            if (shape === 'heart') return [[-w * 0.22, -h * 0.12], [w * 0.22, -h * 0.12], [0, h * 0.24]];
+            if (shape === 'flower') return [[0, -h * 0.28], [-w * 0.25, h * 0.16], [w * 0.25, h * 0.16]];
+            if (shape === 'circle') return [[-w * 0.22, -h * 0.2], [w * 0.22, -h * 0.16], [0, h * 0.26]];
+            return [[-w * 0.32, -h * 0.18], [w * 0.3, -h * 0.16], [rnd(-w * 0.14, w * 0.16), h * 0.2]];
         }
-
-        function buildLevel() {
-            resize();
-            const shuffledColors = () => {
-                const order = SCREW_COLORS.map((_, i) => i);
-                for (let i = order.length - 1; i > 0; i -= 1) {
-                    const j = randInt(i + 1);
-                    const t = order[i]; order[i] = order[j]; order[j] = t;
+        function localHoleInside(shape, lx, ly, w, h) {
+            const fake = { shape, w, h, x: 0, y: 0, a: 0 };
+            if (shape === 'circle') return lx * lx + ly * ly <= (w * 0.42) * (w * 0.42);
+            if (shape === 'capsule') return (Math.abs(lx) <= w / 2 - h / 2 && Math.abs(ly) <= h * 0.38) || Math.hypot(Math.abs(lx) - (w / 2 - h / 2), ly) <= h * 0.38;
+            if (shape === 'square') return Math.abs(lx) <= w * 0.42 && Math.abs(ly) <= h * 0.42;
+            if (shape === 'diamond') return Math.abs(lx) / (w * 0.43) + Math.abs(ly) / (h * 0.43) <= 1;
+            if (shape === 'wing') return Math.abs(lx) <= w * 0.42 && Math.abs(ly) <= h * 0.28 && ly > -h * 0.36 + Math.abs(lx) * 0.18;
+            if (shape === 'crescent') { const d = Math.hypot(lx, ly); return d <= w * 0.42 && d >= w * 0.27 && !(lx > w * 0.08 && ly < h * 0.18 && ly > -h * 0.24); }
+            if (shape === 'ring') { const d = lx * lx + ly * ly; return d <= (w * 0.42) * (w * 0.42) && d >= (w * 0.29) * (w * 0.29); }
+            if (shape === 'tri') {
+                const x1 = 0, y1 = -h * 0.42, x2 = w * 0.42, y2 = h * 0.42, x3 = -w * 0.42, y3 = h * 0.42;
+                const d = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
+                const a1 = ((y2 - y3) * (lx - x3) + (x3 - x2) * (ly - y3)) / d;
+                const b1 = ((y3 - y1) * (lx - x3) + (x1 - x3) * (ly - y3)) / d;
+                const g1 = 1 - a1 - b1;
+                return a1 >= 0.05 && b1 >= 0.05 && g1 >= 0.05;
+            }
+            if (shape === 'l') return (lx >= -w * 0.42 && lx <= -w * 0.12 && ly >= -h * 0.42 && ly <= h * 0.42) || (lx >= -w * 0.42 && lx <= w * 0.42 && ly >= h * 0.12 && ly <= h * 0.42);
+            if (shape === 'heart') {
+                const nx = lx / (w * 0.42);
+                const ny = (ly + h * 0.05) / (h * 0.43);
+                return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * Math.pow(ny, 3) <= 0.16 && ly <= h * 0.32;
+            }
+            if (shape === 'flower') {
+                if (lx * lx + ly * ly <= (w * 0.17) * (w * 0.17)) return true;
+                for (let i = 0; i < 6; i += 1) {
+                    const r = rotatePoint(lx, ly, -i * Math.PI / 3);
+                    const dx = r.x;
+                    const dy = r.y + h * 0.22;
+                    if ((dx * dx) / (w * 0.13 * w * 0.13) + (dy * dy) / (h * 0.23 * h * 0.23) <= 1) return true;
                 }
-                return order.map((k) => k);
-            };
-
-            const panelCount = Math.min(28, 18 + Math.floor((level - 1) * 0.36));
-            const shapes = ['square', 'circle', 'capsule', 'tri', 'diamond', 'l', 'wing', 'star'];
-            const anchors = [
-                [0.30, 0.26], [0.68, 0.22], [0.24, 0.52], [0.74, 0.50],
-                [0.40, 0.70], [0.66, 0.80], [0.50, 0.38], [0.32, 0.84], [0.80, 0.66],
-            ];
-
-            function gen() {
-                const layout = 3;
-                const list = [];
-                for (let i = 0; i < panelCount; i += 1) {
-                    const col = i % 5;
-                    const row = Math.floor(i / 5) % 7;
-                    const ring = (i / panelCount) * Math.PI * 2;
-                    let x;
-                    let y;
-                    let ang;
-                    let shape;
-                    if (layout === 0) {
-                        x = 38 + col * 86 + (Math.random() - 0.5) * 36;
-                        y = 46 + row * 118 + (Math.random() - 0.5) * 40;
-                        ang = (i % 2 ? 0.58 : -0.58) + (Math.random() - 0.5) * 0.56;
-                        shape = i % 6 === 0 ? 'l' : (i % 4 === 0 ? 'circle' : shapes[randInt(shapes.length)]);
-                    } else if (layout === 1) {
-                        x = 36 + (i % 6) * 70 + (Math.random() - 0.5) * 36;
-                        y = 52 + Math.floor(i / 6) * 124 + (i % 2 ? 24 : -8) + (Math.random() - 0.5) * 32;
-                        ang = (i % 2 ? 1 : -1) * (0.16 + Math.random() * 0.46);
-                        shape = i % 4 === 0 ? 'wing' : (i % 5 === 0 ? 'capsule' : shapes[randInt(shapes.length)]);
-                    } else if (layout === 2) {
-                        const slots = [[52, 58], [210, 54], [366, 62], [56, 190], [188, 174], [342, 188], [68, 324], [214, 316], [360, 328], [52, 462], [204, 456], [366, 464]];
-                        const sl = slots[i % slots.length];
-                        x = sl[0] + (Math.random() - 0.5) * 48;
-                        y = sl[1] + (Math.random() - 0.5) * 40 + Math.floor(i / slots.length) * 20;
-                        ang = (i % 2 ? 0.82 : -0.82) + (Math.random() - 0.5) * 0.44;
-                        shape = i % 6 === 0 ? 'l' : (i % 3 === 0 ? 'square' : shapes[randInt(shapes.length)]);
-                    } else {
-                        const cols = 5;
-                        const rr = Math.floor(i / cols);
-                        const totalRows = Math.ceil(panelCount / cols);
-                        const stepY = (LOGH - 40) / totalRows;
-                        x = 44 + (i % cols) * 84 + ((rr % 2) ? 30 : 0) + (Math.random() - 0.5) * 26;
-                        y = 34 + stepY * (rr + 0.5) + (Math.random() - 0.5) * (stepY * 0.35);
-                        ang = (i % 2 ? 0.6 : -0.6) + (Math.random() - 0.5) * 0.5;
-                        shape = shapes[randInt(shapes.length)];                        shape = shapes[randInt(shapes.length)];
-                    }
-
-                    let w;
-                    let h;
-                    if (shape === 'capsule') { w = 118 + Math.random() * 66; h = 42 + Math.random() * 18; }
-                    else if (shape === 'l') { w = 112 + Math.random() * 38; h = 100 + Math.random() * 38; }
-                    else if (shape === 'square') { w = 92 + Math.random() * 38; h = 86 + Math.random() * 34; }
-                    else if (shape === 'wing') { w = 118 + Math.random() * 60; h = 68 + Math.random() * 32; }
-                    else if (shape === 'circle' || shape === 'star') { w = 96 + Math.random() * 40; h = w - 8 + Math.random() * 14; }
-                    else { w = 100 + Math.random() * 48; h = 92 + Math.random() * 40; }
-
-                    const ca = Math.abs(Math.cos(ang));
-                    const sa = Math.abs(Math.sin(ang));
-                    const marginX = Math.min(LOGW / 2 - 12, ca * w / 2 + sa * h / 2 + 12);
-                    const marginY = Math.min(LOGH / 2 - 12, sa * w / 2 + ca * h / 2 + 12);
-                    list.push({
-                        id: `p${i}`,
-                        z: i,
-                        shape,
-                        w, h,
-                        x: Math.max(marginX, Math.min(LOGW - marginX, x)),
-                        y: Math.max(marginY, Math.min(LOGH - marginY, y)),
-                        a: ang,
-                        va: 0,
-                        hangCur: 0,
-                        hangPhase: (i % 7) * 0.9,
-                        hangDir: i % 2 ? 1 : -1,
-                        tint: randInt(SCREW_TINTS.length),
-                        pts: screwShape(shape, w, h),
-                        screws: [],
-                        gone: false,
-                        falling: false,
-                        vy: 0,
-                        vx: 0,
-                        spin: 0,
+                return false;
+            }
+            if (fake) return Math.abs(lx) <= w * 0.42 && Math.abs(ly) <= h * 0.42;
+            return true;
+        }
+        function fitHoleCount(shape, holes, count, w, h) {
+            const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+            const minTarget = Math.max(42, Math.min(w, h) * 0.34);
+            const candidates = holes.filter((pt) => localHoleInside(shape, pt[0], pt[1], w, h));
+            for (let i = 0; i < 36; i += 1) {
+                const a = i / 36 * Math.PI * 2 + rnd(-0.18, 0.18);
+                const pt = [Math.cos(a) * w * rnd(0.18, 0.36), Math.sin(a) * h * rnd(0.18, 0.36)];
+                if (localHoleInside(shape, pt[0], pt[1], w, h)) candidates.push(pt);
+            }
+            for (let i = 0; i < 80 && candidates.length < count; i += 1) {
+                const pt = [rnd(-w * 0.4, w * 0.4), rnd(-h * 0.4, h * 0.4)];
+                if (localHoleInside(shape, pt[0], pt[1], w, h)) candidates.push(pt);
+            }
+            if (!candidates.length) candidates.push([0, 0]);
+            let best = candidates[0] || [0, 0];
+            candidates.forEach((pt) => { if (Math.hypot(pt[0], pt[1]) > Math.hypot(best[0], best[1])) best = pt; });
+            const out = [best];
+            while (out.length < count && candidates.length) {
+                let chosen = null;
+                let chosenScore = -1;
+                candidates.forEach((pt) => {
+                    if (out.some((existing) => existing === pt)) return;
+                    const nearest = Math.min(...out.map((existing) => dist(existing, pt)));
+                    const edgeBonus = Math.hypot(pt[0] / Math.max(1, w), pt[1] / Math.max(1, h)) * 18;
+                    const score = nearest + edgeBonus;
+                    if (nearest >= minTarget * 0.82 && score > chosenScore) { chosen = pt; chosenScore = score; }
+                });
+                if (!chosen) {
+                    candidates.forEach((pt) => {
+                        if (out.some((existing) => existing === pt)) return;
+                        const nearest = Math.min(...out.map((existing) => dist(existing, pt)));
+                        if (nearest > chosenScore) { chosen = pt; chosenScore = nearest; }
                     });
                 }
+                if (!chosen) break;
+                out.push(chosen);
+            }
+            return out.slice(0, count);
+        }
 
-                const counts = list.map(() => 2 + randInt(2));
-                let total = counts.reduce((a, b) => a + b, 0);
-                let guardFix = 0;
-                while (total % 3 && guardFix < 80) {
-                    guardFix += 1;
-                    const i = randInt(counts.length);
-                    if (total % 3 === 1 && counts[i] > 2) { counts[i] -= 1; total -= 1; }
-                    else if (counts[i] < 4) { counts[i] += 1; total += 1; }
-                }
+        /* ---------------------------------------------- 出题（照原版 makeLevel） */
 
-                // 原版规则：每三颗同色配一个盒子，颜色每 3 个一批从八色池里抽
-                const colorSets = Math.max(3, Math.floor(total / 3));
-                const queue = [];
-                const pool = [];
-                let cursor = 0;
-                while (queue.length < colorSets) {
-                    if (cursor >= pool.length) { pool.push.apply(pool, shuffledColors()); cursor = 0; }
-                    queue.push(pool[cursor]);
-                    cursor += 1;
+        function makeLevel() {
+            const panelCount = 28 + Math.floor(Math.random() * 5);
+            const layout = randInt(4);
+            const list = [];
+            function template(i) {
+                const col = i % 5;
+                const row = Math.floor(i / 5) % 7;
+                const ring = i / panelCount * Math.PI * 2;
+                if (layout === 0) return { x: 38 + col * 86 + rnd(-18, 18), y: 46 + row * 118 + rnd(-20, 20), a: (i % 2 ? 0.58 : -0.58) + rnd(-0.28, 0.28), shape: i % 6 === 0 ? 'l' : (i % 4 === 0 ? 'circle' : pickOne(SHAPES)) };
+                if (layout === 1) return { x: 36 + (i % 6) * 70 + rnd(-18, 18), y: 52 + Math.floor(i / 6) * 124 + (i % 2 ? 24 : -8) + rnd(-16, 16), a: (i % 2 ? 1 : -1) * rnd(0.16, 0.62), shape: i % 4 === 0 ? 'wing' : (i % 5 === 0 ? 'capsule' : pickOne(SHAPES)) };
+                if (layout === 2) {
+                    const slots = [[52, 58], [210, 54], [366, 62], [56, 190], [188, 174], [342, 188], [68, 324], [214, 316], [360, 328], [52, 462], [204, 456], [366, 464]];
+                    const s = slots[i % slots.length];
+                    return { x: s[0] + rnd(-24, 24), y: s[1] + rnd(-20, 20) + Math.floor(i / slots.length) * 20, a: (i % 2 ? 0.82 : -0.82) + rnd(-0.22, 0.22), shape: i % 6 === 0 ? 'l' : (i % 3 === 0 ? 'square' : pickOne(SHAPES)) };
                 }
-                const queueTrim = queue.slice(0, colorSets);
-                const colorPool = queueTrim.reduce((acc, c) => acc.concat([c, c, c]), []);
-                for (let i = colorPool.length - 1; i > 0; i -= 1) {
-                    const j = randInt(i + 1);
-                    const t = colorPool[i];
-                    colorPool[i] = colorPool[j];
-                    colorPool[j] = t;
-                }
-
-                let ci = 0;
-                list.forEach((p, pi) => {
-                    const n = counts[pi];
-                    const pts = [];
-                    let guard = 0;
-                    while (pts.length < n && guard < 320) {
-                        guard += 1;
-                        const lx = (Math.random() - 0.5) * p.w * 0.72;
-                        const ly = (Math.random() - 0.5) * p.h * 0.66;
-                        if (!insidePoly(p.pts, lx, ly)) continue;
-                        if (pts.some((q) => Math.hypot(q[0] - lx, q[1] - ly) < 40)) continue;
-                        pts.push([lx, ly]);
+                return { x: 210 + Math.cos(ring) * (116 + (i % 4) * 28) + rnd(-14, 14), y: 268 + Math.sin(ring) * (176 + (i % 3) * 28) + rnd(-14, 14), a: ring + rnd(-0.42, 0.42), shape: i % 7 === 0 ? 'heart' : pickOne(SHAPES) };
+            }
+            const templates = Array.from({ length: panelCount }, (_, i) => template(i));
+            const counts = templates.map((t) => (TWO_SCREW_SHAPES.indexOf(t.shape) >= 0 ? 2 : 2 + randInt(3)));
+            let total = counts.reduce((sum, n) => sum + n, 0);
+            let guard = 0;
+            while (total % 3 && guard < 120) {
+                guard += 1;
+                if (total % 3 === 1) {
+                    const idx = counts.findIndex((n, i) => n > 2 && TWO_SCREW_SHAPES.indexOf(templates[i].shape) < 0);
+                    if (idx >= 0) { counts[idx] -= 1; total -= 1; } else {
+                        const addIdx = counts.findIndex((n, i) => n < 4 && TWO_SCREW_SHAPES.indexOf(templates[i].shape) < 0);
+                        if (addIdx >= 0) { counts[addIdx] += 1; total += 1; } else break;
                     }
-                    if (!pts.length) pts.push([0, 0]);
-                    p.screws = pts.map(([lx, ly]) => ({ lx, ly, color: colorPool[ci++ % colorPool.length], gone: false }));
+                } else {
+                    const idx = counts.findIndex((n, i) => n < 4 && TWO_SCREW_SHAPES.indexOf(templates[i].shape) < 0);
+                    if (idx >= 0) { counts[idx] += 1; total += 1; } else {
+                        const dropIdx = counts.findIndex((n, i) => n > 2 && TWO_SCREW_SHAPES.indexOf(templates[i].shape) < 0);
+                        if (dropIdx >= 0) { counts[dropIdx] -= 1; total -= 1; } else break;
+                    }
+                }
+            }
+            const boxCount = Math.max(3, total / 3);
+            const topColors = [];
+            for (let i = 0; i < boxCount; i += 3) {
+                const batch = shuffleColors().slice(0, Math.min(3, boxCount - i));
+                topColors.push.apply(topColors, batch);
+            }
+            const queue = topColors.slice();
+            const screwColors = shuffleArr(topColors.reduce((acc2, c) => acc2.concat([c, c, c]), []));
+            let offset = 0;
+            for (let i = 0; i < panelCount; i += 1) {
+                const count = counts[i];
+                const slice = screwColors.slice(offset, offset + count);
+                if (count >= 3 && slice.every((c) => c === slice[0])) {
+                    const swapAt = screwColors.findIndex((c, idx) => idx >= offset + count && c !== slice[0]);
+                    if (swapAt >= 0) {
+                        const tmp = screwColors[offset + count - 1];
+                        screwColors[offset + count - 1] = screwColors[swapAt];
+                        screwColors[swapAt] = tmp;
+                    }
+                }
+                offset += count;
+            }
+            let cursor = 0;
+            for (let i = 0; i < panelCount; i += 1) {
+                const t = templates[i];
+                const shape = t.shape;
+                const w = shape === 'capsule' ? rnd(150, 222) : shape === 'l' ? rnd(132, 174) : shape === 'square' ? rnd(108, 148) : shape === 'wing' ? rnd(150, 210) : rnd(104, 158);
+                const h = shape === 'capsule' ? rnd(48, 66) : shape === 'l' ? rnd(118, 160) : (shape === 'circle' || shape === 'flower' || shape === 'crescent' ? w : shape === 'wing' ? rnd(76, 112) : rnd(86, 132));
+                const a = t.a;
+                const ca = Math.abs(Math.cos(a || 0));
+                const sa = Math.abs(Math.sin(a || 0));
+                const marginX = Math.min(W / 2 - 14, ca * w / 2 + sa * h / 2 + 14);
+                const marginY = Math.min(H / 2 - 14, sa * w / 2 + ca * h / 2 + 14);
+                const x = Math.max(marginX, Math.min(W - marginX, t.x));
+                const y = Math.max(marginY, Math.min(H - marginY, t.y));
+                const count = counts[i];
+                const holes = fitHoleCount(shape, makeLocalHoles(shape, w, h), count, w, h);
+                const start = counts.slice(0, i).reduce((sum, n) => sum + n, 0);
+                list.push({
+                    id: 'L' + layerNo + 'p' + i,
+                    z: i,
+                    shape,
+                    x,
+                    y,
+                    w,
+                    h,
+                    a,
+                    tint: i % TINTS.length,
+                    screws: holes.map((pt, j) => ({
+                        id: 'L' + layerNo + 'p' + i + 's' + j,
+                        lx: pt[0],
+                        ly: pt[1],
+                        color: screwColors[start + j] !== undefined ? screwColors[start + j] : topColors[(i + j) % topColors.length],
+                        gone: false,
+                    })),
+                    vx: 0,
+                    vy: 0,
+                    va: 0,
+                    gone: false,
+                    falling: false,
+                    hanging: false,
+                    stuck: false,
                 });
-                return { list, queue: queueTrim };
+                cursor += count;
             }
-
-            layerFactory = gen;
-            let made = gen();
-            let tries = 0;
-            while (tries < 12) {
-                const saved = panels;
-                panels = made.list;
-                const vis = visibleScrews().length;
-                const tot = panels.reduce((sum, p) => sum + p.screws.length, 0);
-                panels = saved;
-                if (vis >= Math.max(7, Math.floor(tot * 0.45)) && vis <= Math.ceil(tot * 0.88)) break;
-                made = gen();
-                tries += 1;
-            }
-            panels = made.list;
-            left = panels.reduce((sum, p) => sum + p.screws.length, 0);
-
-            tray = [];
-            packs = 0;
-            boxQueue = made.queue;
-            boxIndex = Math.min(3, boxQueue.length);
-            maxBoxes = 3;
-            addBoxUses = 3;
-            boxes = boxQueue.slice(0, boxIndex).map((c) => ({ color: c, filled: 0 }));
-            drainTray();
-            finished = false;
-            msgEl.classList.remove('mgc-show');
-            msgEl.textContent = '';
-            renderHud();
-            kick();
+            return { queue: queue.slice(0, boxCount), panels: list };
         }
 
-        /* 无尽：新的一层从底下铺上来（垫在旧层下面），旧层照旧压在上面 */
-        function extendEndless() {
-            const next = layerFactory ? layerFactory() : null;
-            if (!next) return;
-            layerNo += 1;
-            const topZ = panels.reduce((m, p) => Math.max(m, (p.z || 0) + 1), 0);
-            const incoming = next.list.map((p, i) => {
-                p.z = i;
-                p.id = p.id + '_L' + layerNo;
-                return p;
-            });
-            panels = incoming.concat(panels.filter((p) => !p.gone).map((p) => { p.z = (p.z || 0) + topZ; return p; }));
-            /* 新层的螺丝也算进总数：否则 left 会一路往下掉，每次点一颗都触发垫层，盘面越堆越厚 */
-            left += incoming.reduce((sum, p) => sum + p.screws.length, 0);
-            boxQueue = boxQueue.concat(next.queue);
-            refillBoxes();
-            drainTray();
-            renderHud();
-        }
-
-        function maybeExtendEndless() {
-            if (finished) return;
-            /* 看“盘上还剩多少颗”而不是“现在有几颗露着”：新层垫在底下全被旧层压住，
-               用可见数判会一直为真，变成每拧一颗就再垫一层 */
-            if (left <= 26) extendEndless();
-        }
+        /* ---------------------------------------------- 盒子 / 托盘 */
 
         function acceptBox(color) {
             return boxes.find((b) => b.color === color && b.filled < 3);
         }
-
         function refillBoxes() {
             while (boxes.length < maxBoxes && boxIndex < boxQueue.length) {
                 boxes.push({ color: boxQueue[boxIndex], filled: 0 });
                 boxIndex += 1;
             }
         }
-
-        function addToBox(color) {
-            const b = acceptBox(color);
-            if (!b) return false;
-            b.filled += 1;
-            if (b.filled >= 3) {
-                const idx = boxes.indexOf(b);
-                if (idx >= 0) boxes.splice(idx, 1);
-                packs += 1;
-                refillBoxes();
-            }
-            return true;
-        }
-
         function drainTray() {
             let moved = true;
             while (moved) {
@@ -6663,142 +6260,600 @@
                 }
             }
         }
-
-        function refreshBoxes() {
-            drainTray();
-        }
-
-        function canReachBox() {
-            return visibleScrews().some(({ s }) => boxes.some((b) => b.color === s.color && b.filled < 3));
-        }
-
-        function take(p, s) {
-            s.gone = true;
-            left -= 1;
-            accN += 1;
-            let overflow = false;
-            if (acceptBox(s.color)) {
-                addToBox(s.color);
+        function addToBox(color) {
+            const b = acceptBox(color);
+            if (!b) return false;
+            b.filled += 1;
+            if (b.filled >= 3) {
+                const idx = boxes.indexOf(b);
+                if (idx >= 0) boxes.splice(idx, 1);
+                packed += 1;
+                refillBoxes();
                 drainTray();
-            } else if (tray.length < SCREW_TRAY) {
-                /* 5 格能塞就塞满；塞满了还不算输，下一颗没地方放才算 */
-                tray.push(s.color);
-            } else {
-                overflow = true;
             }
+            return true;
+        }
 
-            if (!aliveScrews(p).length) {
+        /* ---------------------------------------------- 盘面逻辑 */
+
+        function liveAnchors(p) {
+            return p.screws.filter((s) => !s.gone);
+        }
+        function screwWorld(p, s) {
+            return s.anchor ? { x: s.anchor.x, y: s.anchor.y } : localToWorld(p, s.lx, s.ly);
+        }
+        function panelCoversScrew(panel, pt) {
+            const r = 10;
+            return [[0, 0], [-r, 0], [r, 0], [0, -r], [0, r], [-r * 0.65, -r * 0.65], [r * 0.65, -r * 0.65], [-r * 0.65, r * 0.65], [r * 0.65, r * 0.65]]
+                .some((d) => panelContains(panel, pt.x + d[0], pt.y + d[1]));
+        }
+        function isScrewReachable(p, s) {
+            if (p.gone || p.falling || s.gone) return false;
+            const pt = screwWorld(p, s);
+            return !panels.some((o) => o !== p && !o.gone && o.z > p.z && panelCoversScrew(o, pt));
+        }
+        function blockingFrontScrewForPanel(p, oldX, oldY) {
+            for (let i = 0; i < panels.length; i += 1) {
+                const o = panels[i];
+                if (o === p || o.gone || o.z <= p.z) continue;
+                for (let j = 0; j < o.screws.length; j += 1) {
+                    const s = o.screws[j];
+                    if (s.gone) continue;
+                    const pt = screwWorld(o, s);
+                    if (!panelContains(p, pt.x, pt.y)) continue;
+                    if (Number.isFinite(oldX) && Number.isFinite(oldY)) {
+                        const px = p.x;
+                        const py = p.y;
+                        p.x = oldX;
+                        p.y = oldY;
+                        const already = panelContains(p, pt.x, pt.y);
+                        p.x = px;
+                        p.y = py;
+                        if (already) continue;
+                    }
+                    return { p: o, s, pt };
+                }
+            }
+            return null;
+        }
+
+        function updatePanelState(p) {
+            if (p.gone || p.falling) return;
+            if (p.stuck) {
+                if (blockingFrontScrewForPanel(p)) { p.vx = 0; p.vy = 0; p.va = 0; p.hanging = false; return; }
+                p.stuck = false;
+            }
+            const anchors = liveAnchors(p);
+            if (!anchors.length) {
                 p.falling = true;
-                p.vy = 20;
-                p.vx = (Math.random() - 0.5) * 32;
-                p.spin = (Math.random() - 0.5) * 1.6;
-            }
-            refreshBoxes();
-            renderHud();
-            need = true;
-            kick();
-
-            maybeExtendEndless();
-            if (overflow) {
-                finished = true;
-                setTimeout(() => {
-                    LS.set('screwBestAcc', Math.max(LS.get('screwBestAcc', 0), accN));
-                    msgEl.innerHTML = '<span>攒到 ' + accN + ' 颗 · 等待区满了，这颗没地方放 😵</span><button type="button" class="mgc-btn mgc-btn-sm" data-act="again">再来一次</button>';
-                    msgEl.classList.add('mgc-show');
-                }, 600);
+                p.stuck = false;
+                p.hanging = false;
+                p.vy = Math.max(1.8, p.vy || 0);
+                p.vx = 0;
+                p.va = 0;
+            } else if (anchors.length === 1) {
+                const a = anchors[0];
+                const pt = a.anchor || screwWorld(p, a);
+                a.anchor = { x: pt.x, y: pt.y };
+                if (p.pivot !== a.id) { p.hangTicks = 0; p.hangSettled = false; }
+                p.hanging = true;
+                p.pivot = a.id;
+                p.va = p.va || ((p.x < pt.x) ? -0.015 : 0.015);
+            } else {
+                p.hanging = false;
             }
         }
 
-        function hitTest(x, y) {
-            /* 命中判定：先看“哪块板压在上面”，上层的螺丝优先；
-               同层才比离手指的远近。之前只看最近距离，
-               上下两块板的螺丝挨得近时会拧到被压在下面那块，那块就只剩一颗垂下来了 */
-            const cands = [];
-            panels.forEach((p, idx) => {
-                if (p.gone || p.falling) return;
+        /* 拧一颗：能进盒就进盒；托盘未满就放托盘；托盘已满再放不下才是结束 */
+        function removeScrew(hit) {
+            const color = hit.s.color;
+            const wasFull = tray.length >= SCREW_TRAY;
+            hit.s.gone = true;
+            removed += 1;
+            if (acceptBox(color)) addToBox(color);
+            else {
+                if (wasFull) { over = true; drawUI(); draw(); return; }
+                tray.push(color);
+            }
+            panels.forEach(updatePanelState);
+            drainTray();
+            drawUI();
+            draw();
+        }
+
+        function clickAt(x, y) {
+            if (over) return;
+            const hits = [];
+            panels.forEach((p) => {
+                if (p.gone) return;
                 p.screws.forEach((s) => {
                     if (s.gone) return;
-                    const w = worldOf(p, s);
-                    const d = Math.hypot(w.x - x, w.y - y);
-                    if (d < 20) cands.push({ p, s, d, idx, blocked: covered(p, s) });
+                    hits.push({ p, s, pt: screwWorld(p, s), reachable: isScrewReachable(p, s) });
                 });
             });
-            const freeHit = cands.filter((c) => !c.blocked).sort((a, b) => (b.idx - a.idx) || (a.d - b.d))[0];
-            return {
-                hit: freeHit ? { p: freeHit.p, s: freeHit.s } : null,
-                blocked: !freeHit && cands.length > 0,
-                cands: cands.map((c) => ({ idx: c.idx, d: Math.round(c.d * 10) / 10, blocked: c.blocked })),
-            };
+            hits.sort((a, b) => a.p.z - b.p.z);
+            const hit = hits.slice().reverse().find((h) => h.reachable && Math.hypot(h.pt.x - x, h.pt.y - y) <= 28);
+            if (hit) removeScrew(hit);
+            else draw();
         }
 
-        canvas.addEventListener('pointerdown', (e) => {
-            if (finished) return;
-            const rect = canvas.getBoundingClientRect();
-            const x = (e.clientX - rect.left) / scale;
-            const y = (e.clientY - rect.top) / scale;
-            const res = hitTest(x, y);
-            const hit = res.hit;
-            const blocked = res.blocked;
-            if (hit) take(hit.p, hit.s);
-            else if (blocked) {
-                msgEl.textContent = '这颗被上面的板子压住了，先拧露出来的';
-                msgEl.classList.add('mgc-show');
-                clearTimeout(msgEl._t);
-                msgEl._t = setTimeout(() => { msgEl.classList.remove('mgc-show'); msgEl.textContent = ''; }, 1200);
-            }
-        });
+        function liveScrewCount() {
+            let n = 0;
+            panels.forEach((p) => { if (!p.gone) n += liveAnchors(p).length; });
+            return n;
+        }
+        function livePanelCount() {
+            return panels.filter((p) => !p.gone).length;
+        }
 
-        msgEl.addEventListener('click', (e) => {
-            const btn = e.target.closest('button[data-act]');
-            if (!btn) return;
-            msgEl.classList.remove('mgc-show');
-            if (btn.dataset.act === 'again') { level = 1; accN = 0; }
-            buildLevel();
-        });
-
-        view.querySelector('[data-role="addbox"]').addEventListener('click', () => {
-            if (addBoxUses <= 0 || maxBoxes >= 6 || boxIndex >= boxQueue.length) return;
-            addBoxUses -= 1;
-            maxBoxes = Math.min(6, maxBoxes + 1);
+        function extendEndless() {
+            layerNo += 1;
+            const next = makeLevel();
+            const active = panels.filter((p) => !p.gone);
+            const zLift = next.panels.length + 1;
+            const incoming = next.panels.map((p, i) => Object.assign({}, p, { z: i }));
+            panels = incoming.concat(active.map((p) => Object.assign({}, p, { z: (Number(p.z) || 0) + zLift })));
+            boxQueue = boxQueue.concat(next.queue);
             refillBoxes();
-            renderHud();
+            drainTray();
+            drawUI();
             draw();
-        });
-        view.querySelector('[data-role="new"]').addEventListener('click', () => { level = 1; accN = 0; buildLevel(); });
-        if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(stageEl);
+        }
+        function maybeExtendEndless() {
+            if (over) return;
+            if (liveScrewCount() <= 24 || livePanelCount() <= 8) extendEndless();
+        }
 
-        buildLevel();
+        /* ---------------------------------------------- 物理（原版 step 逐字移植） */
+
+        function step() {
+            if (over) return;
+            const activeBefore = panels.some((p) => !p.gone && (p.falling || (!p.stuck && liveAnchors(p).length === 1 && !p.hangSettled)));
+            if (!activeBefore) return;
+            panels.forEach((p) => {
+                if (p.gone) return;
+                const anchors = liveAnchors(p);
+                if (p.stuck) {
+                    if (blockingFrontScrewForPanel(p)) { p.vx = 0; p.vy = 0; p.va = 0; return; }
+                    p.stuck = false;
+                    if (!anchors.length) {
+                        p.falling = true;
+                        p.hanging = false;
+                        p.vy = Math.max(1.8, p.vy || 0);
+                        p.vx = 0;
+                        p.va = 0;
+                    }
+                }
+                if (p.falling) {
+                    const oldX = p.x;
+                    const oldY = p.y;
+                    const noScrewDrop = anchors.length === 0;
+                    p.vy = Math.min(noScrewDrop ? 15 : 11.5, (p.vy || 0) + (noScrewDrop ? 0.72 : 0.48));
+                    p.vx = noScrewDrop ? 0 : (p.vx || 0) * 0.992;
+                    p.y += p.vy;
+                    p.x += p.vx || 0;
+                    clampPanelInsideCanvas(p, true);
+                    const blocker = blockingFrontScrewForPanel(p, oldX, oldY);
+                    if (blocker) {
+                        p.x = oldX;
+                        p.y = oldY;
+                        p.vx = 0;
+                        p.vy = 0;
+                        p.va = 0;
+                        p.falling = false;
+                        p.hanging = false;
+                        p.stuck = true;
+                        return;
+                    }
+                    if (!noScrewDrop) panels.forEach((o) => {
+                        if (o === p || o.gone || o.falling) return;
+                        const hitW = (p.w + o.w) * 0.32;
+                        const hitH = (p.h + o.h) * 0.32;
+                        const dx = p.x - o.x;
+                        const dy = p.y - o.y;
+                        const overlapX = hitW - Math.abs(dx);
+                        const overlapY = hitH - Math.abs(dy);
+                        if (overlapX > 0 && overlapY > 0) {
+                            const side = dx < 0 ? -1 : 1;
+                            if (overlapX < overlapY) {
+                                p.x += side * (overlapX + 0.8);
+                                clampPanelInsideCanvas(p, true);
+                                p.vx = side * Math.max(1.18, Math.abs(p.vx || 0) * 0.82);
+                            } else {
+                                p.y += (dy < 0 ? -1 : 1) * (overlapY + 0.8);
+                                clampPanelInsideCanvas(p, true);
+                                p.vy = dy < 0 ? Math.max(0.85, p.vy * 0.26) : Math.max(1.7, p.vy * 0.62);
+                                p.vx += side * 0.52;
+                            }
+                        }
+                    });
+                    const ext = panelVisualExtents(p);
+                    if ((noScrewDrop && p.y - ext.y > H + 20) || p.y > H + 120) { p.gone = true; }
+                } else if (!p.stuck && anchors.length === 1) {
+                    /* 只剩一颗螺丝：绕它转，重力把质心拉到螺丝正下方，走最近的转向，落定就锁住 */
+                    const s = anchors[0];
+                    const pt = screwWorld(p, s);
+                    const target = Math.PI / 2 - Math.atan2(-s.ly, -s.lx);
+                    const delta = normAngle((p.a || 0) - target);
+                    p.hangTicks = (p.hangTicks || 0) + 1;
+                    if (p.hangSettled || (p.hangTicks > 18 && Math.abs(delta) < 0.018 && Math.abs(p.va || 0) < 0.012) || (p.hangTicks > 105 && Math.abs(p.va || 0) < 0.04)) {
+                        p.a = target;
+                        p.va = 0;
+                        p.hangSettled = true;
+                    } else {
+                        p.va = ((p.va || 0) - delta * 0.018) * 0.88;
+                        p.a += p.va;
+                    }
+                    const local = rotatePoint(s.lx, s.ly, p.a || 0);
+                    p.x = pt.x - local.x;
+                    p.y = pt.y - local.y;
+                }
+            });
+            if (panels.every((p) => p.gone)) { extendEndless(); return; }
+            maybeExtendEndless();
+            drawUI();
+            draw();
+        }
+
+        /* ---------------------------------------------- 绘制 */
+
+        function roundRectPath(c2, x, y, w, h, r) {
+            const rr = Math.min(r, w / 2, h / 2);
+            c2.beginPath();
+            c2.moveTo(x + rr, y);
+            c2.arcTo(x + w, y, x + w, y + h, rr);
+            c2.arcTo(x + w, y + h, x, y + h, rr);
+            c2.arcTo(x, y + h, x, y, rr);
+            c2.arcTo(x, y, x + w, y, rr);
+            c2.closePath();
+        }
+
+        function drawPanel(p) {
+            const tint = TINTS[p.tint % TINTS.length];
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.a || 0);
+            const fill = ctx.createLinearGradient(0, -p.h / 2, 0, p.h / 2);
+            fill.addColorStop(0, tint[0]);
+            fill.addColorStop(1, tint[1]);
+            ctx.fillStyle = fill;
+            ctx.strokeStyle = 'rgba(255,255,255,.92)';
+            ctx.lineWidth = 7;
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            if (p.shape === 'tri') {
+                ctx.beginPath();
+                ctx.moveTo(0, -p.h / 2);
+                ctx.lineTo(p.w / 2, p.h / 2);
+                ctx.lineTo(-p.w / 2, p.h / 2);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else if (p.shape === 'l') {
+                ctx.beginPath();
+                ctx.moveTo(-p.w / 2, -p.h / 2);
+                ctx.lineTo(-p.w * 0.08, -p.h / 2);
+                ctx.lineTo(-p.w * 0.08, p.h * 0.08);
+                ctx.lineTo(p.w / 2, p.h * 0.08);
+                ctx.lineTo(p.w / 2, p.h / 2);
+                ctx.lineTo(-p.w / 2, p.h / 2);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else if (p.shape === 'capsule') {
+                roundRectPath(ctx, -p.w / 2, -p.h / 2, p.w, p.h, p.h / 2);
+                ctx.fill();
+                ctx.stroke();
+            } else if (p.shape === 'square') {
+                roundRectPath(ctx, -p.w / 2, -p.h / 2, p.w, p.h, 10);
+                ctx.fill();
+                ctx.stroke();
+            } else if (p.shape === 'diamond') {
+                ctx.beginPath();
+                ctx.moveTo(0, -p.h / 2);
+                ctx.lineTo(p.w / 2, 0);
+                ctx.lineTo(0, p.h / 2);
+                ctx.lineTo(-p.w / 2, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else if (p.shape === 'wing') {
+                ctx.beginPath();
+                ctx.moveTo(-p.w / 2, p.h * 0.2);
+                ctx.bezierCurveTo(-p.w * 0.42, -p.h * 0.5, -p.w * 0.1, -p.h * 0.18, 0, -p.h * 0.1);
+                ctx.bezierCurveTo(p.w * 0.18, -p.h * 0.48, p.w * 0.5, -p.h * 0.28, p.w / 2, p.h * 0.14);
+                ctx.bezierCurveTo(p.w * 0.18, p.h * 0.34, -p.w * 0.18, p.h * 0.36, -p.w / 2, p.h * 0.2);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else if (p.shape === 'crescent') {
+                ctx.beginPath();
+                ctx.arc(0, 0, p.w / 2, 0.18 * Math.PI, 1.82 * Math.PI);
+                ctx.bezierCurveTo(p.w * 0.04, p.h * 0.12, p.w * 0.05, -p.h * 0.18, p.w * 0.38, -p.h * 0.31);
+                ctx.bezierCurveTo(p.w * 0.08, -p.h * 0.02, p.w * 0.08, p.h * 0.14, p.w * 0.36, p.h * 0.32);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else if (p.shape === 'heart') {
+                ctx.beginPath();
+                ctx.moveTo(0, p.h * 0.35);
+                ctx.bezierCurveTo(-p.w * 0.52, 0, -p.w * 0.36, -p.h * 0.46, 0, -p.h * 0.18);
+                ctx.bezierCurveTo(p.w * 0.36, -p.h * 0.46, p.w * 0.52, 0, 0, p.h * 0.35);
+                ctx.fill();
+                ctx.stroke();
+            } else if (p.shape === 'flower') {
+                for (let i = 0; i < 6; i += 1) {
+                    ctx.save();
+                    ctx.rotate(i * Math.PI / 3);
+                    ctx.beginPath();
+                    ctx.ellipse(0, -p.h * 0.22, p.w * 0.16, p.h * 0.28, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+                ctx.beginPath();
+                ctx.arc(0, 0, p.w * 0.18, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (p.shape === 'circle') {
+                ctx.beginPath();
+                ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            } else {
+                roundRectPath(ctx, -p.w / 2, -p.h / 2, p.w, p.h, 12);
+                ctx.fill();
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawScrew(pt, colorId, reachable) {
+            const spec = COL[colorId % COL.length];
+            const r = reachable ? 13 : 11;
+            ctx.save();
+            ctx.globalAlpha = reachable ? 1 : 0.6;
+            const g = ctx.createLinearGradient(pt.x - r, pt.y - r, pt.x + r * 0.7, pt.y + r);
+            g.addColorStop(0, spec.c);
+            g.addColorStop(1, spec.deep);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = reachable ? 'rgba(255,255,255,.86)' : 'rgba(255,255,255,.4)';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            if (reachable) {
+                ctx.fillStyle = 'rgba(255,255,255,.30)';
+                ctx.beginPath();
+                ctx.arc(pt.x - r * 0.35, pt.y - r * 0.42, r * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.strokeStyle = reachable ? 'rgba(255,255,255,.86)' : 'rgba(255,255,255,.32)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            if (colorId % 2) {
+                ctx.moveTo(pt.x - 5.5, pt.y);
+                ctx.lineTo(pt.x + 5.5, pt.y);
+            } else {
+                ctx.moveTo(pt.x - 4.5, pt.y);
+                ctx.lineTo(pt.x + 4.5, pt.y);
+                ctx.moveTo(pt.x, pt.y - 4.5);
+                ctx.lineTo(pt.x, pt.y + 4.5);
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function draw() {
+            const bg = ctx.createLinearGradient(0, 0, 0, H);
+            bg.addColorStop(0, '#dfeefb');
+            bg.addColorStop(0.55, '#cfe6f7');
+            bg.addColorStop(1, '#d9ecfa');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, W, H);
+            ctx.save();
+            ctx.globalAlpha = 0.16;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(200, 26);
+            ctx.lineTo(372, 96);
+            ctx.lineTo(268, 154);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(96, 300);
+            ctx.lineTo(236, 356);
+            ctx.lineTo(104, 412);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+            const alive2 = panels.filter((p) => !p.gone).sort((a, b) => a.z - b.z);
+            alive2.forEach((p) => {
+                drawPanel(p);
+                p.screws.forEach((s) => { if (!s.gone) drawScrew(screwWorld(p, s), s.color, isScrewReachable(p, s)); });
+            });
+            /* 能拧的再描一遍，保证压在板子上也看得见 */
+            alive2.forEach((p) => {
+                p.screws.forEach((s) => { if (!s.gone && isScrewReachable(p, s)) drawScrew(screwWorld(p, s), s.color, true); });
+            });
+        }
+
+        /* ---------------------------------------------- 顶栏 */
+
+        function shownColor(hex) {
+            const n = parseInt(hex.slice(1), 16);
+            const r = (n >> 16) & 255;
+            const g2 = (n >> 8) & 255;
+            const b2 = n & 255;
+            const mix = (v) => Math.round(v + (255 - v) * 0.12);
+            return '#' + [mix(r), mix(g2), mix(b2)].map((v) => v.toString(16).padStart(2, '0')).join('');
+        }
+
+        function drawUI() {
+            boxesEl.innerHTML = '';
+            boxes.forEach((b) => {
+                const box = document.createElement('div');
+                box.className = 'mgc-screw-box';
+                const head = document.createElement('i');
+                const spec = COL[b.color % COL.length];
+                head.style.background = shownColor(spec.c);
+                box.appendChild(head);
+                const dots = document.createElement('div');
+                dots.className = 'mgc-screw-box-dots';
+                for (let d = 0; d < 3; d += 1) {
+                    const dot = document.createElement('b');
+                    if (d < b.filled) {
+                        dot.classList.add('on');
+                        dot.style.background = shownColor(spec.c);
+                    }
+                    dots.appendChild(dot);
+                }
+                box.appendChild(dots);
+                boxesEl.appendChild(box);
+            });
+            trayEl.innerHTML = '';
+            for (let i = 0; i < SCREW_TRAY; i += 1) {
+                const slot = document.createElement('div');
+                slot.className = 'mgc-screw-slot' + (tray[i] !== undefined ? ' on' : '');
+                if (tray[i] !== undefined) {
+                    const dot = document.createElement('i');
+                    dot.style.background = shownColor(COL[tray[i] % COL.length].c);
+                    slot.appendChild(dot);
+                }
+                trayEl.appendChild(slot);
+            }
+            lvEl.textContent = String(removed);
+            statEl.textContent = String(packed);
+            const leftAdd = Math.max(0, 3 - addBoxUses);
+            addLeftEl.textContent = String(leftAdd);
+            addBtn.disabled = leftAdd <= 0 || maxBoxes >= 6 || boxIndex >= boxQueue.length;
+        }
+
+        /* ---------------------------------------------- 起步 / 重开 */
+
+        function start() {
+            over = false;
+            removed = 0;
+            packed = 0;
+            tray = [];
+            layerNo = 1;
+            panels = [];
+            let made = makeLevel();
+            /* 照原版：一开局至少有 10 颗能拧的，否则重排 */
+            for (let attempt = 0; attempt < 6; attempt += 1) {
+                let reach = 0;
+                panels = made.panels;
+                made.panels.forEach((p) => p.screws.forEach((s) => { if (isScrewReachable(p, s)) reach += 1; }));
+                if (reach >= 10) break;
+                made = makeLevel();
+            }
+            panels = made.panels;
+            boxQueue = made.queue.slice();
+            boxIndex = Math.min(3, boxQueue.length);
+            maxBoxes = 3;
+            addBoxUses = 0;
+            boxes = boxQueue.slice(0, boxIndex).map((c) => ({ color: c, filled: 0 }));
+            drainTray();
+            drawUI();
+            draw();
+            kick();
+        }
+
+        function resize() {
+            if (!view.classList.contains('mgc-active')) return;
+            const availW = stageEl.clientWidth || 340;
+            const availH = Math.max(300, Math.min(820, window.innerHeight * 0.74));
+            scale = Math.min(availW / W, availH / H);
+            const dpr = window.devicePixelRatio || 1;
+            const w = Math.round(W * scale);
+            const h = Math.round(H * scale);
+            canvas.style.width = w + 'px';
+            canvas.style.height = h + 'px';
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+            ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+            draw();
+        }
+
+        function kick() {
+            if (rafId) return;
+            lastTs = 0;
+            acc = 0;
+            const loop = (ts) => {
+                rafId = 0;
+                if (!lastTs) lastTs = ts;
+                acc += Math.min(120, ts - lastTs);
+                lastTs = ts;
+                let guard = 0;
+                while (acc >= STEP_MS && guard < 6) { acc -= STEP_MS; step(); guard += 1; }
+                draw();
+                if (!over) rafId = requestAnimationFrame(loop);
+            };
+            rafId = requestAnimationFrame(loop);
+        }
+
+        canvas.style.touchAction = 'manipulation';
+        canvas.addEventListener('pointerdown', (e) => {
+            if (over || !view.classList.contains('mgc-active')) return;
+            const rect = canvas.getBoundingClientRect();
+            clickAt((e.clientX - rect.left) / scale, (e.clientY - rect.top) / scale);
+            e.preventDefault();
+        });
+
+        addBtn.addEventListener('click', () => {
+            if (over || addBoxUses >= 3 || maxBoxes >= 6) return;
+            maxBoxes += 1;
+            addBoxUses += 1;
+            refillBoxes();
+            drainTray();
+            drawUI();
+        });
+
+        newBtn.addEventListener('click', () => { start(); });
+
         if (window.__MGC_DEBUG) {
             window.__screw = {
-                probe: (x, y) => hitTest(x, y),
+                probe: (x, y) => {
+                    const hits = [];
+                    panels.forEach((p) => {
+                        if (p.gone) return;
+                        p.screws.forEach((s) => {
+                            if (s.gone) return;
+                            hits.push({ p, s, pt: screwWorld(p, s), reachable: isScrewReachable(p, s) });
+                        });
+                    });
+                    hits.sort((a, b) => a.p.z - b.p.z);
+                    const hit = hits.slice().reverse().find((h) => h.reachable && Math.hypot(h.pt.x - x, h.pt.y - y) <= 28);
+                    return { hit: hit || null, cands: hits.map((h) => ({ z: h.p.z, reachable: h.reachable })) };
+                },
                 plates: () => panels.map((p, i) => ({
                     i,
-                    hang: !!p.hangPivot,
+                    z: p.z,
                     gone: !!p.gone,
                     falling: !!p.falling,
-                    n: aliveScrews(p).length,
-                    pts: aliveScrews(p).map((s) => worldOf(p, s)),
+                    stuck: !!p.stuck,
+                    n: liveAnchors(p).length,
+                    pts: liveAnchors(p).map((s) => screwWorld(p, s)),
                 })),
-                pivots: () => panels.filter((p) => p.pivot && !p.falling).map((p) => {
-                    const s = aliveScrews(p)[0];
-                    const w = worldOf(p, s);
-                    return { px: p.pivot.x, py: p.pivot.y, sx: w.x, sy: w.y };
-                }),
-                hangs: () => panels.filter((p) => !p.falling && aliveScrews(p).length === 1).map((p) => {
-                    const s = aliveScrews(p)[0];
-                    return { x: p.x, y: p.y, a: p.a, drawA: p.drawA, t: hangTarget(p), settled: !!p.hangSettled, swing: p.hangSwing || 0, vel: p.hangVel || 0, ph: p.hangPhase || 0, lx: s.lx, ly: s.ly, w: p.w, h: p.h };
+                hangs: () => panels.filter((p) => !p.falling && !p.gone && liveAnchors(p).length === 1).map((p) => {
+                    const s = liveAnchors(p)[0];
+                    return { x: p.x, y: p.y, a: p.a, drawA: p.a, settled: !!p.hangSettled, vel: p.va || 0, lx: s.lx, ly: s.ly, w: p.w, h: p.h };
                 }),
                 info: () => ({
                     stuck: panels.filter((p) => p.stuck).length,
                     falling: panels.filter((p) => p.falling).length,
-                    left,
-                    visible: visibleScrews().length,
-                    panels: panels.map((p) => ({ gone: p.gone, n: aliveScrews(p).length })),
+                    left: liveScrewCount(),
+                    panels: panels.map((p) => ({ gone: p.gone, n: liveAnchors(p).length })),
                     tray: tray.length,
                     boxes: boxes.map((b) => [b.color, b.filled]),
+                    queueLeft: boxQueue.slice(boxIndex, boxIndex + 8),
+                    over,
                 }),
+                start,
             };
         }
+
+        resize();
+        start();
 
         return {
             activate() { resize(); kick(); },
@@ -9836,7 +9891,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.14.4';
+    const MG_VER = '1.14.6';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
