@@ -5832,23 +5832,23 @@
 
     const SCREW_LEVELS = 30;
     const SCREW_COLORS = [
-        { name: '红', c: '#dd8f8f', deep: '#b56565' },
-        { name: '青', c: '#7fc2d6', deep: '#569bb0' },
-        { name: '绿', c: '#b1cf80', deep: '#88a95a' },
-        { name: '紫', c: '#b08ad6', deep: '#8560b2' },
-        { name: '粉', c: '#d88ab0', deep: '#ae5d87' },
-        { name: '棕', c: '#bf9d87', deep: '#96755e' },
-        { name: '灰', c: '#bcbcbc', deep: '#959595' },
-        { name: '蓝', c: '#8fb2df', deep: '#6588ba' },
+        { name: '红', c: '#e08080', deep: '#b85c5c' },
+        { name: '青', c: '#63bfd4', deep: '#3f96ab' },
+        { name: '绿', c: '#a8cb78', deep: '#7ea24e' },
+        { name: '紫', c: '#a583cc', deep: '#7c5aa0' },
+        { name: '粉', c: '#d481ae', deep: '#aa5482' },
+        { name: '棕', c: '#ab8b74', deep: '#826450' },
+        { name: '灰', c: '#b4b4b4', deep: '#8c8c8c' },
+        { name: '蓝', c: '#7fa4d8', deep: '#587cb2' },
     ];
     const SCREW_TINTS = [
-        'rgba(176,144,218,.52)',
-        'rgba(136,202,226,.48)',
-        'rgba(224,146,184,.48)',
-        'rgba(228,196,148,.56)',
-        'rgba(194,218,146,.50)',
-        'rgba(228,146,146,.50)',
-        'rgba(166,192,220,.44)',
+        'rgba(153,105,241,.58)',
+        'rgba(108,213,247,.48)',
+        'rgba(236,77,165,.48)',
+        'rgba(238,194,118,.62)',
+        'rgba(195,244,83,.58)',
+        'rgba(249,92,108,.50)',
+        'rgba(167,197,228,.42)',
     ];
     const SCREW_TRAY = 5;
 
@@ -6606,17 +6606,17 @@
         function drawScrew(pt, colorId, reachable) {
             const col = COL[colorId % COL.length].c;
             ctx.save();
-            ctx.globalAlpha = reachable ? 1 : 0.52;
+            ctx.globalAlpha = reachable ? 1 : 0.66;
             ctx.fillStyle = col;
-            ctx.strokeStyle = reachable ? 'rgba(20,20,20,.55)' : 'rgba(20,20,20,.34)';
+            ctx.strokeStyle = reachable ? 'rgba(20,20,20,.55)' : 'rgba(20,20,20,.42)';
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(pt.x, pt.y, reachable ? 13 : 11, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
             const g = ctx.createRadialGradient(pt.x - 4, pt.y - 5, 2, pt.x, pt.y, 14);
-            g.addColorStop(0, 'rgba(255,255,255,.58)');
-            g.addColorStop(1, 'rgba(0,0,0,.12)');
+            g.addColorStop(0, 'rgba(255,255,255,.72)');
+            g.addColorStop(1, 'rgba(0,0,0,.18)');
             ctx.fillStyle = g;
             ctx.beginPath();
             ctx.arc(pt.x, pt.y, reachable ? 12 : 10, 0, Math.PI * 2);
@@ -7496,6 +7496,7 @@
         const MOVEOUT_MAX = 3;
         const TRAY_SIZE = 7;
         const HOLD_SIZE = 3;
+        const UY_TILE_PCT = 7.4;
         const PERCENT_EDGE_X = 5.5;
         const PERCENT_EDGE_Y = 3.5;
 
@@ -7677,7 +7678,7 @@
         /* 每张牌自己的固定小抖动（按 id 算，永远同一个值，不会漂）：把网格的整齐感打散 */
         function jitter(id, salt) {
             const v = Math.sin((Number(id) || 0) * 12.9898 + (salt || 0) * 78.233) * 43758.5453;
-            return (v - Math.floor(v) - 0.5) * 0.30;
+            return (v - Math.floor(v) - 0.5) * 0.12;
         }
 
         function tilePos(tile) {
@@ -7734,22 +7735,36 @@
         function computeBlocked() {
             const alive = activeTiles();
             const blocked = new Set();
-            const order = alive.slice().sort((a, b) => b.layer - a.layer || b.id - a.id);
+            const bb = boardBox || { minX: -0.5, minY: -0.5, spanX: 11, spanY: 9 };
+            /* 牌是按格子摆在固定的百分比位置上的，宽高只由棋盘和格子决定，
+               所以遮挡直接用格子坐标算，不去读 DOM 矩形——
+               读矩形会被过渡动画、滚动条、临时的 hover/active 缩放带偏，
+               算出来的“被压”状态一跳一跳，看起来就像牌自己在乱动 */
+            const twx = (UY_TILE_PCT * bb.spanX) / (100 - PERCENT_EDGE_X * 2);
+            const twy = (UY_TILE_PCT * bb.spanX) / (100 - PERCENT_EDGE_Y * 2);
+            /* 严格按“画在上面的先判”来算：最后画的在最上面，它不可能是被压的那个，
+               依次往下，只要跟上面任何一张重叠超过两成就压住。
+               这样“看得见的上下”和“点得到点不到”用的是同一个顺序，不会再出现
+               看着暗的（不可点）反而压在看着亮的（可点）上面 */
+            const order = alive.slice().sort((a, b) => a.layer - b.layer || a.id - b.id).reverse();
             const placed = [];
-            /* 用节点在屏幕上的真实矩形：重叠超过两成就算被压住 */
             order.forEach((tile) => {
-                const node = nodeMap.get(tile.id);
-                if (!node) return;
-                const r = node.getBoundingClientRect();
-                const area = Math.max(1, r.width * r.height);
+                /* 注意用 tilePos：牌实际画在哪儿是带层偏移和每张牌固定抖动的，
+                   判定如果只看裸网格坐标，就会跟眼睛差半格，出现“看着被压住却点得到” */
+                const pos = tilePos(tile);
                 const hit = placed.some((q) => {
-                    const w = Math.min(r.right, q.right) - Math.max(r.left, q.left);
-                    const h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
-                    if (w <= 0 || h <= 0) return false;
-                    return (w * h) / area > 0.18;
+                    /* 同一层的牌是并排摆在同一平面上，画面上不会真的遮挡谁，
+                       只有更高层（q.tile.layer 更大）的牌才会有“压住”这回事 */
+                    if (q.tile.layer <= tile.layer) return false;
+                    const dx = Math.abs(pos.x - q.p.x);
+                    const dy = Math.abs(pos.y - q.p.y);
+                    if (dx >= twx || dy >= twy) return false;
+                    /* 牌比格子略小，只要还看得见压住的边角就算压，
+                       不留 18% 那种余量，避免“明明看着被压却还能点” */
+                    return ((twx - dx) * (twy - dy)) / (twx * twy) > 0.06;
                 });
                 if (hit) blocked.add(tile.id);
-                placed.push(r);
+                placed.push({ p: pos, tile: tile });
             });
             return blocked;
         }
@@ -7759,7 +7774,9 @@
             nodeMap.forEach((node, id) => {
                 if (!live.has(id)) { node.remove(); nodeMap.delete(id); }
             });
-            alive.slice().sort((a, b) => a.layer - b.layer || a.id - b.id).forEach((tile) => {
+            /* 层序就是可见的叠放顺序：先画的在下、后画的在上。
+               z-index 直接用这个排序的下标，保证“看得见的上下”和“点得到点不到”是同一套顺序 */
+            alive.slice().sort((a, b) => a.layer - b.layer || a.id - b.id).forEach((tile, order) => {
                 let node = nodeMap.get(tile.id);
                 if (!node) {
                     node = document.createElement('button');
@@ -7778,7 +7795,7 @@
                 const ly = p.top.toFixed(2) + '%';
                 if (node.style.left !== lx) node.style.left = lx;
                 if (node.style.top !== ly) node.style.top = ly;
-                const z = String(20 + ((Number(tile.layer) || 0) - layerMin));
+                const z = String(20 + order);
                 if (node.style.zIndex !== z) node.style.zIndex = z;
                 node.classList.toggle('blocked', blocked);
             });
@@ -7837,10 +7854,16 @@
             const alive = activeTiles();
             const rect0 = boardEl.getBoundingClientRect();
             const bb = boardBox || { spanX: 11, spanY: 9 };
-            boardEl.style.aspectRatio = String((bb.spanX / bb.spanY).toFixed(3));
-            const cellPct = (100 - PERCENT_EDGE_X * 2) / bb.spanX;
-            boardEl.style.setProperty('--uy-tile', '8.6%');
-            if (rect0.width) boardEl.style.setProperty('--uy-fs', Math.round(Math.max(10, rect0.width * (cellPct / 100) * 0.55)) + 'px');
+            /* 比例和字号只在真的变了才写，避免每一帧都回写样式把自己顶得来回抖 */
+            const ar = String((bb.spanX / bb.spanY).toFixed(3));
+            if (boardEl.dataset.ar !== ar) { boardEl.dataset.ar = ar; boardEl.style.aspectRatio = ar; }
+            if (boardEl.dataset.tileSet !== '1') { boardEl.dataset.tileSet = '1'; boardEl.style.setProperty('--uy-tile', UY_TILE_PCT + '%'); }
+            const fsW = Math.round(rect0.width);
+            if (fsW && Math.abs(fsW - (Number(boardEl.dataset.fsW) || 0)) >= 8) {
+                boardEl.dataset.fsW = String(fsW);
+                const cellPct = (100 - PERCENT_EDGE_X * 2) / bb.spanX;
+                boardEl.style.setProperty('--uy-fs', Math.round(Math.max(10, fsW * (cellPct / 100) * 0.55)) + 'px');
+            }
             layerMin = tiles.length ? Math.min(...tiles.map((t) => Number(t.layer) || 0)) : 0;
             /* 先把牌子摆好再算遮挡：判定按屏幕上的真实矩形来，和眼睛看到的完全一致，
                不会再出现“明明被压着，却点得到，一点它就跑了” */
@@ -9891,7 +9914,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.15.2';
+    const MG_VER = '1.16.2';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
