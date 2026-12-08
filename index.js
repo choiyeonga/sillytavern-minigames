@@ -5680,9 +5680,10 @@
         const scoreEl = view.querySelector('[data-role="score"]');
         const targetEl = view.querySelector('[data-role="target"]');
 
-        let level = Math.max(1, LS.get('popLevel', 1));
+        let level = Math.max(1, Number(LS.get('popLevel', 1)) || 1);
         let grid = [];
-        let score = 0;
+        /* 分数是跨关累计的，必须跟着存档走，退出再进来不能归零 */
+        let score = Math.max(0, Number(LS.get('popScore', 0)) || 0);
         let target = 1000;
         let best = LS.get('popBest', 0);
         let busy = false;
@@ -5704,10 +5705,28 @@
             boardEl.style.setProperty('--pop-cell', cell + 'px');
         }
 
+        function popSave() {
+            LS.set('popLevel', level);
+            LS.set('popScore', score);
+            LS.set('popState', { level, score, grid: grid.map((row) => row.slice()) });
+        }
+
+        function popLoad() {
+            const s = LS.get('popState', null);
+            if (!s || !Array.isArray(s.grid) || s.grid.length !== 10) return false;
+            const ok = s.grid.every((row) => Array.isArray(row) && row.length === 10
+                && row.every((v) => Number.isInteger(v) && v >= -1 && v < COLORS.length));
+            if (!ok) return false;
+            level = Math.max(1, Number(s.level) || 1);
+            score = Math.max(0, Number(s.score) || 0);
+            grid = s.grid.map((row) => row.slice());
+            return true;
+        }
+
         /* 一局就消到再没有两块同色相邻为止，然后直接进下一关；分数一直累计不清零 */
         function newRound(reset) {
             size = 10;
-            if (reset) { level = 1; score = 0; }
+            if (reset) { level = 1; score = 0; LS.set('popState', null); }
             target = 200 + level * 800;
             busy = false;
             grid = [];
@@ -5722,6 +5741,7 @@
             msgEl.classList.remove('mgc-show');
             render();
             layout();
+            popSave();
         }
 
         function render() {
@@ -5790,9 +5810,9 @@
         function finish() {
             busy = true;
             if (score > best) { best = score; LS.set('popBest', best); }
-            if (score < target) return;
+            if (score < target) { popSave(); return; }
             level += 1;
-            LS.set('popLevel', level);
+            popSave();
             setTimeout(() => { newRound(false); }, 700);
         }
 
@@ -5810,6 +5830,7 @@
             g.forEach(([y, x]) => { grid[y][x] = -1; });
             collapse();
             render();
+            popSave();
             if (!hasMove()) setTimeout(finish, 220);
         });
 
@@ -5819,7 +5840,21 @@
 
         if (typeof ResizeObserver === 'function') new ResizeObserver(() => layout()).observe(wrapEl);
 
-        newRound();
+        /* 进来先试着接着上次的盘：有存档就原样恢复，没有才开新局 */
+        if (popLoad()) {
+            target = 200 + level * 800;
+            lvEl.textContent = String(level);
+            scoreEl.textContent = String(score);
+            targetEl.textContent = String(target);
+            render();
+            layout();
+            if (!hasMove()) {
+                if (score >= target) level += 1;
+                newRound(false);
+            }
+        } else {
+            newRound();
+        }
 
         return {
             activate() { layout(); },
@@ -5832,14 +5867,14 @@
 
     const SCREW_LEVELS = 30;
     const SCREW_COLORS = [
-        { name: '红', c: '#e08080', deep: '#b85c5c' },
-        { name: '青', c: '#63bfd4', deep: '#3f96ab' },
-        { name: '绿', c: '#a8cb78', deep: '#7ea24e' },
-        { name: '紫', c: '#a583cc', deep: '#7c5aa0' },
-        { name: '粉', c: '#d481ae', deep: '#aa5482' },
-        { name: '棕', c: '#ab8b74', deep: '#826450' },
-        { name: '灰', c: '#b4b4b4', deep: '#8c8c8c' },
-        { name: '蓝', c: '#7fa4d8', deep: '#587cb2' },
+        { name: '红', c: '#ef3030', deep: '#ef3030' },
+        { name: '青', c: '#20cce3', deep: '#20cce3' },
+        { name: '绿', c: '#9df043', deep: '#9df043' },
+        { name: '紫', c: '#9b45ec', deep: '#9b45ec' },
+        { name: '粉', c: '#ec4eb2', deep: '#ec4eb2' },
+        { name: '棕', c: '#8b5337', deep: '#8b5337' },
+        { name: '灰', c: '#9b9b9b', deep: '#9b9b9b' },
+        { name: '蓝', c: '#4f8df7', deep: '#4f8df7' },
     ];
     const SCREW_TINTS = [
         'rgba(153,105,241,.58)',
@@ -5893,974 +5928,71 @@
         return pts;
     }
 
+    const SCREW_ORIG_SRC = "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>\nhtml,body{margin:0;height:100%;background:#f6f1f3;font-family:-apple-system,system-ui,\"PingFang SC\",sans-serif;overflow:hidden}\n#wb-gamebox{height:100%;box-sizing:border-box;padding:2px 0 0}\n.wb-row{display:flex;align-items:center;gap:8px;width:100%}\n.wb-row-1{justify-content:space-between;margin-bottom:7px}\n.wb-row-2{justify-content:flex-start}\n.wb-row-label{font-size:10px;font-weight:700;color:#8d6a78;letter-spacing:1px;flex:0 0 auto}\n.wb-screw-boxes{display:flex;gap:6px;flex:1 1 auto;min-width:0;align-items:center}\n.wb-screw-panel{display:flex;flex-direction:column;height:100%;gap:6px;padding:0}\n.wb-screw-top{display:flex;flex-direction:column;flex:0 0 auto}\n.wb-screw-boxes{display:flex;gap:3px;flex:0 0 auto;align-items:center}\n.wb-screw-box{width:auto;flex:1 1 0;min-width:0;height:40px;min-height:40px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,.90) 0%,rgba(255,255,255,.72) 100%),var(--c,#f4dbe6);border:1px solid rgba(255,255,255,.92);display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;padding:0 5px;box-shadow:0 1px 0 rgba(255,255,255,.95) inset,0 2px 6px rgba(120,90,110,.14),0 0 0 1px rgba(20,24,32,.06)}\n.wb-screw-box.active{background:linear-gradient(180deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,.42) 100%),var(--c,#f4dbe6);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 3px 9px rgba(120,90,110,.22),0 0 0 1px rgba(20,24,32,.06)}\n.wb-screw-box-hole{width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:inset 0 1px 3px rgba(90,70,80,.22);border:1.5px solid var(--c,#d9b6c6);display:flex;align-items:center;justify-content:center}\n.wb-screw-box-hole i{width:11px;height:11px;border-radius:50%;display:block;box-shadow:inset 0 -2px 3px rgba(0,0,0,.18),inset 0 2px 2px rgba(255,255,255,.55)}\n.wb-screw-tools{display:none}\n.wb-screw-progress{position:relative;height:22px;border-radius:11px;background:#f1e2e8;overflow:hidden;flex:1 1 auto;min-width:56px;margin-left:auto}\n#wb-screw-progress-fill{height:100%;width:0;background:#e79ab4;transition:width .2s}\n#wb-screw-progress-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#3a2f34;white-space:nowrap}\n.wb-screw-tray{display:flex;gap:6px}\n.wb-screw-slot{width:30px;height:30px;border-radius:10px;background:#fff;border:1px dashed rgba(20,24,32,.22);box-shadow:inset 0 1px 3px rgba(120,100,110,.10);display:flex;align-items:center;justify-content:center}\n.wb-screw-slot span{width:22px;height:22px;border-radius:50%;display:block;box-shadow:inset 0 -2px 4px rgba(0,0,0,.18),inset 0 2px 2px rgba(255,255,255,.5)}\nborder-radius:6px;border:1px dashed rgba(20,24,32,.3);background:#fff;color:#2b2428;font-weight:700;font-size:9.5px;font-family:inherit;cursor:pointer;flex:0 0 auto;white-space:nowrap;letter-spacing:0;padding:2px 5px;min-height:22px}\n.wb-btn{min-height:22px;padding:2px 6px;border-radius:6px;border:1px dashed rgba(20,24,32,.35);background:#fff;color:#2b2428;font-weight:700;font-size:9.5px;font-family:inherit;cursor:pointer;flex:0 0 auto;white-space:nowrap;letter-spacing:0}\n.wb-btn.disabled,.wb-btn:disabled{opacity:.5}\n.wb-screw-addbox{white-space:nowrap}\n.wb-reset{background:#fff;color:#2b2428}\n.wb-screw-addbox b{font-weight:800}\n.wb-canvas{display:block;background:#c9ebff;border-radius:10px;flex:1 1 auto;min-height:0;width:100%;height:0;margin:0;object-fit:contain}\n.wb-over{position:fixed;inset:0;background:rgba(20,16,18,.45);display:flex;align-items:center;justify-content:center;z-index:9}\n.wb-over-card{background:#fff;border-radius:14px;padding:18px 20px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:78%}\n.wb-over-card h3{margin:0 0 8px;font-size:16px}\n.wb-over-card p{margin:0 0 12px;font-size:13px;color:#555}\n.wb-over-card button{min-height:32px;padding:6px 16px;border-radius:8px;border:0;background:#e79ab4;color:#fff;font-weight:700;font-size:13px}\n</style></head>\n<body><div id=\"wb-gamebox\"></div>\n<script>\nwindow.qs = (sel, root) => (root || document).querySelector(sel);\nwindow.qsa = (sel, root) => Array.from((root || document).querySelectorAll(sel));\nwindow.patchElementHTML = (el, html) => { if (el && el.innerHTML !== html) el.innerHTML = html; };\nwindow.speak = function(){};\nwindow.toast = function(){};\nwindow.setScore = function(){};\nwindow.currentGameDurationMs = function(){ return (Date.now() - (window.__t0 || Date.now())); };\nwindow.currentTheme = function(){ return 'default'; };\nwindow.isMobileHost = function(){ return true; };\nwindow.getHostWindow = function(){ return window; };\nwindow.getHostDocument = function(){ return document; };\nwindow.choiceForState = function(){ return { id: 'endless', title: '无尽' }; };\nwindow.choiceSavePatch = function(){ return {}; };\nwindow.saveProgress = function(k, data){ try { localStorage.setItem('wb_screw_state', JSON.stringify(data)); } catch(e){} };\nwindow.registerLegacyGameSave = function(k, fn){ fn.isActive = () => true; fn.setLifecycle = () => {}; return fn; };\nwindow.showGameOver = function(game, title, msg){\n  const m = document.createElement('div'); m.className = 'wb-over';\n  m.innerHTML = '<div class=\"wb-over-card\"><h3>' + title + '</h3><p>' + msg + '</p><button type=\"button\" onclick=\"location.reload()\">再来一局</button></div>';\n  document.body.appendChild(m);\n};\nvar screwTimer = null;\nvar gamePaused = false;\nvar over = false;\nwindow.__t0 = Date.now();\n\n(function(){\n  function startScrew(state) {\n    const box = qs('#wb-gamebox');\n    box.innerHTML = '<div class=\"wb-screw-panel\"><div class=\"wb-screw-top\"><div class=\"wb-screw-boxes\" id=\"wb-screw-boxes\"></div><div class=\"wb-screw-tools\"><div class=\"wb-screw-progress\"><div id=\"wb-screw-progress-fill\"></div><span id=\"wb-screw-progress-text\">0%</span></div><div class=\"wb-screw-tray\" id=\"wb-screw-tray\"></div><button type=\"button\" class=\"wb-btn wb-screw-addbox\" id=\"wb-screw-addbox\">增加盒子 <span id=\"wb-screw-addbox-left\">3</span></button></div></div><canvas class=\"wb-canvas wb-screw-canvas\" id=\"wb-screw-canvas\" width=\"420\" height=\"560\"></canvas></div>';\n    const choice = choiceForState('screw', state);\n    const endless = choice.id === 'endless';\n    const c = qs('#wb-screw-canvas'), ctx = c.getContext('2d', { alpha:false, desynchronized:true }) || c.getContext('2d'), W=420, H=560;\n    const colors = [\n      { id:'red', hex:'#ef3030' }, { id:'cyan', hex:'#20cce3' }, { id:'green', hex:'#9df043' },\n      { id:'purple', hex:'#9b45ec' }, { id:'pink', hex:'#ec4eb2' }, { id:'brown', hex:'#8b5337' }, { id:'gray', hex:'#9b9b9b' },\n      { id:'blue', hex:'#4f8df7' }\n    ];\n    const panelTints = ['rgba(153,105,241,.58)','rgba(108,213,247,.48)','rgba(236,77,165,.48)','rgba(238,194,118,.62)','rgba(195,244,83,.58)','rgba(249,92,108,.50)','rgba(167,197,228,.42)'];\n    const shapes = ['capsule','capsule','l','tri','circle','crescent','heart','flower','square','wing','diamond'];\n    const colorById = id => colors.find(col => col.id === id) || colors[0];\n    const colorIndex = id => Math.max(0, colors.findIndex(col => col.id === id));\n    const rngFromSeed = seed => {\n      let t = seed >>> 0;\n      return () => {\n        t += 0x6D2B79F5;\n        let r = Math.imul(t ^ (t >>> 15), 1 | t);\n        r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);\n        return ((r ^ (r >>> 14)) >>> 0) / 4294967296;\n      };\n    };\n    const rnd = (rand, min, max) => min + rand() * (max - min);\n    const pick = (rand, arr) => arr[Math.floor(rand() * arr.length)];\n    const shuffle = (rand, arr) => {\n      const out = arr.slice();\n      for(let i=out.length-1;i>0;i--){ const j=Math.floor(rand()*(i+1)); const tmp=out[i]; out[i]=out[j]; out[j]=tmp; }\n      return out;\n    };\n    function makeLocalHoles(rand, shape, w, h){\n      if(shape === 'capsule') return [[-w*.32,-h*.2],[w*.32,-h*.18],[rnd(rand,-w*.08,w*.08),h*.2]];\n      if(shape === 'square') return [[-w*.26,-h*.25],[w*.28,-h*.25],[rnd(rand,-w*.14,w*.14),h*.26]];\n      if(shape === 'wing') return [[-w*.28,-h*.2],[w*.28,-h*.12],[rnd(rand,-w*.08,w*.1),h*.2]];\n      if(shape === 'diamond') return [[0,-h*.28],[-w*.26,h*.08],[w*.25,h*.1]];\n      if(shape === 'crescent') return [[-w*.24,-h*.18],[w*.18,-h*.03],[-w*.12,h*.24]];\n      if(shape === 'ring') return [[-w*.28,-h*.16],[w*.3,-h*.18],[w*.02,h*.34]];\n      if(shape === 'tri') return [[0,-h*.24],[-w*.24,h*.18],[w*.25,h*.2]];\n      if(shape === 'l') return [[-w*.28,-h*.2],[-w*.27,h*.28],[w*.2,h*.25]];\n      if(shape === 'heart') return [[-w*.22,-h*.12],[w*.22,-h*.12],[0,h*.24]];\n      if(shape === 'flower') return [[0,-h*.28],[-w*.25,h*.16],[w*.25,h*.16]];\n      if(shape === 'circle') return [[-w*.22,-h*.2],[w*.22,-h*.16],[0,h*.26]];\n      return [[-w*.32,-h*.18],[w*.3,-h*.16],[rnd(rand,-w*.14,w*.16),h*.2]];\n    }\n    function localHoleInside(shape, lx, ly, w, h){\n      if(shape === 'circle') return lx*lx + ly*ly <= (w*.42)*(w*.42);\n      if(shape === 'capsule') return Math.abs(lx) <= w/2 - h/2 && Math.abs(ly) <= h*.38 || Math.hypot(Math.abs(lx) - (w/2 - h/2), ly) <= h*.38;\n      if(shape === 'square') return Math.abs(lx) <= w*.42 && Math.abs(ly) <= h*.42;\n      if(shape === 'diamond') return Math.abs(lx) / (w*.43) + Math.abs(ly) / (h*.43) <= 1;\n      if(shape === 'wing') return Math.abs(lx) <= w*.42 && Math.abs(ly) <= h*.28 && ly > -h*.36 + Math.abs(lx) * .18;\n      if(shape === 'crescent'){ const d=Math.hypot(lx, ly); return d <= w*.42 && d >= w*.27 && !(lx > w*.08 && ly < h*.18 && ly > -h*.24); }\n      if(shape === 'ring'){ const d=lx*lx + ly*ly; return d <= (w*.42)*(w*.42) && d >= (w*.29)*(w*.29); }\n      if(shape === 'tri'){\n        const x1=0, y1=-h*.42, x2=w*.42, y2=h*.42, x3=-w*.42, y3=h*.42;\n        const d = (y2-y3)*(x1-x3)+(x3-x2)*(y1-y3);\n        const a = ((y2-y3)*(lx-x3)+(x3-x2)*(ly-y3))/d;\n        const b = ((y3-y1)*(lx-x3)+(x1-x3)*(ly-y3))/d;\n        const g = 1 - a - b;\n        return a >= .05 && b >= .05 && g >= .05;\n      }\n      if(shape === 'l') return (lx >= -w*.42 && lx <= -w*.12 && ly >= -h*.42 && ly <= h*.42) || (lx >= -w*.42 && lx <= w*.42 && ly >= h*.12 && ly <= h*.42);\n      if(shape === 'heart'){\n        const nx = lx / (w*.42), ny = (ly + h*.05) / (h*.43);\n        return Math.pow(nx*nx + ny*ny - 1, 3) - nx*nx * Math.pow(ny, 3) <= .16 && ly <= h*.32;\n      }\n      if(shape === 'flower'){\n        if(lx*lx + ly*ly <= (w*.17)*(w*.17)) return true;\n        for(let i=0;i<6;i++){\n          const r=rotatePoint(lx, ly, -i * Math.PI / 3), dx=r.x, dy=r.y + h*.22;\n          if((dx*dx)/(w*.13*w*.13) + (dy*dy)/(h*.23*h*.23) <= 1) return true;\n        }\n        return false;\n      }\n      return Math.abs(lx) <= w*.42 && Math.abs(ly) <= h*.42;\n    }\n    function fitHoleCount(rand, shape, holes, count, w, h){\n      const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);\n      const minTarget = Math.max(42, Math.min(w, h) * .34);\n      const candidates = holes.filter(pt => localHoleInside(shape, pt[0], pt[1], w, h));\n      for(let i=0;i<36;i++){\n        const a = i / 36 * Math.PI * 2 + rnd(rand, -.18, .18);\n        const pt = [Math.cos(a) * w * rnd(rand, .18, .36), Math.sin(a) * h * rnd(rand, .18, .36)];\n        if(localHoleInside(shape, pt[0], pt[1], w, h)) candidates.push(pt);\n      }\n      for(let i=0;i<80 && candidates.length < count;i++){\n        const pt = [rnd(rand, -w*.4, w*.4), rnd(rand, -h*.4, h*.4)];\n        if(localHoleInside(shape, pt[0], pt[1], w, h)) candidates.push(pt);\n      }\n      if(!candidates.length) candidates.push([0, 0]);\n      let best = candidates[0] || [0, 0];\n      candidates.forEach(pt => { if(Math.hypot(pt[0], pt[1]) > Math.hypot(best[0], best[1])) best = pt; });\n      const out = [best];\n      while(out.length < count && candidates.length){\n        let chosen = null, chosenScore = -1;\n        candidates.forEach(pt => {\n          if(out.some(existing => existing === pt)) return;\n          const nearest = Math.min(...out.map(existing => dist(existing, pt)));\n          const edgeBonus = Math.hypot(pt[0] / Math.max(1, w), pt[1] / Math.max(1, h)) * 18;\n          const score = nearest + edgeBonus;\n          if(nearest >= minTarget * .82 && score > chosenScore){ chosen = pt; chosenScore = score; }\n        });\n        if(!chosen){\n          candidates.forEach(pt => {\n            if(out.some(existing => existing === pt)) return;\n            const nearest = Math.min(...out.map(existing => dist(existing, pt)));\n            if(nearest > chosenScore){ chosen = pt; chosenScore = nearest; }\n          });\n        }\n        if(!chosen) break;\n        out.push(chosen);\n      }\n      return out.slice(0, count);\n    }\n    const makeLevel = () => {\n      const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;\n      const rand = rngFromSeed(seed);\n      const panelCount = (endless ? 28 : 42) + Math.floor(rand() * (endless ? 5 : 6));\n      const panels = [];\n      const layout = Math.floor(rand() * 4);\n      function template(i){\n        const col = i % 5, row = Math.floor(i / 5) % 7;\n        const ring = i / panelCount * Math.PI * 2;\n        if(layout === 0) return { x:38 + col * 86 + rnd(rand,-18,18), y:46 + row * 118 + rnd(rand,-20,20), a:(i % 2 ? .58 : -.58) + rnd(rand,-.28,.28), shape:i % 6 === 0 ? 'l' : (i % 4 === 0 ? 'circle' : pick(rand, shapes)) };\n        if(layout === 1) return { x:36 + (i % 6) * 70 + rnd(rand,-18,18), y:52 + Math.floor(i / 6) * 124 + (i % 2 ? 24 : -8) + rnd(rand,-16,16), a:(i % 2 ? 1 : -1) * rnd(rand,.16,.62), shape:i % 4 === 0 ? 'wing' : (i % 5 === 0 ? 'capsule' : pick(rand, shapes)) };\n        if(layout === 2){\n          const slots = [[52,58],[210,54],[366,62],[56,190],[188,174],[342,188],[68,324],[214,316],[360,328],[52,462],[204,456],[366,464]];\n          const s = slots[i % slots.length];\n          return { x:s[0] + rnd(rand,-24,24), y:s[1] + rnd(rand,-20,20) + Math.floor(i / slots.length) * 20, a:(i % 2 ? .82 : -.82) + rnd(rand,-.22,.22), shape:i % 6 === 0 ? 'l' : (i % 3 === 0 ? 'square' : pick(rand, shapes)) };\n        }\n        return { x:210 + Math.cos(ring) * (116 + (i % 4) * 28) + rnd(rand,-14,14), y:268 + Math.sin(ring) * (176 + (i % 3) * 28) + rnd(rand,-14,14), a:ring + rnd(rand,-.42,.42), shape:i % 7 === 0 ? 'heart' : pick(rand, shapes) };\n      }\n      const templates = Array.from({ length:panelCount }, (_, i) => template(i));\n      const fixedTwoScrewShapes = ['flower','star','heart'];\n      const screwCounts = templates.map(t => fixedTwoScrewShapes.includes(t.shape) ? 2 : 2 + Math.floor(rand() * 3));\n      let screwTotal = screwCounts.reduce((sum, n) => sum + n, 0);\n      while(screwTotal % 3){\n        if(screwTotal % 3 === 1){\n          const idx = screwCounts.findIndex((n, i) => n > 2 && !fixedTwoScrewShapes.includes(templates[i].shape));\n          if(idx >= 0){ screwCounts[idx]--; screwTotal--; }\n          else { const addIdx = screwCounts.findIndex((n, i) => n < 4 && !fixedTwoScrewShapes.includes(templates[i].shape)); if(addIdx >= 0){ screwCounts[addIdx]++; screwTotal++; } else break; }\n        } else {\n          const idx = screwCounts.findIndex((n, i) => n < 4 && !fixedTwoScrewShapes.includes(templates[i].shape));\n          if(idx >= 0){ screwCounts[idx]++; screwTotal++; }\n          else { const dropIdx = screwCounts.findIndex((n, i) => n > 2 && !fixedTwoScrewShapes.includes(templates[i].shape)); if(dropIdx >= 0){ screwCounts[dropIdx]--; screwTotal--; } else break; }\n        }\n      }\n      const boxCount = Math.max(3, screwTotal / 3);\n      const topColors = [];\n      for(let i=0;i<boxCount;i+=3){\n        const batch = shuffle(rand, colors).slice(0, Math.min(3, boxCount - i)).map(col => col.id);\n        topColors.push(...batch);\n      }\n      const boxQueue = topColors.slice();\n      const screwColors = shuffle(rand, topColors.flatMap(color => [color, color, color]));\n      let colorOffset = 0;\n      for(let i=0;i<panelCount;i++){\n        const count = screwCounts[i], slice = screwColors.slice(colorOffset, colorOffset + count);\n        if(count >= 3 && slice.every(color => color === slice[0])){\n          const swapAt = screwColors.findIndex((color, idx) => idx >= colorOffset + count && color !== slice[0]);\n          if(swapAt >= 0){ const tmp = screwColors[colorOffset + count - 1]; screwColors[colorOffset + count - 1] = screwColors[swapAt]; screwColors[swapAt] = tmp; }\n        }\n        colorOffset += count;\n      }\n      for(let i=0;i<panelCount;i++){\n        const t = templates[i], shape = t.shape;\n        const w = shape === 'capsule' ? rnd(rand, 150, 222) : shape === 'l' ? rnd(rand, 132, 174) : shape === 'square' ? rnd(rand, 108, 148) : shape === 'wing' ? rnd(rand, 150, 210) : rnd(rand, 104, 158);\n        const h = shape === 'capsule' ? rnd(rand, 48, 66) : shape === 'l' ? rnd(rand, 118, 160) : (shape === 'circle' || shape === 'flower' || shape === 'crescent' ? w : shape === 'wing' ? rnd(rand, 76, 112) : rnd(rand, 86, 132));\n        const a = t.a;\n        const ca = Math.abs(Math.cos(a || 0)), sa = Math.abs(Math.sin(a || 0));\n        const marginX = Math.min(W / 2 - 14, ca * w / 2 + sa * h / 2 + 14);\n        const marginY = Math.min(H / 2 - 14, sa * w / 2 + ca * h / 2 + 14);\n        const x = Math.max(marginX, Math.min(W - marginX, t.x));\n        const y = Math.max(marginY, Math.min(H - marginY, t.y));\n        const count = screwCounts[i];\n        const holes = fitHoleCount(rand, shape, makeLocalHoles(rand, shape, w, h), count, w, h);\n        const offset = screwCounts.slice(0, i).reduce((sum, n) => sum + n, 0);\n        panels.push({\n          id:'p'+i, z:i, shape, x, y, w, h, a, color:panelTints[i % panelTints.length],\n          screws:holes.map((pt, j) => ({ id:'p'+i+'s'+j, lx:pt[0], ly:pt[1], color:screwColors[offset + j] || topColors[(i + j) % topColors.length], gone:false })),\n          vx:0, vy:0, va:0, gone:false, falling:false, hanging:false\n        });\n      }\n      return { seed, panels, boxQueue, boxes:boxQueue.slice(0, 3).map(color => ({ color, fill:0 })), boxIndex:Math.min(3, boxQueue.length) };\n    };\n    const generatedFresh = !(state?.panels && state?.boxQueue);\n    let made = generatedFresh ? makeLevel() : state;\n    let panels = made.panels.map(p => Object.assign({ vx:0, vy:0, va:0, gone:false, falling:false, hanging:false }, p, { screws:(p.screws || []).map(s => Object.assign({}, s)) }));\n    let boxQueue = Array.isArray(made.boxQueue) ? made.boxQueue.slice() : [];\n    let boxes = Array.isArray(made.boxes) ? made.boxes.map(b => Object.assign({}, b)) : boxQueue.slice(0, 3).map(color => ({ color, fill:0 }));\n    let boxIndex = Number.isInteger(made.boxIndex) ? made.boxIndex : boxes.length;\n    let maxBoxes = Math.min(6, Math.max(3, Number(state?.maxBoxes || made.maxBoxes || 3)));\n    let addBoxUses = Math.min(3, Math.max(0, Number(state?.addBoxUses || made.addBoxUses || Math.max(0, maxBoxes - 3))));\n    let tray = Array.isArray(state?.tray) ? state.tray.slice(0, 5) : [];\n    let over=false, seen = state?.seen || {};\n    let details = Object.assign({ removed:0, packed:0, matches:0, fallen:0, maxTray:0, trayFourCount:0, trayFullCount:0, addBoxUses:0, blocked:0, progress:0, completed:false, endlessLayers:1 }, state?.details || {});\n    if(generatedFresh){\n      for(let attempt=0; attempt<6 && currentScrews().filter(h => h.reachable).length < 10; attempt++){\n        made = makeLevel();\n        panels = made.panels.map(p => Object.assign({ vx:0, vy:0, va:0, gone:false, falling:false, hanging:false }, p, { screws:(p.screws || []).map(s => Object.assign({}, s)) }));\n        boxQueue = Array.isArray(made.boxQueue) ? made.boxQueue.slice() : [];\n        boxes = Array.isArray(made.boxes) ? made.boxes.map(b => Object.assign({}, b)) : boxQueue.slice(0, 3).map(color => ({ color, fill:0 }));\n        boxIndex = Number.isInteger(made.boxIndex) ? made.boxIndex : boxes.length;\n      }\n    }\n    drawUI(); draw(); save();\n    function save(){ if(!over) saveProgress('screw', Object.assign({ panels, boxQueue, boxes, boxIndex, maxBoxes, addBoxUses, tray, seen, details }, choiceSavePatch('screw', choice))); }\n    save = registerLegacyGameSave('screw', save);\n    function rotatePoint(x,y,a){ const ca=Math.cos(a||0), sa=Math.sin(a||0); return { x:x*ca-y*sa, y:x*sa+y*ca }; }\n    function localToWorld(p, lx, ly){ const r=rotatePoint(lx, ly, p.a || 0); return { x:p.x + r.x, y:p.y + r.y }; }\n    function worldToLocal(p, x, y){ return rotatePoint(x - p.x, y - p.y, -(p.a || 0)); }\n    function normAngle(a){ while(a > Math.PI) a -= Math.PI * 2; while(a < -Math.PI) a += Math.PI * 2; return a; }\n    function panelVisualExtents(p){\n      const ca = Math.abs(Math.cos(p.a || 0)), sa = Math.abs(Math.sin(p.a || 0));\n      return {\n        x: Math.min(W / 2 - 14, ca * (p.w || 0) / 2 + sa * (p.h || 0) / 2 + 14),\n        y: Math.min(H / 2 - 14, sa * (p.w || 0) / 2 + ca * (p.h || 0) / 2 + 14)\n      };\n    }\n    function clampPanelInsideCanvas(p, allowBottomExit){\n      const e = panelVisualExtents(p);\n      p.x = Math.max(e.x, Math.min(W - e.x, p.x));\n      p.y = allowBottomExit ? Math.max(e.y, p.y) : Math.max(e.y, Math.min(H - e.y, p.y));\n    }\n    function panelContains(p, x, y){\n      const q = worldToLocal(p, x, y), lx=q.x, ly=q.y, w=p.w, h=p.h;\n      if(p.shape === 'circle') return lx*lx + ly*ly <= (w*.5)*(w*.5);\n      if(p.shape === 'capsule') return Math.abs(lx) <= w/2 - h/2 && Math.abs(ly) <= h/2 || Math.hypot(Math.abs(lx) - (w/2 - h/2), ly) <= h/2;\n      if(p.shape === 'square') return Math.abs(lx) <= w/2 && Math.abs(ly) <= h/2;\n      if(p.shape === 'diamond') return Math.abs(lx) / (w/2) + Math.abs(ly) / (h/2) <= 1;\n      if(p.shape === 'wing') return Math.abs(lx) <= w/2 && Math.abs(ly) <= h*.34 && ly > -h*.44 + Math.abs(lx) * .18;\n      if(p.shape === 'crescent'){ const d=Math.hypot(lx, ly); return d <= w*.5 && d >= w*.22 && !(lx > w*.1 && ly < h*.22 && ly > -h*.28); }\n      if(p.shape === 'ring'){ const d=lx*lx + ly*ly; return d <= (w*.5)*(w*.5) && d >= (w*.23)*(w*.23); }\n      if(p.shape === 'tri'){\n        const x1=0, y1=-h/2, x2=w/2, y2=h/2, x3=-w/2, y3=h/2;\n        const d = (y2-y3)*(x1-x3)+(x3-x2)*(y1-y3);\n        const a = ((y2-y3)*(lx-x3)+(x3-x2)*(ly-y3))/d;\n        const b = ((y3-y1)*(lx-x3)+(x1-x3)*(ly-y3))/d;\n        const g = 1 - a - b;\n        return a >= 0 && b >= 0 && g >= 0;\n      }\n      if(p.shape === 'l') return (lx >= -w/2 && lx <= -w*.08 && ly >= -h/2 && ly <= h/2) || (lx >= -w/2 && lx <= w/2 && ly >= h*.08 && ly <= h/2);\n      if(p.shape === 'heart'){\n        const nx = lx / (w*.46), ny = (ly + h*.05) / (h*.48);\n        return Math.pow(nx*nx + ny*ny - 1, 3) - nx*nx * Math.pow(ny, 3) <= .35 && ly <= h*.38;\n      }\n      if(p.shape === 'flower'){\n        if(lx*lx + ly*ly <= (w*.2)*(w*.2)) return true;\n        for(let i=0;i<6;i++){\n          const r=rotatePoint(lx, ly, -i * Math.PI / 3), dx=r.x, dy=r.y + h*.22;\n          if((dx*dx)/(w*.17*w*.17) + (dy*dy)/(h*.28*h*.28) <= 1) return true;\n        }\n        return false;\n      }\n      return Math.abs(lx) <= w/2 && Math.abs(ly) <= h/2;\n    }\n    function liveAnchors(p){ return (p.screws || []).filter(s => !s.gone); }\n    function screwWorld(p, s){ return s.anchor ? { x:s.anchor.x, y:s.anchor.y } : localToWorld(p, s.lx, s.ly); }\n    function panelCoversScrew(panel, pt){\n      const r = 10;\n      return [[0,0],[-r,0],[r,0],[0,-r],[0,r],[-r*.65,-r*.65],[r*.65,-r*.65],[-r*.65,r*.65],[r*.65,r*.65]]\n        .some(d => panelContains(panel, pt.x + d[0], pt.y + d[1]));\n    }\n    function isScrewReachable(p, s){\n      if(p.gone || p.falling || s.gone) return false;\n      const pt = screwWorld(p, s);\n      return !panels.some(o => o !== p && !o.gone && o.z > p.z && panelCoversScrew(o, pt));\n    }\n    function currentScrews(){\n      const hits = [];\n      panels.forEach(p => (p.screws || []).forEach(s => { if(!s.gone) hits.push({ p, s, pt:screwWorld(p, s), reachable:isScrewReachable(p, s) }); }));\n      return hits.sort((a,b) => a.p.z - b.p.z);\n    }\n    function blockingFrontScrewForPanel(p, oldX, oldY){\n      for(const o of panels){\n        if(o === p || o.gone || o.z <= p.z) continue;\n        for(const s of (o.screws || [])){\n          if(s.gone) continue;\n          const pt = screwWorld(o, s);\n          if(!panelContains(p, pt.x, pt.y)) continue;\n          if(Number.isFinite(oldX) && Number.isFinite(oldY)){\n            const px = p.x, py = p.y;\n            p.x = oldX; p.y = oldY;\n            const alreadyCovered = panelContains(p, pt.x, pt.y);\n            p.x = px; p.y = py;\n            if(alreadyCovered) continue;\n          }\n          return { p:o, s, pt };\n        }\n      }\n      return null;\n    }\n    function refillBoxes(){\n      while(boxes.length < maxBoxes && boxIndex < boxQueue.length) boxes.push({ color:boxQueue[boxIndex++], fill:0 });\n      let moved = false;\n      for(let i=0;i<tray.length;i++) if(boxes.some(b => b.color === tray[i] && b.fill < 3)){ moved = true; break; }\n      return moved;\n    }\n    function acceptBox(color){\n      return boxes.find(b => b.color === color && b.fill < 3);\n    }\n    function addToBox(color){\n      const b = acceptBox(color);\n      if(!b) return false;\n      b.fill++;\n      if(b.fill >= 3){\n        const idx = boxes.indexOf(b);\n        if(idx >= 0) boxes.splice(idx, 1);\n        details.packed += 3;\n        details.matches = (details.matches || 0) + 1;\n        if(Math.random() < .3) speak('screw','match');\n        if(refillBoxes()) setTimeout(() => { if(!over){ drainTray(); drawUI(); save(); } }, 0);\n      }\n      return true;\n    }\n    function drainTray(){\n      let moved = true;\n      while(moved){\n        moved = false;\n        for(let i=0;i<tray.length;i++){\n          if(acceptBox(tray[i])){\n            const color = tray.splice(i, 1)[0];\n            addToBox(color);\n            moved = true;\n            break;\n          }\n        }\n      }\n    }\n    function updatePanelState(p){\n      if(p.gone || p.falling) return;\n      if(p.stuck){\n        if(blockingFrontScrewForPanel(p)){ p.vx = 0; p.vy = 0; p.va = 0; p.hanging = false; return; }\n        p.stuck = false;\n      }\n      const anchors = liveAnchors(p);\n      if(!anchors.length){\n        p.falling = true; p.stuck = false; p.hanging = false; p.vy = Math.max(1.8, p.vy || 0); p.vx = 0; p.va = 0;\n      } else if(anchors.length === 1){\n        const a = anchors[0], pt = a.anchor || screwWorld(p, a);\n        a.anchor = { x:pt.x, y:pt.y };\n        if(p.pivot !== a.id){ p.hangTicks = 0; p.hangSettled = false; }\n        p.hanging = true; p.pivot = a.id; p.va = p.va || ((p.x < pt.x) ? -.015 : .015);\n      } else {\n        p.hanging = false;\n      }\n    }\n    function removeScrew(hit){\n      const color = hit.s.color;\n      const wasFull = tray.length >= 5;\n      hit.s.gone = true;\n      details.removed++;\n      details.maxTray = Math.max(details.maxTray || 0, tray.length);\n      if(acceptBox(color)) addToBox(color);\n      else {\n        if(wasFull){ fail(); return; }\n        tray.push(color);\n      }\n      panels.forEach(updatePanelState);\n      drainTray();\n      details.maxTray = Math.max(details.maxTray || 0, tray.length);\n      if(tray.length >= 5 && !wasFull){\n        details.trayFullCount = (details.trayFullCount || 0) + 1;\n        details.trayFourCount = details.trayFullCount;\n        speak('screw','tray_4');\n      }\n      if(!seen.first){ seen.first=1; }\n      drawUI(); draw(); save(); scheduleScrewStep();\n    }\n    function clickAt(x,y){\n      if(gamePaused||over) return;\n      const mobileTouch = isMobileHost() || (getHostWindow().innerWidth || 800) <= 768;\n      const hitRadius = mobileTouch ? 28 : 15;\n      const blockedRadius = mobileTouch ? 30 : 15;\n      const hit = currentScrews().reverse().find(h => h.reachable && Math.hypot(h.pt.x-x,h.pt.y-y) <= hitRadius);\n      if(hit) removeScrew(hit);\n      else {\n        if(currentScrews().some(h => !h.reachable && Math.hypot(h.pt.x-x,h.pt.y-y) <= blockedRadius)) details.blocked++;\n        draw();\n      }\n    }\n    function handleCanvasClientPoint(clientX, clientY){\n      const r=c.getBoundingClientRect();\n      clickAt((clientX-r.left) * W / r.width, (clientY-r.top) * H / r.height);\n    }\n    c.onpointerdown = e => {\n      e.preventDefault();\n      handleCanvasClientPoint(e.clientX, e.clientY);\n    };\n    c.onclick = e => {\n      if(getHostWindow().PointerEvent) return;\n      handleCanvasClientPoint(e.clientX, e.clientY);\n    };\n\t    function fail(){\n\t      over=true;\n\t      details.completed = false; details.progress = progressPct(); details.addBoxUses = addBoxUses;\n\t      speak('screw','gameover');\n\t      if(endless){\n\t        const boxCount = 3 + Math.max(0, Math.min(3, addBoxUses || 0));\n\t        const multipliers = { 3:2.2, 4:1.75, 5:1.35, 6:1.05 };\n\t        const multiplier = multipliers[boxCount] || 1.05;\n\t        const baseScore = Math.max(0, (details.matches || 0) * 120);\n\t        const score = Math.round(baseScore * multiplier);\n\t        details.endlessBoxCount = boxCount;\n\t        details.endlessBaseScore = baseScore;\n\t        details.endlessScoreMultiplier = multiplier;\n\t        setScore('screw', score);\n\t        showGameOver('screw','游戏结束','本局分数：'+score+'分，基础分'+baseScore+'，盒子'+boxCount+'个，倍率×'+multiplier+'，托盘已满', null, { completed:false, endless:true, progress:details.progress, addBoxUses, details:Object.assign({}, details, { completed:false, endless:true, endlessBoxCount:boxCount, endlessBaseScore:baseScore, endlessScoreMultiplier:multiplier }) });\n\t      } else {\n\t        showGameOver('screw','游戏结束','本局分数：0分，托盘已满', null, { completed:false, progress:details.progress, addBoxUses, details });\n\t      }\n\t    }\n    function finish(){\n      over=true;\n      details.completed = true; details.progress = 100; details.addBoxUses = addBoxUses;\n      const score = Math.max(800, 5200 - Math.round(currentGameDurationMs()/1000)*7 - details.maxTray*90 - addBoxUses * 650);\n      setScore('screw', score);\n      showGameOver('screw','拧螺丝完成','本局分数：'+score+'分，打包'+details.packed+'颗螺丝' + (addBoxUses ? '，增加盒子扣分' : ''), null, { completed:true, score, progress:100, addBoxUses, details:Object.assign({}, details, { addBoxUses }) });\n    }\n    function livePanelCount(){\n      return panels.filter(p => !p.gone).length;\n    }\n    function liveScrewCount(){\n      return currentScrews().length;\n    }\n    function extendEndless(){\n      const next = makeLevel();\n      const active = panels.filter(p => !p.gone);\n      const zLift = next.panels.length + 1;\n      const layer = details.endlessLayers || 1;\n      const nextPanels = next.panels.map((p, i) => Object.assign(\n        { vx:0, vy:0, va:0, gone:false, falling:false, hanging:false },\n        p,\n        {\n          id:'e' + layer + '_' + (p.id || i),\n          z:i,\n          screws:(p.screws || []).map((s, j) => Object.assign({}, s, { id:'e' + layer + '_' + (s.id || (i + 's' + j)) }))\n        }\n      ));\n      panels = nextPanels.concat(active.map(p => Object.assign({}, p, { z:(Number(p.z) || 0) + zLift })));\n      boxQueue = boxQueue.concat(next.boxQueue || []);\n      seen.progress50 = 0;\n      seen.progress80 = 0;\n      details.endlessLayers = (details.endlessLayers || 1) + 1;\n      refillBoxes();\n      drainTray();\n      drawUI();\n      draw();\n      save();\n    }\n    function maybeExtendEndless(){\n      if(!endless || over) return;\n      if(liveScrewCount() <= 24 || livePanelCount() <= 8) extendEndless();\n    }\n    function step(){\n      if(over || gamePaused) return;\n      const activeBefore = panels.some(p => !p.gone && (p.falling || (!p.stuck && liveAnchors(p).length === 1 && !p.hangSettled)));\n      if(!activeBefore) return;\n      panels.forEach(p => {\n        if(p.gone) return;\n        const anchors = liveAnchors(p);\n        if(p.stuck){\n          if(blockingFrontScrewForPanel(p)){ p.vx = 0; p.vy = 0; p.va = 0; return; }\n          p.stuck = false;\n          if(!anchors.length){ p.falling = true; p.hanging = false; p.vy = Math.max(1.8, p.vy || 0); p.vx = 0; p.va = 0; }\n        }\n        if(p.falling){\n          const oldX = p.x, oldY = p.y;\n          const noScrewDrop = anchors.length === 0;\n          p.vy = Math.min(noScrewDrop ? 15 : 11.5, (p.vy || 0) + (noScrewDrop ? .72 : .48));\n          p.vx = noScrewDrop ? 0 : (p.vx || 0) * .992;\n          p.y += p.vy; p.x += p.vx || 0;\n          clampPanelInsideCanvas(p, true);\n          const blocker = blockingFrontScrewForPanel(p, oldX, oldY);\n          if(blocker){\n            p.x = oldX; p.y = oldY; p.vx = 0; p.vy = 0; p.va = 0; p.falling = false; p.hanging = false; p.stuck = true; return;\n          }\n          if(!noScrewDrop) panels.forEach(o => {\n            if(o === p || o.gone || o.falling) return;\n            const hitW = (p.w + o.w) * .32, hitH = (p.h + o.h) * .32;\n            const dx = p.x - o.x, dy = p.y - o.y;\n            const overlapX = hitW - Math.abs(dx), overlapY = hitH - Math.abs(dy);\n            if(overlapX > 0 && overlapY > 0){\n              const side = dx < 0 ? -1 : 1;\n              if(overlapX < overlapY){\n                p.x += side * (overlapX + .8);\n                clampPanelInsideCanvas(p, true);\n                p.vx = side * Math.max(1.18, Math.abs(p.vx || 0) * .82);\n              } else {\n                p.y += (dy < 0 ? -1 : 1) * (overlapY + .8);\n                clampPanelInsideCanvas(p, true);\n                p.vy = dy < 0 ? Math.max(.85, p.vy * .26) : Math.max(1.7, p.vy * .62);\n                p.vx += side * .52;\n              }\n            }\n          });\n          const ext = panelVisualExtents(p);\n          if((noScrewDrop && p.y - ext.y > H + 20) || p.y > H + 120){ p.gone=true; details.fallen++; }\n        } else if(!p.stuck && anchors.length === 1){\n          const s = anchors[0], pivot = s.anchor || screwWorld(p, s);\n          const target = Math.PI / 2 - Math.atan2(-s.ly, -s.lx);\n          const delta = normAngle((p.a || 0) - target);\n          p.hangTicks = (p.hangTicks || 0) + 1;\n          if(p.hangSettled || (p.hangTicks > 18 && Math.abs(delta) < .018 && Math.abs(p.va || 0) < .012) || (p.hangTicks > 105 && Math.abs(p.va || 0) < .04)){\n            p.a = target; p.va = 0; p.hangSettled = true;\n          } else {\n            p.va = ((p.va || 0) - delta * .018) * .88;\n            p.a += p.va;\n          }\n          const local = rotatePoint(s.lx, s.ly, p.a || 0);\n          p.x = pivot.x - local.x; p.y = pivot.y - local.y;\n        }\n      });\n      if(panels.every(p => p.gone)) { if(endless) extendEndless(); else finish(); return; }\n      maybeExtendEndless();\n      drawUI(); draw();\n      const activeAfter = panels.some(p => !p.gone && (p.falling || (!p.stuck && liveAnchors(p).length === 1 && !p.hangSettled)));\n      if(!activeAfter) save();\n    }\n    function screwPhysicsActive(){\n      return panels.some(p => !p.gone && (p.falling || (!p.stuck && liveAnchors(p).length === 1 && !p.hangSettled)));\n    }\n    function scheduleScrewStep(){\n      if(screwTimer || over || gamePaused || !save.isActive() || !screwPhysicsActive()) return;\n      screwTimer = setTimeout(() => {\n        screwTimer = null;\n        step();\n        scheduleScrewStep();\n      }, 33);\n    }\n    save.setLifecycle?.({\n      pause(){ if(screwTimer){ clearTimeout(screwTimer); screwTimer=null; } },\n      resume(){ scheduleScrewStep(); }\n    });\n    scheduleScrewStep();\n    function progressPct(){ return Math.round(panels.filter(p=>p.gone).length / panels.length * 100); }\n    function drawUI(){\n      const pct = progressPct();\n      details.progress = pct;\n      if(!endless && pct >= 50 && !seen.progress50){ seen.progress50 = 1; speak('screw','progress_50'); }\n      if(!endless && pct >= 80 && !seen.progress80){ seen.progress80 = 1; speak('screw','progress_80'); }\n      const progressWrap = qs('.wb-screw-progress', box);\n      if(progressWrap) progressWrap.classList.toggle('wb-endless-counter', endless);\n      qs('#wb-screw-progress-fill', box).style.width = endless ? '0%' : (pct + '%');\n      qs('#wb-screw-progress-text', box).textContent = endless ? ('收纳盒子 ' + (details.matches || 0) + ' 个') : ('进度 ' + pct + '%');\n      patchElementHTML(qs('#wb-screw-boxes', box), boxes.map((b,i) => {\n        const col = colorById(b.color);\n        return '<div class=\"wb-screw-box'+(i===0?' active':'')+'\" style=\"--c:'+col.hex+'\">' + [0,1,2].map(n => '<span class=\"wb-screw-box-hole\">' + (n < b.fill ? '<i style=\"background:'+col.hex+'\"></i>' : '') + '</span>').join('') + '</div>';\n      }).join(''));\n      patchElementHTML(qs('#wb-screw-tray', box), Array.from({length:5},(_,i)=>'<div class=\"wb-screw-slot\">' + (tray[i] ? '<span style=\"background:'+colorById(tray[i]).hex+'\"></span>' : '') + '</div>').join(''));\n      const addBtn = qs('#wb-screw-addbox', box), left = Math.max(0, 3 - addBoxUses);\n      if(addBtn){\n        addBtn.disabled = left <= 0 || boxes.length >= 6 || boxIndex >= boxQueue.length;\n        addBtn.classList.toggle('disabled', addBtn.disabled);\n      }\n      const leftEl = qs('#wb-screw-addbox-left', box);\n      if(leftEl) leftEl.textContent = left;\n    }\n    const addBoxBtn = qs('#wb-screw-addbox', box);\n    if(addBoxBtn) addBoxBtn.onclick = () => {\n      if(gamePaused || over || addBoxUses >= 3 || maxBoxes >= 6) return;\n      maxBoxes++;\n      addBoxUses++;\n      details.addBoxUses = addBoxUses;\n      speak('screw','add_box');\n      refillBoxes();\n      drainTray();\n      drawUI(); save();\n    };\n    function drawPanel(p){\n      ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a || 0); ctx.fillStyle=p.color; ctx.strokeStyle='rgba(255,255,255,.96)'; ctx.lineWidth=7; ctx.lineJoin='round'; ctx.lineCap='round';\n      if(p.shape==='tri'){ ctx.beginPath(); ctx.moveTo(0,-p.h/2); ctx.lineTo(p.w/2,p.h/2); ctx.lineTo(-p.w/2,p.h/2); ctx.closePath(); ctx.fill(); ctx.stroke(); }\n      else if(p.shape==='l'){ ctx.beginPath(); ctx.moveTo(-p.w/2,-p.h/2); ctx.lineTo(-p.w*.08,-p.h/2); ctx.lineTo(-p.w*.08,p.h*.08); ctx.lineTo(p.w/2,p.h*.08); ctx.lineTo(p.w/2,p.h/2); ctx.lineTo(-p.w/2,p.h/2); ctx.closePath(); ctx.fill(); ctx.stroke(); }\n      else if(p.shape==='capsule'){ ctx.beginPath(); ctx.roundRect(-p.w/2,-p.h/2,p.w,p.h,p.h/2); ctx.fill(); ctx.stroke(); }\n      else if(p.shape==='square'){ ctx.beginPath(); ctx.roundRect(-p.w/2,-p.h/2,p.w,p.h,10); ctx.fill(); ctx.stroke(); }\n      else if(p.shape==='diamond'){ ctx.beginPath(); ctx.moveTo(0,-p.h/2); ctx.lineTo(p.w/2,0); ctx.lineTo(0,p.h/2); ctx.lineTo(-p.w/2,0); ctx.closePath(); ctx.fill(); ctx.stroke(); }\n      else if(p.shape==='wing'){ ctx.beginPath(); ctx.moveTo(-p.w/2,p.h*.2); ctx.bezierCurveTo(-p.w*.42,-p.h*.5,-p.w*.1,-p.h*.18,0,-p.h*.1); ctx.bezierCurveTo(p.w*.18,-p.h*.48,p.w*.5,-p.h*.28,p.w/2,p.h*.14); ctx.bezierCurveTo(p.w*.18,p.h*.34,-p.w*.18,p.h*.36,-p.w/2,p.h*.2); ctx.closePath(); ctx.fill(); ctx.stroke(); }\n      else if(p.shape==='crescent'){ ctx.beginPath(); ctx.arc(0,0,p.w/2,.18*Math.PI,1.82*Math.PI); ctx.bezierCurveTo(p.w*.04,p.h*.12,p.w*.05,-p.h*.18,p.w*.38,-p.h*.31); ctx.bezierCurveTo(p.w*.08,-p.h*.02,p.w*.08,p.h*.14,p.w*.36,p.h*.32); ctx.closePath(); ctx.fill(); ctx.stroke(); }\n      else if(p.shape==='ring'){ ctx.beginPath(); ctx.arc(0,0,p.w/2,0,Math.PI*2); ctx.arc(0,0,p.w/4,0,Math.PI*2,true); ctx.fill('evenodd'); ctx.beginPath(); ctx.arc(0,0,p.w/2,0,Math.PI*2); ctx.stroke(); }\n      else if(p.shape==='heart'){ ctx.beginPath(); ctx.moveTo(0,p.h*.35); ctx.bezierCurveTo(-p.w*.52,0,-p.w*.36,-p.h*.46,0,-p.h*.18); ctx.bezierCurveTo(p.w*.36,-p.h*.46,p.w*.52,0,0,p.h*.35); ctx.fill(); ctx.stroke(); }\n      else if(p.shape==='flower'){\n        for(let i=0;i<6;i++){ ctx.save(); ctx.rotate(i * Math.PI / 3); ctx.beginPath(); ctx.ellipse(0,-p.h*.22,p.w*.16,p.h*.28,0,0,Math.PI*2); ctx.stroke(); ctx.restore(); }\n        for(let i=0;i<6;i++){ ctx.save(); ctx.rotate(i * Math.PI / 3); ctx.beginPath(); ctx.ellipse(0,-p.h*.22,p.w*.16,p.h*.28,0,0,Math.PI*2); ctx.fill(); ctx.restore(); }\n        ctx.beginPath(); ctx.arc(0,0,p.w*.18,0,Math.PI*2); ctx.fill();\n      }\n      else { ctx.beginPath(); ctx.roundRect(-p.w/2,-p.h/2,p.w,p.h,12); ctx.fill(); ctx.stroke(); }\n      ctx.restore();\n    }\n    function drawScrew(pt, colorId, reachable){\n      const col=colorById(colorId).hex;\n      ctx.save();\n      ctx.globalAlpha = reachable ? 1 : .52;\n      ctx.fillStyle=col; ctx.strokeStyle=reachable ? 'rgba(20,20,20,.55)' : 'rgba(20,20,20,.34)'; ctx.lineWidth=2;\n      ctx.beginPath(); ctx.arc(pt.x,pt.y,reachable ? 13 : 11,0,Math.PI*2); ctx.fill(); ctx.stroke();\n      const g=ctx.createRadialGradient(pt.x-4,pt.y-5,2,pt.x,pt.y,14);\n      g.addColorStop(0,'rgba(255,255,255,.75)'); g.addColorStop(1,'rgba(0,0,0,.12)');\n      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(pt.x,pt.y,reachable ? 12 : 10,0,Math.PI*2); ctx.fill();\n      ctx.strokeStyle='rgba(255,255,255,.82)'; ctx.lineWidth=2;\n      ctx.beginPath();\n      if(colorIndex(colorId) % 2){ ctx.moveTo(pt.x-6,pt.y); ctx.lineTo(pt.x+6,pt.y); }\n      else { ctx.moveTo(pt.x-5,pt.y); ctx.lineTo(pt.x+5,pt.y); ctx.moveTo(pt.x,pt.y-5); ctx.lineTo(pt.x,pt.y+5); }\n      ctx.stroke();\n      if(reachable){ ctx.strokeStyle='rgba(255,255,255,.45)'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(pt.x,pt.y,15,0,Math.PI*2); ctx.stroke(); }\n      ctx.restore();\n    }\n    function draw(){\n      const bg=ctx.createLinearGradient(0,0,0,H); bg.addColorStop(0,'#c9ebff'); bg.addColorStop(.55,'#a9d7f5'); bg.addColorStop(1,'#bfe4ff'); ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);\n      ctx.save();\n      ctx.globalAlpha=.18; ctx.fillStyle='#ffffff';\n      ctx.beginPath(); ctx.moveTo(220,20); ctx.lineTo(380,90); ctx.lineTo(292,150); ctx.closePath(); ctx.fill();\n      ctx.beginPath(); ctx.moveTo(110,270); ctx.lineTo(230,330); ctx.lineTo(120,380); ctx.closePath(); ctx.fill();\n      ctx.restore();\n      const activePanels = panels.filter(p=>!p.gone).sort((a,b)=>a.z-b.z);\n      activePanels.forEach(p => {\n        drawPanel(p);\n        (p.screws || []).filter(s=>!s.gone).forEach(s => drawScrew(screwWorld(p, s), s.color, isScrewReachable(p, s)));\n      });\n      activePanels.forEach(p => {\n        (p.screws || []).filter(s=>!s.gone && isScrewReachable(p, s)).forEach(s => drawScrew(screwWorld(p, s), s.color, true));\n      });\n    }\n  }\nwindow.__origScrew = startScrew;\n})();\n(function(){\n  var st = null; try { st = JSON.parse(localStorage.getItem('wb_screw_state') || 'null'); } catch(e) { st = null; }\n  window.__origScrew(st && st.panels && st.boxQueue ? st : undefined);\n\n  /* 把原版挤在一行里的“收纳盒子 / 等待区 / 增加盒子”拆成上下两行 */\n  (function(){\n    var top = document.querySelector('.wb-screw-top');\n    var boxes = document.querySelector('#wb-screw-boxes');\n    var prog = document.querySelector('.wb-screw-progress');\n    var tray = document.querySelector('#wb-screw-tray');\n    var add = document.querySelector('#wb-screw-addbox');\n    if (!top || !boxes || !prog || !tray || !add) return;\n    var row1 = document.createElement('div'); row1.className = 'wb-row wb-row-1';\n    var row2 = document.createElement('div'); row2.className = 'wb-row wb-row-2';\n    var label = document.createElement('div'); label.className = 'wb-row-label'; label.textContent = '等待区';\n    top.innerHTML = '';\n    row1.appendChild(boxes);\n    row1.appendChild(add);\n    row2.appendChild(label);\n    row2.appendChild(tray);\n    row2.appendChild(prog);\n    top.appendChild(row1);\n    top.appendChild(row2);\n  })();\n\n})();\n</script></body></html>";
+
+    /* 拧螺丝：画布、出题、判定、配色全部直接跑原版仓库（gloria-yin/USER_HOUSE）
+       的 startScrew，用一次性 iframe 隔离，样式不会被本站污染，也不会污染别人 */
     function createGameScrew(view) {
         view.innerHTML = `
             <div class="mgc-game mgc-screw">
-                <div class="mgc-bar">
-                    <div class="mgc-stat"><span>已拧</span><b data-role="lv">0</b></div>
-                    <div class="mgc-stat"><span>收纳</span><b data-role="left">0</b></div>
-                    <div class="mgc-grow"></div>
-                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="addbox">增加盒子 <b data-role="addleft">0</b></button>
-                    <button type="button" class="mgc-btn mgc-btn-sm" data-role="new">⟳ 重玩</button>
-                </div>
-                <div class="mgc-screw-boxes" data-role="boxes"></div>
-                <div class="mgc-screw-tray" data-role="tray"></div>
-                <div class="mgc-screw-stage" data-role="stage">
-                    <canvas data-role="canvas"></canvas>
-                    <div class="mgc-msg" data-role="msg"></div>
-                </div>
+                <div class="mgc-screw-frame" data-role="frame"></div>
             </div>`;
 
-        /* 逻辑坐标与原版一致：420×560，画布按容器等比缩放 */
-        const W = 420;
-        const H = 560;
-        const STEP_MS = 33;
+        const frame = view.querySelector('[data-role="frame"]');
+        let iframe = null;
 
-        const canvas = view.querySelector('[data-role="canvas"]');
-        const ctx = canvas.getContext('2d');
-        const stageEl = view.querySelector('[data-role="stage"]');
-        const boxesEl = view.querySelector('[data-role="boxes"]');
-        const trayEl = view.querySelector('[data-role="tray"]');
-        const lvEl = view.querySelector('[data-role="lv"]');
-        const statEl = view.querySelector('[data-role="left"]');
-        const addBtn = view.querySelector('[data-role="addbox"]');
-        const addLeftEl = view.querySelector('[data-role="addleft"]');
-        const newBtn = view.querySelector('[data-role="new"]');
-
-        const COL = SCREW_COLORS;
-        const TINTS = SCREW_TINTS;
-        const SHAPES = ['capsule', 'capsule', 'l', 'tri', 'circle', 'crescent', 'heart', 'flower', 'square', 'wing', 'diamond'];
-        const TWO_SCREW_SHAPES = ['flower', 'star', 'heart'];
-
-        let panels = [];
-        let boxes = [];
-        let boxQueue = [];
-        let boxIndex = 0;
-        let maxBoxes = 3;
-        let addBoxUses = 0;
-        let tray = [];
-        let over = false;
-        let removed = 0;
-        let packed = 0;
-        let layerNo = 1;
-        let palette = null;
-        let scale = 1;
-        let rafId = 0;
-        let lastTs = 0;
-        let acc = 0;
-
-        const rnd = (a, b) => a + Math.random() * (b - a);
-        const pickOne = (arr) => arr[randInt(arr.length)];
-        const shuffleArr = (arr) => {
-            const out = arr.slice();
-            for (let i = out.length - 1; i > 0; i -= 1) {
-                const j = randInt(i + 1);
-                const t = out[i];
-                out[i] = out[j];
-                out[j] = t;
-            }
-            return out;
-        };
-        const shuffleColors = () => shuffleArr(COL.map((_, i) => i));
-
-        /* ---------------------------------------------- 几何 */
-
-        function rotatePoint(x, y, a) {
-            const ca = Math.cos(a || 0);
-            const sa = Math.sin(a || 0);
-            return { x: x * ca - y * sa, y: x * sa + y * ca };
-        }
-        function localToWorld(p, lx, ly) {
-            const r = rotatePoint(lx, ly, p.a || 0);
-            return { x: p.x + r.x, y: p.y + r.y };
-        }
-        function worldToLocal(p, x, y) {
-            return rotatePoint(x - p.x, y - p.y, -(p.a || 0));
-        }
-        function normAngle(a) {
-            let v = a;
-            while (v > Math.PI) v -= Math.PI * 2;
-            while (v < -Math.PI) v += Math.PI * 2;
-            return v;
-        }
-        function panelVisualExtents(p) {
-            const ca = Math.abs(Math.cos(p.a || 0));
-            const sa = Math.abs(Math.sin(p.a || 0));
-            return {
-                x: Math.min(W / 2 - 14, ca * (p.w || 0) / 2 + sa * (p.h || 0) / 2 + 14),
-                y: Math.min(H / 2 - 14, sa * (p.w || 0) / 2 + ca * (p.h || 0) / 2 + 14),
-            };
-        }
-        function clampPanelInsideCanvas(p, allowBottomExit) {
-            const e = panelVisualExtents(p);
-            p.x = Math.max(e.x, Math.min(W - e.x, p.x));
-            p.y = allowBottomExit ? Math.max(e.y, p.y) : Math.max(e.y, Math.min(H - e.y, p.y));
-        }
-
-        /* 形状内判定：与原版一致，按形状名算，而不是拿重叠率猜 */
-        function panelContains(p, x, y) {
-            const q = worldToLocal(p, x, y);
-            const lx = q.x;
-            const ly = q.y;
-            const w = p.w;
-            const h = p.h;
-            if (p.shape === 'circle') return lx * lx + ly * ly <= (w * 0.5) * (w * 0.5);
-            if (p.shape === 'capsule') return (Math.abs(lx) <= w / 2 - h / 2 && Math.abs(ly) <= h / 2) || Math.hypot(Math.abs(lx) - (w / 2 - h / 2), ly) <= h / 2;
-            if (p.shape === 'square') return Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2;
-            if (p.shape === 'diamond') return Math.abs(lx) / (w / 2) + Math.abs(ly) / (h / 2) <= 1;
-            if (p.shape === 'wing') return Math.abs(lx) <= w / 2 && Math.abs(ly) <= h * 0.34 && ly > -h * 0.44 + Math.abs(lx) * 0.18;
-            if (p.shape === 'crescent') { const d = Math.hypot(lx, ly); return d <= w * 0.5 && d >= w * 0.22 && !(lx > w * 0.1 && ly < h * 0.22 && ly > -h * 0.28); }
-            if (p.shape === 'ring') { const d = lx * lx + ly * ly; return d <= (w * 0.5) * (w * 0.5) && d >= (w * 0.23) * (w * 0.23); }
-            if (p.shape === 'tri') {
-                const x1 = 0, y1 = -h / 2, x2 = w / 2, y2 = h / 2, x3 = -w / 2, y3 = h / 2;
-                const d = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
-                const a1 = ((y2 - y3) * (lx - x3) + (x3 - x2) * (ly - y3)) / d;
-                const b1 = ((y3 - y1) * (lx - x3) + (x1 - x3) * (ly - y3)) / d;
-                const g1 = 1 - a1 - b1;
-                return a1 >= 0 && b1 >= 0 && g1 >= 0;
-            }
-            if (p.shape === 'l') return (lx >= -w / 2 && lx <= -w * 0.08 && ly >= -h / 2 && ly <= h / 2) || (lx >= -w / 2 && lx <= w / 2 && ly >= h * 0.08 && ly <= h / 2);
-            if (p.shape === 'heart') {
-                const nx = lx / (w * 0.46);
-                const ny = (ly + h * 0.05) / (h * 0.48);
-                return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * Math.pow(ny, 3) <= 0.35 && ly <= h * 0.38;
-            }
-            if (p.shape === 'flower') {
-                if (lx * lx + ly * ly <= (w * 0.2) * (w * 0.2)) return true;
-                for (let i = 0; i < 6; i += 1) {
-                    const r = rotatePoint(lx, ly, -i * Math.PI / 3);
-                    const dx = r.x;
-                    const dy = r.y + h * 0.3;
-                    if ((dx * dx) / (w * 0.17 * w * 0.17) + (dy * dy) / (h * 0.3 * h * 0.3) <= 1) return true;
-                }
-                return false;
-            }
-            return Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2;
-        }
-
-        /* 螺丝孔位：照原版的 makeLocalHoles / localHoleInside / fitHoleCount */
-        function makeLocalHoles(shape, w, h) {
-            if (shape === 'capsule') return [[-w * 0.32, -h * 0.2], [w * 0.32, -h * 0.18], [rnd(-w * 0.08, w * 0.08), h * 0.2]];
-            if (shape === 'square') return [[-w * 0.26, -h * 0.25], [w * 0.28, -h * 0.25], [rnd(-w * 0.14, w * 0.14), h * 0.26]];
-            if (shape === 'wing') return [[-w * 0.28, -h * 0.2], [w * 0.28, -h * 0.12], [rnd(-w * 0.08, w * 0.1), h * 0.2]];
-            if (shape === 'diamond') return [[0, -h * 0.28], [-w * 0.26, h * 0.08], [w * 0.25, h * 0.1]];
-            if (shape === 'crescent') return [[-w * 0.24, -h * 0.18], [w * 0.18, -h * 0.03], [-w * 0.12, h * 0.24]];
-            if (shape === 'ring') return [[-w * 0.28, -h * 0.16], [w * 0.3, -h * 0.18], [w * 0.02, h * 0.34]];
-            if (shape === 'tri') return [[0, -h * 0.24], [-w * 0.24, h * 0.18], [w * 0.25, h * 0.2]];
-            if (shape === 'l') return [[-w * 0.28, -h * 0.2], [-w * 0.27, h * 0.28], [w * 0.2, h * 0.25]];
-            if (shape === 'heart') return [[-w * 0.22, -h * 0.12], [w * 0.22, -h * 0.12], [0, h * 0.24]];
-            if (shape === 'flower') return [[0, -h * 0.28], [-w * 0.25, h * 0.16], [w * 0.25, h * 0.16]];
-            if (shape === 'circle') return [[-w * 0.22, -h * 0.2], [w * 0.22, -h * 0.16], [0, h * 0.26]];
-            return [[-w * 0.32, -h * 0.18], [w * 0.3, -h * 0.16], [rnd(-w * 0.14, w * 0.16), h * 0.2]];
-        }
-        function localHoleInside(shape, lx, ly, w, h) {
-            const fake = { shape, w, h, x: 0, y: 0, a: 0 };
-            if (shape === 'circle') return lx * lx + ly * ly <= (w * 0.42) * (w * 0.42);
-            if (shape === 'capsule') return (Math.abs(lx) <= w / 2 - h / 2 && Math.abs(ly) <= h * 0.38) || Math.hypot(Math.abs(lx) - (w / 2 - h / 2), ly) <= h * 0.38;
-            if (shape === 'square') return Math.abs(lx) <= w * 0.42 && Math.abs(ly) <= h * 0.42;
-            if (shape === 'diamond') return Math.abs(lx) / (w * 0.43) + Math.abs(ly) / (h * 0.43) <= 1;
-            if (shape === 'wing') return Math.abs(lx) <= w * 0.42 && Math.abs(ly) <= h * 0.28 && ly > -h * 0.36 + Math.abs(lx) * 0.18;
-            if (shape === 'crescent') { const d = Math.hypot(lx, ly); return d <= w * 0.42 && d >= w * 0.27 && !(lx > w * 0.08 && ly < h * 0.18 && ly > -h * 0.24); }
-            if (shape === 'ring') { const d = lx * lx + ly * ly; return d <= (w * 0.42) * (w * 0.42) && d >= (w * 0.29) * (w * 0.29); }
-            if (shape === 'tri') {
-                const x1 = 0, y1 = -h * 0.42, x2 = w * 0.42, y2 = h * 0.42, x3 = -w * 0.42, y3 = h * 0.42;
-                const d = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
-                const a1 = ((y2 - y3) * (lx - x3) + (x3 - x2) * (ly - y3)) / d;
-                const b1 = ((y3 - y1) * (lx - x3) + (x1 - x3) * (ly - y3)) / d;
-                const g1 = 1 - a1 - b1;
-                return a1 >= 0.05 && b1 >= 0.05 && g1 >= 0.05;
-            }
-            if (shape === 'l') return (lx >= -w * 0.42 && lx <= -w * 0.12 && ly >= -h * 0.42 && ly <= h * 0.42) || (lx >= -w * 0.42 && lx <= w * 0.42 && ly >= h * 0.12 && ly <= h * 0.42);
-            if (shape === 'heart') {
-                const nx = lx / (w * 0.42);
-                const ny = (ly + h * 0.05) / (h * 0.43);
-                return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * Math.pow(ny, 3) <= 0.16 && ly <= h * 0.32;
-            }
-            if (shape === 'flower') {
-                if (lx * lx + ly * ly <= (w * 0.17) * (w * 0.17)) return true;
-                for (let i = 0; i < 6; i += 1) {
-                    const r = rotatePoint(lx, ly, -i * Math.PI / 3);
-                    const dx = r.x;
-                    const dy = r.y + h * 0.22;
-                    if ((dx * dx) / (w * 0.13 * w * 0.13) + (dy * dy) / (h * 0.23 * h * 0.23) <= 1) return true;
-                }
-                return false;
-            }
-            if (fake) return Math.abs(lx) <= w * 0.42 && Math.abs(ly) <= h * 0.42;
-            return true;
-        }
-        function fitHoleCount(shape, holes, count, w, h) {
-            const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-            const minTarget = Math.max(42, Math.min(w, h) * 0.34);
-            const candidates = holes.filter((pt) => localHoleInside(shape, pt[0], pt[1], w, h));
-            for (let i = 0; i < 36; i += 1) {
-                const a = i / 36 * Math.PI * 2 + rnd(-0.18, 0.18);
-                const pt = [Math.cos(a) * w * rnd(0.18, 0.36), Math.sin(a) * h * rnd(0.18, 0.36)];
-                if (localHoleInside(shape, pt[0], pt[1], w, h)) candidates.push(pt);
-            }
-            for (let i = 0; i < 80 && candidates.length < count; i += 1) {
-                const pt = [rnd(-w * 0.4, w * 0.4), rnd(-h * 0.4, h * 0.4)];
-                if (localHoleInside(shape, pt[0], pt[1], w, h)) candidates.push(pt);
-            }
-            if (!candidates.length) candidates.push([0, 0]);
-            let best = candidates[0] || [0, 0];
-            candidates.forEach((pt) => { if (Math.hypot(pt[0], pt[1]) > Math.hypot(best[0], best[1])) best = pt; });
-            const out = [best];
-            while (out.length < count && candidates.length) {
-                let chosen = null;
-                let chosenScore = -1;
-                candidates.forEach((pt) => {
-                    if (out.some((existing) => existing === pt)) return;
-                    const nearest = Math.min(...out.map((existing) => dist(existing, pt)));
-                    const edgeBonus = Math.hypot(pt[0] / Math.max(1, w), pt[1] / Math.max(1, h)) * 18;
-                    const score = nearest + edgeBonus;
-                    if (nearest >= minTarget * 0.82 && score > chosenScore) { chosen = pt; chosenScore = score; }
-                });
-                if (!chosen) {
-                    candidates.forEach((pt) => {
-                        if (out.some((existing) => existing === pt)) return;
-                        const nearest = Math.min(...out.map((existing) => dist(existing, pt)));
-                        if (nearest > chosenScore) { chosen = pt; chosenScore = nearest; }
-                    });
-                }
-                if (!chosen) break;
-                out.push(chosen);
-            }
-            return out.slice(0, count);
-        }
-
-        /* ---------------------------------------------- 出题（照原版 makeLevel） */
-
-        function makeLevel() {
-            const panelCount = 28 + Math.floor(Math.random() * 5);
-            const layout = randInt(4);
-            const list = [];
-            function template(i) {
-                const col = i % 5;
-                const row = Math.floor(i / 5) % 7;
-                const ring = i / panelCount * Math.PI * 2;
-                if (layout === 0) return { x: 38 + col * 86 + rnd(-18, 18), y: 46 + row * 118 + rnd(-20, 20), a: (i % 2 ? 0.58 : -0.58) + rnd(-0.28, 0.28), shape: i % 6 === 0 ? 'l' : (i % 4 === 0 ? 'circle' : pickOne(SHAPES)) };
-                if (layout === 1) return { x: 36 + (i % 6) * 70 + rnd(-18, 18), y: 52 + Math.floor(i / 6) * 124 + (i % 2 ? 24 : -8) + rnd(-16, 16), a: (i % 2 ? 1 : -1) * rnd(0.16, 0.62), shape: i % 4 === 0 ? 'wing' : (i % 5 === 0 ? 'capsule' : pickOne(SHAPES)) };
-                if (layout === 2) {
-                    const slots = [[52, 58], [210, 54], [366, 62], [56, 190], [188, 174], [342, 188], [68, 324], [214, 316], [360, 328], [52, 462], [204, 456], [366, 464]];
-                    const s = slots[i % slots.length];
-                    return { x: s[0] + rnd(-24, 24), y: s[1] + rnd(-20, 20) + Math.floor(i / slots.length) * 20, a: (i % 2 ? 0.82 : -0.82) + rnd(-0.22, 0.22), shape: i % 6 === 0 ? 'l' : (i % 3 === 0 ? 'square' : pickOne(SHAPES)) };
-                }
-                return { x: 210 + Math.cos(ring) * (116 + (i % 4) * 28) + rnd(-14, 14), y: 268 + Math.sin(ring) * (176 + (i % 3) * 28) + rnd(-14, 14), a: ring + rnd(-0.42, 0.42), shape: i % 7 === 0 ? 'heart' : pickOne(SHAPES) };
-            }
-            const templates = Array.from({ length: panelCount }, (_, i) => template(i));
-            const counts = templates.map((t) => (TWO_SCREW_SHAPES.indexOf(t.shape) >= 0 ? 2 : 2 + randInt(3)));
-            let total = counts.reduce((sum, n) => sum + n, 0);
-            let guard = 0;
-            while (total % 3 && guard < 120) {
-                guard += 1;
-                if (total % 3 === 1) {
-                    const idx = counts.findIndex((n, i) => n > 2 && TWO_SCREW_SHAPES.indexOf(templates[i].shape) < 0);
-                    if (idx >= 0) { counts[idx] -= 1; total -= 1; } else {
-                        const addIdx = counts.findIndex((n, i) => n < 4 && TWO_SCREW_SHAPES.indexOf(templates[i].shape) < 0);
-                        if (addIdx >= 0) { counts[addIdx] += 1; total += 1; } else break;
-                    }
-                } else {
-                    const idx = counts.findIndex((n, i) => n < 4 && TWO_SCREW_SHAPES.indexOf(templates[i].shape) < 0);
-                    if (idx >= 0) { counts[idx] += 1; total += 1; } else {
-                        const dropIdx = counts.findIndex((n, i) => n > 2 && TWO_SCREW_SHAPES.indexOf(templates[i].shape) < 0);
-                        if (dropIdx >= 0) { counts[dropIdx] -= 1; total -= 1; } else break;
-                    }
-                }
-            }
-            const boxCount = Math.max(3, total / 3);
-            const topColors = [];
-            for (let i = 0; i < boxCount; i += 3) {
-                const batch = shuffleColors().slice(0, Math.min(3, boxCount - i));
-                topColors.push.apply(topColors, batch);
-            }
-            const queue = topColors.slice();
-            const screwColors = shuffleArr(topColors.reduce((acc2, c) => acc2.concat([c, c, c]), []));
-            let offset = 0;
-            for (let i = 0; i < panelCount; i += 1) {
-                const count = counts[i];
-                const slice = screwColors.slice(offset, offset + count);
-                if (count >= 3 && slice.every((c) => c === slice[0])) {
-                    const swapAt = screwColors.findIndex((c, idx) => idx >= offset + count && c !== slice[0]);
-                    if (swapAt >= 0) {
-                        const tmp = screwColors[offset + count - 1];
-                        screwColors[offset + count - 1] = screwColors[swapAt];
-                        screwColors[swapAt] = tmp;
-                    }
-                }
-                offset += count;
-            }
-            let cursor = 0;
-            for (let i = 0; i < panelCount; i += 1) {
-                const t = templates[i];
-                const shape = t.shape;
-                const w = shape === 'capsule' ? rnd(150, 222) : shape === 'l' ? rnd(132, 174) : shape === 'square' ? rnd(108, 148) : shape === 'wing' ? rnd(150, 210) : rnd(104, 158);
-                const h = shape === 'capsule' ? rnd(48, 66) : shape === 'l' ? rnd(118, 160) : (shape === 'circle' || shape === 'flower' || shape === 'crescent' ? w : shape === 'wing' ? rnd(76, 112) : rnd(86, 132));
-                const a = t.a;
-                const ca = Math.abs(Math.cos(a || 0));
-                const sa = Math.abs(Math.sin(a || 0));
-                const marginX = Math.min(W / 2 - 14, ca * w / 2 + sa * h / 2 + 14);
-                const marginY = Math.min(H / 2 - 14, sa * w / 2 + ca * h / 2 + 14);
-                const x = Math.max(marginX, Math.min(W - marginX, t.x));
-                const y = Math.max(marginY, Math.min(H - marginY, t.y));
-                const count = counts[i];
-                const holes = fitHoleCount(shape, makeLocalHoles(shape, w, h), count, w, h);
-                const start = counts.slice(0, i).reduce((sum, n) => sum + n, 0);
-                list.push({
-                    id: 'L' + layerNo + 'p' + i,
-                    z: i,
-                    shape,
-                    x,
-                    y,
-                    w,
-                    h,
-                    a,
-                    tint: (i * 3 + randInt(TINTS.length)) % TINTS.length,
-                    screws: holes.map((pt, j) => ({
-                        id: 'L' + layerNo + 'p' + i + 's' + j,
-                        lx: pt[0],
-                        ly: pt[1],
-                        color: screwColors[start + j] !== undefined ? screwColors[start + j] : topColors[(i + j) % topColors.length],
-                        gone: false,
-                    })),
-                    vx: 0,
-                    vy: 0,
-                    va: 0,
-                    gone: false,
-                    falling: false,
-                    hanging: false,
-                    stuck: false,
-                });
-                cursor += count;
-            }
-            return { queue: queue.slice(0, boxCount), panels: list };
-        }
-
-        /* ---------------------------------------------- 盒子 / 托盘 */
-
-        function acceptBox(color) {
-            return boxes.find((b) => b.color === color && b.filled < 3);
-        }
-        function refillBoxes() {
-            while (boxes.length < maxBoxes && boxIndex < boxQueue.length) {
-                boxes.push({ color: boxQueue[boxIndex], filled: 0 });
-                boxIndex += 1;
-            }
-        }
-        function drainTray() {
-            let moved = true;
-            while (moved) {
-                moved = false;
-                for (let i = 0; i < tray.length; i += 1) {
-                    if (acceptBox(tray[i])) {
-                        const color = tray.splice(i, 1)[0];
-                        addToBox(color);
-                        moved = true;
-                        break;
-                    }
-                }
-            }
-        }
-        function addToBox(color) {
-            const b = acceptBox(color);
-            if (!b) return false;
-            b.filled += 1;
-            if (b.filled >= 3) {
-                const idx = boxes.indexOf(b);
-                if (idx >= 0) boxes.splice(idx, 1);
-                packed += 1;
-                refillBoxes();
-                drainTray();
-            }
-            return true;
-        }
-
-        /* ---------------------------------------------- 盘面逻辑 */
-
-        function liveAnchors(p) {
-            return p.screws.filter((s) => !s.gone);
-        }
-        function screwWorld(p, s) {
-            return s.anchor ? { x: s.anchor.x, y: s.anchor.y } : localToWorld(p, s.lx, s.ly);
-        }
-        function panelCoversScrew(panel, pt) {
-            const r = 10;
-            return [[0, 0], [-r, 0], [r, 0], [0, -r], [0, r], [-r * 0.65, -r * 0.65], [r * 0.65, -r * 0.65], [-r * 0.65, r * 0.65], [r * 0.65, r * 0.65]]
-                .some((d) => panelContains(panel, pt.x + d[0], pt.y + d[1]));
-        }
-        function isScrewReachable(p, s) {
-            if (p.gone || p.falling || s.gone) return false;
-            const pt = screwWorld(p, s);
-            return !panels.some((o) => o !== p && !o.gone && o.z > p.z && panelCoversScrew(o, pt));
-        }
-        function blockingFrontScrewForPanel(p, oldX, oldY) {
-            for (let i = 0; i < panels.length; i += 1) {
-                const o = panels[i];
-                if (o === p || o.gone || o.z <= p.z) continue;
-                for (let j = 0; j < o.screws.length; j += 1) {
-                    const s = o.screws[j];
-                    if (s.gone) continue;
-                    const pt = screwWorld(o, s);
-                    if (!panelContains(p, pt.x, pt.y)) continue;
-                    if (Number.isFinite(oldX) && Number.isFinite(oldY)) {
-                        const px = p.x;
-                        const py = p.y;
-                        p.x = oldX;
-                        p.y = oldY;
-                        const already = panelContains(p, pt.x, pt.y);
-                        p.x = px;
-                        p.y = py;
-                        if (already) continue;
-                    }
-                    return { p: o, s, pt };
-                }
-            }
-            return null;
-        }
-
-        function updatePanelState(p) {
-            if (p.gone || p.falling) return;
-            if (p.stuck) {
-                if (blockingFrontScrewForPanel(p)) { p.vx = 0; p.vy = 0; p.va = 0; p.hanging = false; return; }
-                p.stuck = false;
-            }
-            const anchors = liveAnchors(p);
-            if (!anchors.length) {
-                p.falling = true;
-                p.stuck = false;
-                p.hanging = false;
-                p.vy = Math.max(1.8, p.vy || 0);
-                p.vx = 0;
-                p.va = 0;
-            } else if (anchors.length === 1) {
-                const a = anchors[0];
-                const pt = a.anchor || screwWorld(p, a);
-                a.anchor = { x: pt.x, y: pt.y };
-                if (p.pivot !== a.id) { p.hangTicks = 0; p.hangSettled = false; }
-                p.hanging = true;
-                p.pivot = a.id;
-                p.va = p.va || ((p.x < pt.x) ? -0.015 : 0.015);
-            } else {
-                p.hanging = false;
-            }
-        }
-
-        /* 拧一颗：能进盒就进盒；托盘未满就放托盘；托盘已满再放不下才是结束 */
-        function removeScrew(hit) {
-            const color = hit.s.color;
-            const wasFull = tray.length >= SCREW_TRAY;
-            hit.s.gone = true;
-            removed += 1;
-            if (acceptBox(color)) addToBox(color);
-            else {
-                if (wasFull) { over = true; drawUI(); draw(); return; }
-                tray.push(color);
-            }
-            panels.forEach(updatePanelState);
-            drainTray();
-            drawUI();
-            draw();
-        }
-
-        function clickAt(x, y) {
-            if (over) return;
-            const hits = [];
-            panels.forEach((p) => {
-                if (p.gone) return;
-                p.screws.forEach((s) => {
-                    if (s.gone) return;
-                    hits.push({ p, s, pt: screwWorld(p, s), reachable: isScrewReachable(p, s) });
-                });
-            });
-            hits.sort((a, b) => a.p.z - b.p.z);
-            const hit = hits.slice().reverse().find((h) => h.reachable && Math.hypot(h.pt.x - x, h.pt.y - y) <= 28);
-            if (hit) removeScrew(hit);
-            else draw();
-        }
-
-        function liveScrewCount() {
-            let n = 0;
-            panels.forEach((p) => { if (!p.gone) n += liveAnchors(p).length; });
-            return n;
-        }
-        function livePanelCount() {
-            return panels.filter((p) => !p.gone).length;
-        }
-
-        function extendEndless() {
-            layerNo += 1;
-            const next = makeLevel();
-            const active = panels.filter((p) => !p.gone);
-            const zLift = next.panels.length + 1;
-            const incoming = next.panels.map((p, i) => Object.assign({}, p, { z: i }));
-            panels = incoming.concat(active.map((p) => Object.assign({}, p, { z: (Number(p.z) || 0) + zLift })));
-            boxQueue = boxQueue.concat(next.queue);
-            refillBoxes();
-            drainTray();
-            drawUI();
-            draw();
-        }
-        function maybeExtendEndless() {
-            if (over) return;
-            if (liveScrewCount() <= 24 || livePanelCount() <= 8) extendEndless();
-        }
-
-        /* ---------------------------------------------- 物理（原版 step 逐字移植） */
-
-        function step() {
-            if (over) return;
-            const activeBefore = panels.some((p) => !p.gone && (p.falling || (!p.stuck && liveAnchors(p).length === 1 && !p.hangSettled)));
-            if (!activeBefore) return;
-            panels.forEach((p) => {
-                if (p.gone) return;
-                const anchors = liveAnchors(p);
-                if (p.stuck) {
-                    if (blockingFrontScrewForPanel(p)) { p.vx = 0; p.vy = 0; p.va = 0; return; }
-                    p.stuck = false;
-                    if (!anchors.length) {
-                        p.falling = true;
-                        p.hanging = false;
-                        p.vy = Math.max(1.8, p.vy || 0);
-                        p.vx = 0;
-                        p.va = 0;
-                    }
-                }
-                if (p.falling) {
-                    const oldX = p.x;
-                    const oldY = p.y;
-                    const noScrewDrop = anchors.length === 0;
-                    p.vy = Math.min(noScrewDrop ? 15 : 11.5, (p.vy || 0) + (noScrewDrop ? 0.72 : 0.48));
-                    p.vx = noScrewDrop ? 0 : (p.vx || 0) * 0.992;
-                    p.y += p.vy;
-                    p.x += p.vx || 0;
-                    clampPanelInsideCanvas(p, true);
-                    const blocker = blockingFrontScrewForPanel(p, oldX, oldY);
-                    if (blocker) {
-                        p.x = oldX;
-                        p.y = oldY;
-                        p.vx = 0;
-                        p.vy = 0;
-                        p.va = 0;
-                        p.falling = false;
-                        p.hanging = false;
-                        p.stuck = true;
-                        return;
-                    }
-                    if (!noScrewDrop) panels.forEach((o) => {
-                        if (o === p || o.gone || o.falling) return;
-                        const hitW = (p.w + o.w) * 0.32;
-                        const hitH = (p.h + o.h) * 0.32;
-                        const dx = p.x - o.x;
-                        const dy = p.y - o.y;
-                        const overlapX = hitW - Math.abs(dx);
-                        const overlapY = hitH - Math.abs(dy);
-                        if (overlapX > 0 && overlapY > 0) {
-                            const side = dx < 0 ? -1 : 1;
-                            if (overlapX < overlapY) {
-                                p.x += side * (overlapX + 0.8);
-                                clampPanelInsideCanvas(p, true);
-                                p.vx = side * Math.max(1.18, Math.abs(p.vx || 0) * 0.82);
-                            } else {
-                                p.y += (dy < 0 ? -1 : 1) * (overlapY + 0.8);
-                                clampPanelInsideCanvas(p, true);
-                                p.vy = dy < 0 ? Math.max(0.85, p.vy * 0.26) : Math.max(1.7, p.vy * 0.62);
-                                p.vx += side * 0.52;
-                            }
-                        }
-                    });
-                    const ext = panelVisualExtents(p);
-                    if ((noScrewDrop && p.y - ext.y > H + 20) || p.y > H + 120) { p.gone = true; }
-                } else if (!p.stuck && anchors.length === 1) {
-                    /* 只剩一颗螺丝：绕它转，重力把质心拉到螺丝正下方，走最近的转向，落定就锁住 */
-                    const s = anchors[0];
-                    const pt = screwWorld(p, s);
-                    const target = Math.PI / 2 - Math.atan2(-s.ly, -s.lx);
-                    const delta = normAngle((p.a || 0) - target);
-                    p.hangTicks = (p.hangTicks || 0) + 1;
-                    if (p.hangSettled || (p.hangTicks > 18 && Math.abs(delta) < 0.018 && Math.abs(p.va || 0) < 0.012) || (p.hangTicks > 105 && Math.abs(p.va || 0) < 0.04)) {
-                        p.a = target;
-                        p.va = 0;
-                        p.hangSettled = true;
-                    } else {
-                        p.va = ((p.va || 0) - delta * 0.018) * 0.88;
-                        p.a += p.va;
-                    }
-                    const local = rotatePoint(s.lx, s.ly, p.a || 0);
-                    p.x = pt.x - local.x;
-                    p.y = pt.y - local.y;
-                }
-            });
-            if (panels.every((p) => p.gone)) { extendEndless(); return; }
-            maybeExtendEndless();
-            drawUI();
-            draw();
-        }
-
-        /* ---------------------------------------------- 绘制 */
-
-        function roundRectPath(c2, x, y, w, h, r) {
-            const rr = Math.min(r, w / 2, h / 2);
-            c2.beginPath();
-            c2.moveTo(x + rr, y);
-            c2.arcTo(x + w, y, x + w, y + h, rr);
-            c2.arcTo(x + w, y + h, x, y + h, rr);
-            c2.arcTo(x, y + h, x, y, rr);
-            c2.arcTo(x, y, x + w, y, rr);
-            c2.closePath();
-        }
-
-        function drawPanel(p) {
-            ctx.save();
-            ctx.translate(p.x, p.y);
-            ctx.rotate(p.a || 0);
-            ctx.fillStyle = TINTS[p.tint % TINTS.length];
-            ctx.strokeStyle = 'rgba(255,255,255,.96)';
-            ctx.lineWidth = 7;
-            ctx.lineJoin = 'round';
-            ctx.lineCap = 'round';
-            if (p.shape === 'tri') {
-                ctx.beginPath();
-                ctx.moveTo(0, -p.h / 2);
-                ctx.lineTo(p.w / 2, p.h / 2);
-                ctx.lineTo(-p.w / 2, p.h / 2);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-            } else if (p.shape === 'l') {
-                ctx.beginPath();
-                ctx.moveTo(-p.w / 2, -p.h / 2);
-                ctx.lineTo(-p.w * 0.08, -p.h / 2);
-                ctx.lineTo(-p.w * 0.08, p.h * 0.08);
-                ctx.lineTo(p.w / 2, p.h * 0.08);
-                ctx.lineTo(p.w / 2, p.h / 2);
-                ctx.lineTo(-p.w / 2, p.h / 2);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-            } else if (p.shape === 'capsule') {
-                roundRectPath(ctx, -p.w / 2, -p.h / 2, p.w, p.h, p.h / 2);
-                ctx.fill();
-                ctx.stroke();
-            } else if (p.shape === 'square') {
-                roundRectPath(ctx, -p.w / 2, -p.h / 2, p.w, p.h, 10);
-                ctx.fill();
-                ctx.stroke();
-            } else if (p.shape === 'diamond') {
-                ctx.beginPath();
-                ctx.moveTo(0, -p.h / 2);
-                ctx.lineTo(p.w / 2, 0);
-                ctx.lineTo(0, p.h / 2);
-                ctx.lineTo(-p.w / 2, 0);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-            } else if (p.shape === 'wing') {
-                ctx.beginPath();
-                ctx.moveTo(-p.w / 2, p.h * 0.2);
-                ctx.bezierCurveTo(-p.w * 0.42, -p.h * 0.5, -p.w * 0.1, -p.h * 0.18, 0, -p.h * 0.1);
-                ctx.bezierCurveTo(p.w * 0.18, -p.h * 0.48, p.w * 0.5, -p.h * 0.28, p.w / 2, p.h * 0.14);
-                ctx.bezierCurveTo(p.w * 0.18, p.h * 0.34, -p.w * 0.18, p.h * 0.36, -p.w / 2, p.h * 0.2);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-            } else if (p.shape === 'crescent') {
-                ctx.beginPath();
-                ctx.arc(0, 0, p.w / 2, 0.18 * Math.PI, 1.82 * Math.PI);
-                ctx.bezierCurveTo(p.w * 0.04, p.h * 0.12, p.w * 0.05, -p.h * 0.18, p.w * 0.38, -p.h * 0.31);
-                ctx.bezierCurveTo(p.w * 0.08, -p.h * 0.02, p.w * 0.08, p.h * 0.14, p.w * 0.36, p.h * 0.32);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-            } else if (p.shape === 'heart') {
-                ctx.beginPath();
-                ctx.moveTo(0, p.h * 0.35);
-                ctx.bezierCurveTo(-p.w * 0.52, 0, -p.w * 0.36, -p.h * 0.46, 0, -p.h * 0.18);
-                ctx.bezierCurveTo(p.w * 0.36, -p.h * 0.46, p.w * 0.52, 0, 0, p.h * 0.35);
-                ctx.fill();
-                ctx.stroke();
-            } else if (p.shape === 'flower') {
-                for (let i = 0; i < 6; i += 1) {
-                    ctx.save();
-                    ctx.rotate(i * Math.PI / 3);
-                    ctx.beginPath();
-                    ctx.ellipse(0, -p.h * 0.22, p.w * 0.16, p.h * 0.28, 0, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.restore();
-                }
-                ctx.beginPath();
-                ctx.arc(0, 0, p.w * 0.18, 0, Math.PI * 2);
-                ctx.fill();
-            } else if (p.shape === 'circle') {
-                ctx.beginPath();
-                ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-            } else {
-                roundRectPath(ctx, -p.w / 2, -p.h / 2, p.w, p.h, 12);
-                ctx.fill();
-                ctx.stroke();
-            }
-            ctx.restore();
-        }
-
-        function drawScrew(pt, colorId, reachable) {
-            const col = COL[colorId % COL.length].c;
-            ctx.save();
-            ctx.globalAlpha = reachable ? 1 : 0.66;
-            ctx.fillStyle = col;
-            ctx.strokeStyle = reachable ? 'rgba(20,20,20,.55)' : 'rgba(20,20,20,.42)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, reachable ? 13 : 11, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            const g = ctx.createRadialGradient(pt.x - 4, pt.y - 5, 2, pt.x, pt.y, 14);
-            g.addColorStop(0, 'rgba(255,255,255,.72)');
-            g.addColorStop(1, 'rgba(0,0,0,.18)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, reachable ? 12 : 10, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(255,255,255,.82)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            if ((colorId % COL.length) % 2) {
-                ctx.moveTo(pt.x - 6, pt.y);
-                ctx.lineTo(pt.x + 6, pt.y);
-            } else {
-                ctx.moveTo(pt.x - 5, pt.y);
-                ctx.lineTo(pt.x + 5, pt.y);
-                ctx.moveTo(pt.x, pt.y - 5);
-                ctx.lineTo(pt.x, pt.y + 5);
-            }
-            ctx.stroke();
-            if (reachable) {
-                ctx.strokeStyle = 'rgba(255,255,255,.45)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.arc(pt.x, pt.y, 15, 0, Math.PI * 2);
-                ctx.stroke();
-            }
-            ctx.restore();
-        }
-
-        function draw() {
-            const bg = ctx.createLinearGradient(0, 0, 0, H);
-            bg.addColorStop(0, '#c9ebff');
-            bg.addColorStop(0.55, '#a9d7f5');
-            bg.addColorStop(1, '#bfe4ff');
-            ctx.fillStyle = bg;
-            ctx.fillRect(0, 0, W, H);
-            ctx.save();
-            ctx.globalAlpha = 0.16;
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.moveTo(200, 26);
-            ctx.lineTo(372, 96);
-            ctx.lineTo(268, 154);
-            ctx.closePath();
-            ctx.fill();
-            ctx.beginPath();
-            ctx.moveTo(96, 300);
-            ctx.lineTo(236, 356);
-            ctx.lineTo(104, 412);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-            const alive2 = panels.filter((p) => !p.gone).sort((a, b) => a.z - b.z);
-            /* 先铺板子（从下往上），再统一铺螺丝：螺丝永远在最上层，没有重影，
-               被压住的那颗只是变暗 */
-            alive2.forEach((p) => drawPanel(p));
-            alive2.forEach((p) => {
-                p.screws.forEach((s) => { if (!s.gone) drawScrew(screwWorld(p, s), s.color, isScrewReachable(p, s)); });
-            });
-        }
-
-        /* ---------------------------------------------- 顶栏 */
-
-        function shownColor(hex) {
-            const n = parseInt(hex.slice(1), 16);
-            const r = (n >> 16) & 255;
-            const g2 = (n >> 8) & 255;
-            const b2 = n & 255;
-            const mix = (v) => Math.round(v + (255 - v) * 0.12);
-            return '#' + [mix(r), mix(g2), mix(b2)].map((v) => v.toString(16).padStart(2, '0')).join('');
-        }
-
-        function drawUI() {
-            boxesEl.innerHTML = '';
-            boxes.forEach((b) => {
-                const box = document.createElement('div');
-                box.className = 'mgc-screw-box';
-                const head = document.createElement('i');
-                const spec = COL[b.color % COL.length];
-                head.style.background = spec.c;
-                box.appendChild(head);
-                const dots = document.createElement('div');
-                dots.className = 'mgc-screw-box-dots';
-                for (let d = 0; d < 3; d += 1) {
-                    const dot = document.createElement('b');
-                    if (d < b.filled) {
-                        dot.classList.add('on');
-                        dot.style.background = spec.c;
-                    }
-                    dots.appendChild(dot);
-                }
-                box.appendChild(dots);
-                boxesEl.appendChild(box);
-            });
-            trayEl.innerHTML = '';
-            for (let i = 0; i < SCREW_TRAY; i += 1) {
-                const slot = document.createElement('div');
-                slot.className = 'mgc-screw-slot' + (tray[i] !== undefined ? ' on' : '');
-                if (tray[i] !== undefined) {
-                    const dot = document.createElement('i');
-                    dot.style.background = COL[tray[i] % COL.length].c;
-                    slot.appendChild(dot);
-                }
-                trayEl.appendChild(slot);
-            }
-            lvEl.textContent = String(removed);
-            statEl.textContent = String(packed);
-            const leftAdd = Math.max(0, 3 - addBoxUses);
-            addLeftEl.textContent = String(leftAdd);
-            addBtn.disabled = leftAdd <= 0 || maxBoxes >= 6 || boxIndex >= boxQueue.length;
-        }
-
-        /* ---------------------------------------------- 起步 / 重开 */
-
-        function start() {
-            palette = null;
-            over = false;
-            removed = 0;
-            packed = 0;
-            tray = [];
-            layerNo = 1;
-            panels = [];
-            let made = makeLevel();
-            /* 照原版：一开局至少有 10 颗能拧的，否则重排 */
-            for (let attempt = 0; attempt < 6; attempt += 1) {
-                let reach = 0;
-                panels = made.panels;
-                made.panels.forEach((p) => p.screws.forEach((s) => { if (isScrewReachable(p, s)) reach += 1; }));
-                if (reach >= 10) break;
-                made = makeLevel();
-            }
-            panels = made.panels;
-            boxQueue = made.queue.slice();
-            boxIndex = Math.min(3, boxQueue.length);
-            maxBoxes = 3;
-            addBoxUses = 0;
-            boxes = boxQueue.slice(0, boxIndex).map((c) => ({ color: c, filled: 0 }));
-            drainTray();
-            drawUI();
-            draw();
-            kick();
-        }
-
-        function resize() {
-            if (!view.classList.contains('mgc-active')) return;
-            const availW = stageEl.clientWidth || 340;
-            const availH = Math.max(300, Math.min(820, window.innerHeight * 0.74));
-            scale = Math.min(availW / W, availH / H);
-            const dpr = window.devicePixelRatio || 1;
-            const w = Math.round(W * scale);
-            const h = Math.round(H * scale);
-            canvas.style.width = w + 'px';
-            canvas.style.height = h + 'px';
-            canvas.width = Math.floor(w * dpr);
-            canvas.height = Math.floor(h * dpr);
-            ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-            draw();
-        }
-
-        function kick() {
-            if (rafId) return;
-            lastTs = 0;
-            acc = 0;
-            const loop = (ts) => {
-                rafId = 0;
-                if (!lastTs) lastTs = ts;
-                acc += Math.min(120, ts - lastTs);
-                lastTs = ts;
-                let guard = 0;
-                while (acc >= STEP_MS && guard < 6) { acc -= STEP_MS; step(); guard += 1; }
-                draw();
-                if (!over) rafId = requestAnimationFrame(loop);
-            };
-            rafId = requestAnimationFrame(loop);
-        }
-
-        canvas.style.touchAction = 'manipulation';
-        canvas.addEventListener('pointerdown', (e) => {
-            if (over || !view.classList.contains('mgc-active')) return;
-            const rect = canvas.getBoundingClientRect();
-            clickAt((e.clientX - rect.left) / scale, (e.clientY - rect.top) / scale);
-            e.preventDefault();
+        const reset = document.createElement('button');
+        reset.type = 'button';
+        reset.className = 'mgc-screw-reset';
+        reset.innerHTML = '⟳';
+        reset.title = '重玩';
+        reset.addEventListener('click', () => {
+            try { localStorage.removeItem('wb_screw_state'); } catch (e) { /* ignore */ }
+            mount();
         });
+        frame.appendChild(reset);
 
-        addBtn.addEventListener('click', () => {
-            if (over || addBoxUses >= 3 || maxBoxes >= 6) return;
-            maxBoxes += 1;
-            addBoxUses += 1;
-            refillBoxes();
-            drainTray();
-            drawUI();
-        });
+        function layout() {
+            /* 原版画布是 420×560，顶部自己的工具栏约 56，这里让 iframe 正好是
+               这个比例，画布就不会上下留蓝边 */
+            const w = frame.clientWidth || 340;
+            const cap = Math.max(320, Math.min(860, (window.innerHeight || 800) * 0.86));
+            const h = Math.round(w * (560 / 420) + 108);
+            frame.style.height = Math.round(Math.min(h, cap)) + 'px';
+        }
 
-        newBtn.addEventListener('click', () => { start(); });
+        function mount() {
+            layout();
+            window.requestAnimationFrame ? requestAnimationFrame(layout) : setTimeout(layout, 0);
+            frame.querySelectorAll('iframe').forEach((n) => n.remove());
+            iframe = document.createElement('iframe');
+            iframe.className = 'mgc-screw-iframe';
+            iframe.setAttribute('scrolling', 'no');
+            iframe.setAttribute('frameborder', '0');
+            iframe.setAttribute('title', '拧螺丝');
+            iframe.srcdoc = SCREW_ORIG_SRC;
+            frame.appendChild(iframe);
+        }
+
+        mount();
 
         if (window.__MGC_DEBUG) {
             window.__screw = {
-                probe: (x, y) => {
-                    const hits = [];
-                    panels.forEach((p) => {
-                        if (p.gone) return;
-                        p.screws.forEach((s) => {
-                            if (s.gone) return;
-                            hits.push({ p, s, pt: screwWorld(p, s), reachable: isScrewReachable(p, s) });
-                        });
-                    });
-                    hits.sort((a, b) => a.p.z - b.p.z);
-                    const hit = hits.slice().reverse().find((h) => h.reachable && Math.hypot(h.pt.x - x, h.pt.y - y) <= 28);
-                    return { hit: hit || null, cands: hits.map((h) => ({ z: h.p.z, reachable: h.reachable })) };
-                },
-                plates: () => panels.map((p, i) => ({
-                    i,
-                    z: p.z,
-                    gone: !!p.gone,
-                    falling: !!p.falling,
-                    stuck: !!p.stuck,
-                    n: liveAnchors(p).length,
-                    pts: liveAnchors(p).map((s) => screwWorld(p, s)),
-                })),
-                hangs: () => panels.filter((p) => !p.falling && !p.gone && liveAnchors(p).length === 1).map((p) => {
-                    const s = liveAnchors(p)[0];
-                    return { x: p.x, y: p.y, a: p.a, drawA: p.a, settled: !!p.hangSettled, vel: p.va || 0, lx: s.lx, ly: s.ly, w: p.w, h: p.h };
-                }),
                 info: () => ({
-                    stuck: panels.filter((p) => p.stuck).length,
-                    falling: panels.filter((p) => p.falling).length,
-                    left: liveScrewCount(),
-                    panels: panels.map((p) => ({ gone: p.gone, n: liveAnchors(p).length })),
-                    tray: tray.length,
-                    boxes: boxes.map((b) => [b.color, b.filled]),
-                    queueLeft: boxQueue.slice(boxIndex, boxIndex + 8),
-                    over,
+                    ready: !!iframe,
+                    doc: iframe && iframe.contentDocument ? 'ok' : 'no',
                 }),
-                start,
+                reload: mount,
             };
         }
 
-        resize();
-        start();
-
         return {
-            activate() { resize(); kick(); },
-            deactivate() { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } },
+            activate() { layout(); },
+            deactivate() { },
             onKey() { return false; },
         };
     }
+
 
     /* ----------------------------------------------------------- 泡泡龙 */
 
@@ -7753,15 +6885,14 @@
                    判定如果只看裸网格坐标，就会跟眼睛差半格，出现“看着被压住却点得到” */
                 const pos = tilePos(tile);
                 const hit = placed.some((q) => {
-                    /* 同一层的牌是并排摆在同一平面上，画面上不会真的遮挡谁，
-                       只有更高层（q.tile.layer 更大）的牌才会有“压住”这回事 */
-                    if (q.tile.layer <= tile.layer) return false;
+                    /* 判定顺序就是 z-index 顺序（layer 再 id），所以同一层之间
+                       也有一条确定的上下：后画的那张确实压在先画的那张身上 */
                     const dx = Math.abs(pos.x - q.p.x);
                     const dy = Math.abs(pos.y - q.p.y);
-                    if (dx >= twx || dy >= twy) return false;
-                    /* 牌比格子略小，只要还看得见压住的边角就算压，
-                       不留 18% 那种余量，避免“明明看着被压却还能点” */
-                    return ((twx - dx) * (twy - dy)) / (twx * twy) > 0.06;
+                    /* 只要两牌矩形有任何一处相交（哪怕一两个像素的边角），
+                       画面上它就是被盖住的，判定就必须算被压，
+                       不再留“重叠不到 X% 不算”的余量 */
+                    return dx < twx && dy < twy;
                 });
                 if (hit) blocked.add(tile.id);
                 placed.push({ p: pos, tile: tile });
@@ -9914,7 +9045,7 @@
     let activeInstance = null;
     const instances = {};
 
-    const MG_VER = '1.16.2';
+    const MG_VER = '1.17.2';
 
     /* ---------------- 全局底色（总菜单里选，所有游戏共用） ---------------- */
     function detectStTheme() {
