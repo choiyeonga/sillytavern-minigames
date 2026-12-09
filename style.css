@@ -1,44 +1,44 @@
 #minigames-app {
     position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 90vw;
-    max-width: 800px;
-    height: 85vh;
-    max-height: 600px;
+    top: 0;
+    left: 0;
+    /* 强制宽高覆盖整个屏幕，解决显示不全 */
+    width: 100vw;
+    height: 100vh; 
     background-color: #1e1e2e;
     color: #cdd6f4;
-    border-radius: 16px;
-    box-shadow: 0 10px 40px rgba(0,0,0,0.8);
-    z-index: 10000;
+    z-index: 999999; /* 确保在所有酒馆UI的最上层 */
     display: none;
     flex-direction: column;
-    overflow: hidden;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    font-family: sans-serif;
+    /* 防止手机端滚动穿透到酒馆背景 */
+    overscroll-behavior: contain; 
 }
 
 .mg-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 15px 20px;
+    /* 增加顶部 padding，防止被手机状态栏或酒馆顶栏遮挡 */
+    padding: 20px 20px 15px 20px; 
     background-color: #313244;
     border-bottom: 2px solid #45475a;
+    padding-top: calc(20px + env(safe-area-inset-top)); /* 适配刘海屏 */
 }
 
 .mg-title { font-size: 18px; font-weight: bold; color: #89b4fa; }
-.mg-close { cursor: pointer; font-size: 20px; color: #f38ba8; transition: 0.2s; }
-.mg-close:hover { color: #ff0000; transform: scale(1.1); }
+.mg-close { cursor: pointer; font-size: 24px; color: #f38ba8; padding: 5px; }
 
 #mg-menu {
     flex: 1;
-    padding: 20px;
+    padding: 15px;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: 15px;
-    overflow-y: auto;
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 12px;
+    overflow-y: auto; /* 让卡片能上下滑动 */
     align-content: start;
+    /* 底部留白，防止被手机底部导航条遮挡 */
+    padding-bottom: calc(20px + env(safe-area-inset-bottom)); 
 }
 
 .mg-game-card {
@@ -48,34 +48,27 @@
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    padding: 20px 10px;
+    padding: 15px 5px;
     cursor: pointer;
-    transition: all 0.2s ease;
-    border: 2px solid transparent;
 }
 
-.mg-game-card:hover {
-    background-color: #585b70;
-    transform: translateY(-3px);
-    box-shadow: 0 5px 15px rgba(0,0,0,0.3);
-    border-color: #89b4fa;
-}
-
-.mg-game-icon { font-size: 36px; margin-bottom: 10px; }
-.mg-game-name { font-size: 14px; font-weight: bold; text-align: center; }
+.mg-game-card:active { background-color: #585b70; }
+.mg-game-icon { font-size: 32px; margin-bottom: 8px; }
+.mg-game-name { font-size: 12px; font-weight: bold; text-align: center; }
 
 #mg-play-area {
     flex: 1;
     position: relative;
     display: none;
-    padding: 50px 20px 20px 20px;
+    padding: 60px 10px 10px 10px;
     background-color: #11111b;
-    overflow: hidden;
+    overflow-y: auto; 
+    flex-direction: column;
 }
 
 .mg-back-btn {
     position: absolute;
-    top: 10px;
+    top: 15px;
     left: 15px;
     padding: 8px 15px;
     background-color: #f38ba8;
@@ -84,36 +77,14 @@
     border-radius: 5px;
     cursor: pointer;
     font-weight: bold;
-    z-index: 99;
-    transition: 0.2s;
+    font-size: 14px;
+    z-index: 100;
 }
-.mg-back-btn:hover { background-color: #eba0ac; }
 
 #mg-game-container {
     width: 100%;
     height: 100%;
     display: flex;
     justify-content: center;
-    align-items: center;
-    overflow-y: auto;
+    align-items: flex-start;
 }
-
-#mg-open-btn {
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
-    width: 55px;
-    height: 55px;
-    background-color: #89b4fa;
-    color: #11111b;
-    border-radius: 50%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-size: 28px;
-    cursor: pointer;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-    z-index: 9999;
-    transition: 0.2s;
-}
-#mg-open-btn:hover { background-color: #b4befe; transform: scale(1.05); }
