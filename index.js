@@ -1,21 +1,29 @@
 jQuery(async () => {
-    // 1. 注入大厅 HTML
+    console.log("[Minigames] 手机端扩展开始加载...");
+
+    // 1. 注入大厅 HTML 和悬浮球
     const html = `
-    <div id="mg-open-btn">🎮</div>
+    <!-- 悬浮球移到左侧中间，防止被输入框遮挡 -->
+    <div id="mg-open-btn" style="position:fixed; top:50%; left:10px; transform:translateY(-50%); width:45px; height:45px; background-color:#89b4fa; color:#11111b; border-radius:50%; display:flex; justify-content:center; align-items:center; font-size:24px; cursor:pointer; box-shadow:0 4px 15px rgba(0,0,0,0.5); z-index:999999; opacity:0.8;" title="打开游戏大厅">🎮</div>
+    
     <div id="minigames-app">
         <div class="mg-header">
-            <span class="mg-title">✨ 酒馆小游戏合集 ✨</span>
+            <span class="mg-title">✨ 游戏大厅 ✨</span>
             <span class="mg-close" id="mg-close-btn">✖</span>
         </div>
         <div id="mg-menu"></div>
         <div id="mg-play-area">
-            <button class="mg-back-btn" id="mg-back-btn">⬅ 返回大厅</button>
+            <button class="mg-back-btn" id="mg-back-btn">⬅ 返回</button>
             <div id="mg-game-container"></div>
         </div>
     </div>`;
-    $('body').append(html);
+    
+    if ($('#mg-open-btn').length === 0) {
+        $('body').append(html);
+        console.log("[Minigames] 悬浮按钮已注入。");
+    }
 
-    // 2. 游戏列表配置
+    // 2. 游戏列表
     const games = [
         { id: '2048', name: '2048', icon: '🔢' },
         { id: 'watermelon', name: '合成大西瓜', icon: '🍉' },
@@ -45,50 +53,51 @@ jQuery(async () => {
     });
     $('#mg-menu').html(menuHtml);
 
-    // 4. 界面切换逻辑
-    $('#mg-open-btn').on('click', () => $('#minigames-app').css('display', 'flex'));
-    $('#mg-close-btn').on('click', () => $('#minigames-app').css('display', 'none'));
+    // 4. 界面切换
+    $('#mg-open-btn').off('click').on('click', function() {
+        $(this).hide(); // 打开大厅时隐藏悬浮球，防止遮挡
+        $('#minigames-app').css('display', 'flex');
+    });
     
-    $('#mg-back-btn').on('click', () => {
+    $('#mg-close-btn').off('click').on('click', () => {
+        $('#minigames-app').css('display', 'none');
+        $('#mg-open-btn').show(); // 关闭大厅时恢复悬浮球
+    });
+    
+    $('#mg-back-btn').off('click').on('click', () => {
         $('#mg-play-area').css('display', 'none');
         $('#mg-menu').css('display', 'grid');
-        $('#mg-game-container').empty(); // 销毁当前游戏DOM
+        $('#mg-game-container').empty();
     });
 
-    // 5. 点击卡片加载游戏
-    $('.mg-game-card').on('click', function() {
+    // 5. 点击卡片
+    $('.mg-game-card').off('click').on('click', function() {
         const gameId = $(this).data('id');
         $('#mg-menu').css('display', 'none');
         $('#mg-play-area').css('display', 'flex');
         loadGame(gameId);
     });
 
-    // 6. 动态加载调度器
+    // 6. 加载游戏（针对手机端做了兼容）
     async function loadGame(gameId) {
         const container = $('#mg-game-container');
         container.empty(); 
-        
-        // 显示加载提示
-        container.html('<h2 style="color:#89b4fa;">加载中...</h2>');
+        container.html('<h2 style="color:#89b4fa; margin-top:20px;">加载中...</h2>');
 
         try {
-            // 尝试动态加载 games 文件夹下的游戏模块
-            // 路径：./games/game-2048.js
             const module = await import(`./games/game-${gameId}.js`);
-            
-            // 如果游戏模块导出了 init 方法，则执行
             if (module && typeof module.init === 'function') {
-                container.empty(); // 清空提示
-                module.init(container); // 把容器传进去，让游戏自己渲染
+                container.empty(); 
+                module.init(container); 
             } else {
-                throw new Error("该游戏未导出 init 函数");
+                throw new Error("未找到 init");
             }
         } catch (error) {
-            console.warn(`[Minigames] 游戏 ${gameId} 加载失败，可能尚未开发:`, error);
+            console.warn(`[Minigames] 游戏 ${gameId} 加载失败:`, error);
             container.html(`
-                <div style="text-align: center; color: #a6adc8;">
-                    <h2>🚧 正在开发中 🚧</h2>
-                    <p style="font-size: 12px; margin-top: 10px;">(请在仓库中创建 games/game-${gameId}.js)</p>
+                <div style="text-align: center; color: #a6adc8; padding: 20px;">
+                    <h2>🚧 开发中 🚧</h2>
+                    <p style="font-size: 12px; margin-top: 10px;">(或者文件加载失败，请检查控制台)</p>
                 </div>
             `);
         }
