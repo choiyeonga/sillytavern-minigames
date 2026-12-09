@@ -7,8 +7,11 @@ export function init(container) {
         .screw-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; font-family: sans-serif; }
         .screw-top-ui { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 10px; width: 100%; max-width: 420px; }
         
-        /* 进度条 / 无尽模式收纳盒计数 */
-        .screw-progress-wrap { width: 100%; height: 26px; background: rgba(255,255,255,0.4); border-radius: 13px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; color: #333; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); }
+        /* 顶部信息栏 */
+        .screw-info-bar { display: flex; justify-content: space-between; width: 100%; font-size: 14px; font-weight: bold; color: #333; padding: 0 10px; box-sizing: border-box; }
+        .screw-info-bar span { background: rgba(255,255,255,0.6); padding: 4px 10px; border-radius: 10px; }
+        
+        .screw-progress-wrap { width: 100%; height: 24px; background: rgba(255,255,255,0.4); border-radius: 12px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: #333; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); }
         #screw-progress-fill { position: absolute; left: 0; top: 0; height: 100%; width: 0%; background: linear-gradient(90deg, #a6e3a1, #94e2d5); transition: width 0.3s; }
         #screw-progress-text { position: relative; z-index: 1; }
 
@@ -37,9 +40,9 @@ export function init(container) {
     const html = `
     <div class="screw-wrapper">
         <div class="screw-top-ui">
-            <div class="screw-progress-wrap" id="screw-progress-wrap">
-                <div id="screw-progress-fill"></div>
-                <span id="screw-progress-text">进度 0%</span>
+            <div class="screw-info-bar">
+                <span id="screw-boxes-count">收纳盒子：0</span>
+                <span id="screw-live-score">当前得分：0</span>
             </div>
             
             <div class="screw-boxes" id="screw-boxes"></div>
@@ -83,9 +86,8 @@ export function init(container) {
 
     const $boxes = $('#screw-boxes'), $tray = $('#screw-tray'), $overlay = $('#screw-overlay'), $overlayText = $('#screw-overlay-text'), $overlaySub = $('#screw-overlay-sub');
     const $addBtn = $('#screw-add-box'), $addLeft = $('#screw-add-left');
-    const $progWrap = $('#screw-progress-wrap'), $progFill = $('#screw-progress-fill'), $progText = $('#screw-progress-text');
+    const $boxesCount = $('#screw-boxes-count'), $liveScore = $('#screw-live-score');
 
-    // --- 原版数学库 ---
     const rngFromSeed = seed => { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
     const rnd = (rand, min, max) => min + rand() * (max - min);
     const pick = (rand, arr) => arr[Math.floor(rand() * arr.length)];
@@ -98,7 +100,6 @@ export function init(container) {
     const colorById = id => colors.find(col => col.id === id) || colors[0];
     const colorIndex = id => Math.max(0, colors.findIndex(col => col.id === id));
 
-    // --- 原版几何判定 ---
     function makeLocalHoles(rand, shape, w, h){
         if(shape === 'capsule') return [[-w*.32,-h*.2],[w*.32,-h*.18],[rnd(rand,-w*.08,w*.08),h*.2]];
         if(shape === 'square') return [[-w*.26,-h*.25],[w*.28,-h*.25],[rnd(rand,-w*.14,w*.14),h*.26]];
@@ -240,7 +241,6 @@ export function init(container) {
         return null;
     }
 
-    // --- 原版关卡生成 ---
     const makeLevel = () => {
         const rand = rngFromSeed((Date.now() ^ Math.floor(Math.random()*1e9))>>>0);
         const panelCount = (endless ? 28 : 42) + Math.floor(rand() * (endless ? 5 : 6));
@@ -296,7 +296,6 @@ export function init(container) {
         return { panels, boxQueue, boxes:boxQueue.slice(0, 3).map(color => ({ color, fill:0 })), boxIndex:Math.min(3, boxQueue.length) };
     };
 
-    // --- 盒子与托盘逻辑 ---
     function refillBoxes(){
         while(boxes.length < maxBoxes && boxIndex < boxQueue.length) boxes.push({ color:boxQueue[boxIndex++], fill:0 });
         let moved = false;
@@ -330,7 +329,6 @@ export function init(container) {
         }
     }
 
-    // --- 物理引擎 ---
     function liveAnchors(p){ return (p.screws || []).filter(s => !s.gone); }
     function panelVisualExtents(p){
         const ca = Math.abs(Math.cos(p.a || 0)), sa = Math.abs(Math.sin(p.a || 0));
@@ -382,7 +380,6 @@ export function init(container) {
                 p.vx = noScrewDrop ? 0 : (p.vx || 0) * .992;
                 p.y += p.vy; p.x += p.vx || 0;
                 clampPanelInsideCanvas(p, true);
-                
                 const blocker = blockingFrontScrewForPanel(p, oldX, oldY);
                 if(blocker){
                     p.x = oldX; p.y = oldY; p.vx = 0; p.vy = 0; p.va = 0; p.falling = false; p.hanging = false; p.stuck = true; return;
@@ -423,7 +420,6 @@ export function init(container) {
                 p.x = pivot.x - local.x; p.y = pivot.y - local.y;
             }
         });
-        
         if(panels.every(p => p.gone)) { if(endless) extendEndless(); else finish(); return; }
         maybeExtendEndless();
     }
@@ -477,7 +473,6 @@ export function init(container) {
     function fail(){
         over=true;
         let scoreText = '';
-        
         if(endless){
             const boxCount = 3 + Math.max(0, Math.min(3, addBoxUses || 0));
             const multipliers = { 3:2.2, 4:1.75, 5:1.35, 6:1.05 };
@@ -488,7 +483,6 @@ export function init(container) {
         } else {
             scoreText = `本局分数：<b>0</b> 分<br><span style="font-size:12px;opacity:0.8">(托盘已满，挑战失败)</span>`;
         }
-
         $overlayText.text('💥 游戏结束');
         $overlaySub.html(scoreText + '<br>已打包 ' + details.packed + ' 颗螺丝');
         $overlay.css('display', 'flex');
@@ -499,29 +493,31 @@ export function init(container) {
         over=true;
         const durationSec = Math.round((Date.now()-startTime)/1000);
         const score = Math.max(800, 5200 - durationSec*7 - details.maxTray*90 - addBoxUses*650);
-        
         let scoreText = `本局分数：<b>${score}</b> 分<br><span style="font-size:12px;opacity:0.8">(用时 ${durationSec} 秒，打包 ${details.packed} 颗)</span>`;
         if (addBoxUses > 0) scoreText += `<br><span style="font-size:12px;color:#f38ba8">(使用增加盒子扣了 ${addBoxUses*650} 分)</span>`;
-
         $overlayText.text('🎉 恭喜通关！');
         $overlaySub.html(scoreText);
         $overlay.css('display', 'flex');
         if(screwTimer) { clearTimeout(screwTimer); screwTimer = null; }
     }
 
-    // --- 原版 UI 绘制 ---
     function drawUI(){
         const pct = Math.round(panels.filter(p=>p.gone).length / panels.length * 100);
         details.progress = pct;
         
+        // 更新实时分数
         if (endless) {
-            $progWrap.css('background', 'rgba(255,255,255,0.2)');
-            $progFill.css('width', '0%');
-            $progText.text('收纳盒子 ' + (details.matches || 0) + ' 个');
+            const boxCount = 3 + Math.max(0, Math.min(3, addBoxUses || 0));
+            const multipliers = { 3:2.2, 4:1.75, 5:1.35, 6:1.05 };
+            const multiplier = multipliers[boxCount] || 1.05;
+            const baseScore = Math.max(0, (details.matches || 0) * 120);
+            const currentScore = Math.round(baseScore * multiplier);
+            
+            $boxesCount.text(`收纳盒子：${details.matches || 0}`);
+            $liveScore.text(`当前得分：${currentScore}`);
         } else {
-            $progWrap.css('background', 'rgba(255,255,255,0.4)');
-            $progFill.css('width', pct + '%');
-            $progText.text('进度 ' + pct + '%');
+            $boxesCount.text(`进度：${pct}%`);
+            $liveScore.text(`打包：${details.matches || 0}`);
         }
 
         $boxes.html(boxes.map((b,i) => {
@@ -536,7 +532,6 @@ export function init(container) {
         $addLeft.text(left);
     }
 
-    // --- 原版画板与螺丝核心 ---
     function drawPanel(p){
         ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a || 0); ctx.fillStyle=p.color; ctx.strokeStyle='rgba(255,255,255,.96)'; ctx.lineWidth=7; ctx.lineJoin='round'; ctx.lineCap='round';
         if(p.shape==='tri'){ ctx.beginPath(); ctx.moveTo(0,-p.h/2); ctx.lineTo(p.w/2,p.h/2); ctx.lineTo(-p.w/2,p.h/2); ctx.closePath(); ctx.fill(); ctx.stroke(); }
@@ -592,7 +587,6 @@ export function init(container) {
         });
     }
 
-    // --- 原版 30fps 物理调度器 ---
     function screwPhysicsActive(){
         return panels.some(p => !p.gone && (p.falling || (!p.stuck && liveAnchors(p).length === 1 && !p.hangSettled)));
     }
@@ -607,7 +601,6 @@ export function init(container) {
         }, 33);
     }
 
-    // 点击判定
     canvas.onpointerdown = e => {
         e.preventDefault();
         if (over) return;
