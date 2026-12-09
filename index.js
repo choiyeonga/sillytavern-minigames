@@ -2,18 +2,22 @@ jQuery(async () => {
     console.log("[Minigames] 加载成功...");
 
     const html = `
-    <!-- 悬浮球：默认在左侧，带有 touch-action: none 防止拖拽时页面跟着滚动 -->
-    <div id="mg-open-btn" style="position:fixed; top:60%; left:10px; width:50px; height:50px; border: 2px dashed rgba(255,255,255,0.6); background-color: transparent; border-radius:50%; display:flex; justify-content:center; align-items:center; font-size:24px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); cursor:pointer; z-index:999999; transition: transform 0.2s; text-shadow: 0px 2px 4px rgba(0,0,0,0.6); touch-action: none;" title="打开游戏大厅">🎲</div>
+    <div id="mg-open-btn" style="position:fixed; bottom: 120px; left: 10px; width:50px; height:50px; border: 2px dashed rgba(255,255,255,0.6); background-color: transparent; border-radius:50%; display:flex; justify-content:center; align-items:center; font-size:24px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); cursor:pointer; z-index:999999; transition: transform 0.2s; text-shadow: 0px 2px 4px rgba(0,0,0,0.6); touch-action: none;" title="打开游戏大厅">🎲</div>
     
     <div id="minigames-app">
-        <div class="mg-header">
-            <span class="mg-title">✨ 游戏大厅 ✨</span>
-            <span class="mg-close" id="mg-close-btn">✖</span>
-        </div>
-        <div id="mg-menu"></div>
-        <div id="mg-play-area">
-            <button class="mg-back-btn" id="mg-back-btn">⬅ 返回</button>
-            <div id="mg-game-container"></div>
+        <div class="mg-container">
+            <div class="mg-header">
+                <span class="mg-title">✨ 游戏大厅 ✨</span>
+                <div style="display:flex; gap:15px; align-items:center;">
+                    <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换主题">🎨</span>
+                    <span class="mg-close" id="mg-close-btn">✖</span>
+                </div>
+            </div>
+            <div id="mg-menu"></div>
+            <div id="mg-play-area">
+                <button class="mg-back-btn" id="mg-back-btn">⬅ 返回</button>
+                <div id="mg-game-container"></div>
+            </div>
         </div>
     </div>`;
     
@@ -21,100 +25,64 @@ jQuery(async () => {
         $('body').append(html);
     }
 
-    // === 悬浮球拖拽与记忆逻辑 ===
+    // === 悬浮球拖拽 ===
     const $btn = $('#mg-open-btn');
     let isDragging = false;
     let hasMoved = false;
     let startX, startY, initialLeft, initialTop;
 
-    // 1. 恢复上次保存的位置
-    function restoreBtnPos() {
-        const posStr = localStorage.getItem('st_minigames_btn_pos');
-        if (posStr) {
-            try {
-                const pos = JSON.parse(posStr);
-                // 防止屏幕尺寸变化导致越界
-                let l = Math.min(Math.max(10, pos.left), window.innerWidth - 60);
-                let t = Math.min(Math.max(10, pos.top), window.innerHeight - 60);
-                $btn.css({ left: l + 'px', top: t + 'px', bottom: 'auto', right: 'auto' });
-            } catch(e) {}
-        }
-    }
-    restoreBtnPos();
-
-    // 2. 拖拽逻辑 (Pointer Events 兼容鼠标和触摸)
     $btn[0].addEventListener('pointerdown', function(e) {
-        isDragging = true;
-        hasMoved = false;
-        startX = e.clientX;
-        startY = e.clientY;
-        
+        isDragging = true; hasMoved = false;
+        startX = e.clientX; startY = e.clientY;
         let rect = this.getBoundingClientRect();
-        initialLeft = rect.left;
-        initialTop = rect.top;
-        
-        this.style.bottom = 'auto';
-        this.style.right = 'auto';
-        this.style.left = initialLeft + 'px';
-        this.style.top = initialTop + 'px';
+        initialLeft = rect.left; initialTop = rect.top;
+        this.style.bottom = 'auto'; this.style.right = 'auto';
+        this.style.left = initialLeft + 'px'; this.style.top = initialTop + 'px';
         this.style.transition = 'none'; 
-        this.setPointerCapture(e.pointerId); // 锁定指针，防止滑动过快丢失焦点
+        this.setPointerCapture(e.pointerId);
     });
 
     $btn[0].addEventListener('pointermove', function(e) {
         if (!isDragging) return;
-        e.preventDefault(); // 阻止滚动
-        
-        let dx = e.clientX - startX;
-        let dy = e.clientY - startY;
-        
+        e.preventDefault(); 
+        let dx = e.clientX - startX, dy = e.clientY - startY;
         if (Math.abs(dx) > 5 || Math.abs(dy) > 5) hasMoved = true;
-        
-        let newLeft = initialLeft + dx;
-        let newTop = initialTop + dy;
-        
-        // 边界限制，不让拖出屏幕
-        newLeft = Math.max(0, Math.min(newLeft, window.innerWidth - this.offsetWidth));
-        newTop = Math.max(0, Math.min(newTop, window.innerHeight - this.offsetHeight));
-        
-        this.style.left = newLeft + 'px';
-        this.style.top = newTop + 'px';
+        let newLeft = Math.max(0, Math.min(initialLeft + dx, window.innerWidth - this.offsetWidth));
+        let newTop = Math.max(0, Math.min(initialTop + dy, window.innerHeight - this.offsetHeight));
+        this.style.left = newLeft + 'px'; this.style.top = newTop + 'px';
     });
 
     $btn[0].addEventListener('pointerup', function(e) {
         if (!isDragging) return;
-        isDragging = false;
-        this.style.transition = 'all 0.3s ease'; 
-        
+        isDragging = false; this.style.transition = 'all 0.3s ease'; 
         let rect = this.getBoundingClientRect();
-        let screenWidth = window.innerWidth;
-        let finalLeft, finalTop;
-        
-        // 自动吸附左右边缘
-        if (rect.left < screenWidth / 2) {
-            finalLeft = 10;
-            this.style.left = '10px';
-        } else {
-            finalLeft = screenWidth - rect.width - 10;
-            this.style.left = finalLeft + 'px';
-        }
-        
-        // 上下防越界
-        finalTop = Math.max(10, Math.min(rect.top, window.innerHeight - rect.height - 10));
-        this.style.top = finalTop + 'px';
-        
-        // 3. 保存最终坐标到本地
-        localStorage.setItem('st_minigames_btn_pos', JSON.stringify({
-            left: finalLeft,
-            top: finalTop
-        }));
+        if (rect.left < window.innerWidth / 2) this.style.left = '10px';
+        else this.style.left = (window.innerWidth - rect.width - 10) + 'px';
+        this.style.top = Math.max(10, Math.min(rect.top, window.innerHeight - rect.height - 10)) + 'px';
     });
 
-    // 4. 点击打开（如果刚才是在拖拽，就不触发点击）
     $btn.off('click').on('click', function() {
         if (hasMoved) return; 
         $('#minigames-app').css('display', 'flex');
         $(this).hide(); 
+    });
+
+    // === 主题切换逻辑 ===
+    const themes = ['theme-dark', 'theme-light', 'theme-sakura', 'theme-cyber'];
+    let currentThemeIndex = 0;
+    const savedTheme = localStorage.getItem('st_minigames_theme');
+    if (savedTheme && themes.includes(savedTheme)) {
+        currentThemeIndex = themes.indexOf(savedTheme);
+        $('#minigames-app').attr('data-theme', savedTheme);
+    } else {
+        $('#minigames-app').attr('data-theme', themes[0]);
+    }
+
+    $('#mg-theme-btn').off('click').on('click', function() {
+        currentThemeIndex = (currentThemeIndex + 1) % themes.length;
+        const newTheme = themes[currentThemeIndex];
+        $('#minigames-app').attr('data-theme', newTheme);
+        localStorage.setItem('st_minigames_theme', newTheme);
     });
 
     // === 游戏列表 ===
