@@ -1,10 +1,9 @@
 jQuery(async () => {
     console.log("[Minigames] 手机端扩展开始加载...");
 
-    // 1. 注入大厅 HTML 和悬浮球
+    // 1. 注入 HTML
     const html = `
-    <!-- 悬浮球移到左侧中间，防止被输入框遮挡 -->
-    <div id="mg-open-btn" style="position:fixed; top:50%; left:10px; transform:translateY(-50%); width:45px; height:45px; background-color:#89b4fa; color:#11111b; border-radius:50%; display:flex; justify-content:center; align-items:center; font-size:24px; cursor:pointer; box-shadow:0 4px 15px rgba(0,0,0,0.5); z-index:999999; opacity:0.8;" title="打开游戏大厅">🎮</div>
+    <div id="mg-open-btn" style="position:fixed; top:60%; left:10px; width:50px; height:50px; background-color:#89b4fa; color:#11111b; border-radius:50%; display:flex; justify-content:center; align-items:center; font-size:24px; box-shadow:0 4px 15px rgba(0,0,0,0.5); z-index:999999; opacity:0.9;" title="打开游戏大厅">🎮</div>
     
     <div id="minigames-app">
         <div class="mg-header">
@@ -20,10 +19,81 @@ jQuery(async () => {
     
     if ($('#mg-open-btn').length === 0) {
         $('body').append(html);
-        console.log("[Minigames] 悬浮按钮已注入。");
     }
 
-    // 2. 游戏列表
+    // ==========================================
+    // 🎯 核心逻辑：让悬浮球可以被手指拖拽
+    // ==========================================
+    const $btn = $('#mg-open-btn');
+    let isDragging = false;
+    let hasMoved = false;
+    let startX, startY, initialLeft, initialTop;
+
+    $btn[0].addEventListener('touchstart', function(e) {
+        isDragging = true;
+        hasMoved = false;
+        let touch = e.touches[0];
+        startX = touch.clientX;
+        startY = touch.clientY;
+        
+        let rect = this.getBoundingClientRect();
+        initialLeft = rect.left;
+        initialTop = rect.top;
+        
+        // 切换定位方式为 left/top，方便计算
+        this.style.bottom = 'auto';
+        this.style.right = 'auto';
+        this.style.left = initialLeft + 'px';
+        this.style.top = initialTop + 'px';
+        this.style.transition = 'none'; // 拖动时取消动画
+    }, { passive: false });
+
+    $btn[0].addEventListener('touchmove', function(e) {
+        if (!isDragging) return;
+        e.preventDefault(); // 阻止页面滚动
+        let touch = e.touches[0];
+        let dx = touch.clientX - startX;
+        let dy = touch.clientY - startY;
+        
+        // 如果移动距离超过5px，说明是在拖拽，而不是点击
+        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+            hasMoved = true;
+        }
+        
+        this.style.left = (initialLeft + dx) + 'px';
+        this.style.top = (initialTop + dy) + 'px';
+    }, { passive: false });
+
+    $btn[0].addEventListener('touchend', function(e) {
+        isDragging = false;
+        this.style.transition = 'all 0.3s ease'; // 松手时恢复动画
+        
+        // 松手后自动吸附到屏幕左边缘或右边缘
+        let rect = this.getBoundingClientRect();
+        let screenWidth = window.innerWidth;
+        
+        if (rect.left < screenWidth / 2) {
+            // 吸附左边
+            this.style.left = '10px';
+        } else {
+            // 吸附右边
+            this.style.left = (screenWidth - rect.width - 10) + 'px';
+        }
+        
+        // 防止拖出屏幕上下边界
+        if (rect.top < 50) this.style.top = '50px';
+        if (rect.top > window.innerHeight - 100) this.style.top = (window.innerHeight - 100) + 'px';
+    });
+
+    // 点击事件（区分是拖拽还是单纯点击）
+    $btn.off('click').on('click', function() {
+        if (hasMoved) return; // 如果刚才是在拖拽，就不打开大厅
+        $('#minigames-app').css('display', 'flex');
+        $(this).hide(); 
+    });
+    // ==========================================
+
+    // 2. 游戏列表配置
     const games = [
         { id: '2048', name: '2048', icon: '🔢' },
         { id: 'watermelon', name: '合成大西瓜', icon: '🍉' },
@@ -42,7 +112,6 @@ jQuery(async () => {
         { id: 'spider', name: '蜘蛛纸牌', icon: '🕷️' }
     ];
 
-    // 3. 渲染菜单
     let menuHtml = '';
     games.forEach(game => {
         menuHtml += `
@@ -53,15 +122,10 @@ jQuery(async () => {
     });
     $('#mg-menu').html(menuHtml);
 
-    // 4. 界面切换
-    $('#mg-open-btn').off('click').on('click', function() {
-        $(this).hide(); // 打开大厅时隐藏悬浮球，防止遮挡
-        $('#minigames-app').css('display', 'flex');
-    });
-    
+    // 3. 界面切换逻辑
     $('#mg-close-btn').off('click').on('click', () => {
         $('#minigames-app').css('display', 'none');
-        $('#mg-open-btn').show(); // 关闭大厅时恢复悬浮球
+        $('#mg-open-btn').show();
     });
     
     $('#mg-back-btn').off('click').on('click', () => {
@@ -70,7 +134,6 @@ jQuery(async () => {
         $('#mg-game-container').empty();
     });
 
-    // 5. 点击卡片
     $('.mg-game-card').off('click').on('click', function() {
         const gameId = $(this).data('id');
         $('#mg-menu').css('display', 'none');
@@ -78,7 +141,7 @@ jQuery(async () => {
         loadGame(gameId);
     });
 
-    // 6. 加载游戏（针对手机端做了兼容）
+    // 4. 加载游戏
     async function loadGame(gameId) {
         const container = $('#mg-game-container');
         container.empty(); 
@@ -97,7 +160,6 @@ jQuery(async () => {
             container.html(`
                 <div style="text-align: center; color: #a6adc8; padding: 20px;">
                     <h2>🚧 开发中 🚧</h2>
-                    <p style="font-size: 12px; margin-top: 10px;">(或者文件加载失败，请检查控制台)</p>
                 </div>
             `);
         }
