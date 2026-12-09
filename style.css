@@ -1,3 +1,4 @@
+/* 核心容器：绝对四边拉伸，彻底杜绝高度塌陷 */
 #minigames-app {
     --bg-main: #1e1e2e;
     --bg-header: #313244;
@@ -11,24 +12,19 @@
     --border: #45475a;
 
     position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
-    transform: translate(-50%, -50%) !important; /* 绝对居中 */
-    width: 90vw !important; /* 稍微收窄 */
-    max-width: 440px !important;
-    height: 82vh !important; /* 明确高度 */
-    max-height: 800px !important;
-    background-color: var(--bg-main) !important;
-    border-radius: 16px !important;
-    box-shadow: 0 10px 40px rgba(0,0,0,0.8) !important;
-    z-index: 2147483647 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important; /* 强制拉伸铺满整个屏幕 */
+    
+    background-color: var(--bg-main) !important; /* 强制背景色，不会透出聊天记录 */
+    z-index: 2147483647 !important; 
     display: none;
-    flex-direction: column;
-    overflow: hidden;
-    border: 1px solid var(--border);
+    flex-direction: column !important;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
-/* 顶部标题栏 */
+/* 以下所有内部元素，统一限宽并居中，解决“太宽”的问题 */
 .mg-header {
     display: flex;
     justify-content: space-between;
@@ -37,21 +33,27 @@
     background-color: var(--bg-header);
     border-bottom: 2px solid var(--border);
     flex-shrink: 0;
+    width: 100%;
+    max-width: 460px !important; /* 限宽 */
+    margin: 0 auto;
+    box-sizing: border-box;
 }
 
 .mg-title { font-size: 16px; font-weight: bold; color: var(--accent); }
 .mg-close { cursor: pointer; font-size: 22px; color: var(--btn-close); padding: 5px; }
 
-/* 菜单区 */
 #mg-menu {
     flex: 1;
     padding: 15px;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
     gap: 10px;
     overflow-y: auto;
     align-content: start;
-    background: var(--bg-main);
+    width: 100%;
+    max-width: 460px !important; /* 限宽 */
+    margin: 0 auto;
+    box-sizing: border-box;
 }
 
 .mg-game-card {
@@ -75,7 +77,6 @@
 .mg-game-icon { font-size: 28px; margin-bottom: 6px; }
 .mg-game-name { font-size: 12px; font-weight: bold; text-align: center; color: var(--text-main); }
 
-/* 游玩区：允许上下滑动 */
 #mg-play-area {
     flex: 1;
     position: relative;
@@ -86,6 +87,9 @@
     overflow-x: hidden;
     flex-direction: column;
     align-items: center;
+    width: 100%;
+    max-width: 460px !important; /* 限宽 */
+    margin: 0 auto;
     box-sizing: border-box;
 }
 
