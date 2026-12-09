@@ -1,6 +1,4 @@
-/* =========================================
-   默认主题变量 (深色系)
-   ========================================= */
+/* 游戏大厅主窗口 */
 #minigames-app {
     --bg-main: #1e1e2e;
     --bg-header: #313244;
@@ -12,44 +10,19 @@
     --accent: #89b4fa;
     --btn-close: #f38ba8;
     --border: #45475a;
-}
 
-/* =========================================
-   主题扩展 (如果以后需要换肤，直接切 data-theme 即可)
-   ========================================= */
-#minigames-app[data-theme="theme-light"] {
-    --bg-main: #f8f9fa; --bg-header: #e9ecef; --bg-card: #dee2e6; --bg-card-hover: #ced4da;
-    --bg-play: #ffffff; --text-main: #212529; --text-sub: #495057; --accent: #0d6efd;
-    --btn-close: #dc3545; --border: #ced4da;
-}
-#minigames-app[data-theme="theme-sakura"] {
-    --bg-main: #fff0f5; --bg-header: #ffe4e1; --bg-card: #ffb6c1; --bg-card-hover: #ffc0cb;
-    --bg-play: #fffaf0; --text-main: #d11141; --text-sub: #e06666; --accent: #ff69b4;
-    --btn-close: #d11141; --border: #ffb6c1;
-}
-#minigames-app[data-theme="theme-cyber"] {
-    --bg-main: #000000; --bg-header: #111111; --bg-card: #222222; --bg-card-hover: #333333;
-    --bg-play: #050505; --text-main: #00ffcc; --text-sub: #ff00ff; --accent: #ffff00;
-    --btn-close: #ff0000; --border: #00ffcc;
-}
-
-/* =========================================
-   游戏大厅主容器 (变窄，竖屏适配)
-   ========================================= */
-#minigames-app {
     position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    inset: 0; /* 强制贴满全屏，让浏览器自己算绝对坐标 */
+    margin: auto;
     width: 95vw;
-    max-width: 460px; /* 控制大厅最大宽度，竖屏黄金比例 */
-    height: 90vh;
+    max-width: 460px;
+    height: 92dvh; /* 使用 dvh 动态视口高度，完美解决手机地址栏遮挡 */
     max-height: 850px;
     background-color: var(--bg-main);
     color: var(--text-main);
     border-radius: 16px;
     box-shadow: 0 10px 40px rgba(0,0,0,0.8);
-    z-index: 10000;
+    z-index: 9999999; /* 保证压在最顶层 */
     display: none;
     flex-direction: column;
     overflow: hidden;
@@ -57,37 +30,22 @@
     transition: background-color 0.3s, color 0.3s;
 }
 
-/* =========================================
-   顶部标题栏 (精致变薄)
-   ========================================= */
+/* 顶部状态栏 */
 .mg-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 16px; /* 变窄变薄 */
+    padding: 12px 16px;
     background-color: var(--bg-header);
     border-bottom: 2px solid var(--border);
     flex-shrink: 0;
-    transition: background-color 0.3s, border-color 0.3s;
 }
 
-.mg-title { 
-    font-size: 16px; /* 标题字号变小 */
-    font-weight: bold; 
-    color: var(--accent); 
-}
-.mg-close { 
-    cursor: pointer; 
-    font-size: 20px; 
-    color: var(--btn-close); 
-    padding: 5px;
-    transition: transform 0.2s;
-}
+.mg-title { font-size: 16px; font-weight: bold; color: var(--accent); }
+.mg-close { cursor: pointer; font-size: 22px; color: var(--btn-close); padding: 5px; }
 .mg-close:hover { transform: scale(1.1); }
 
-/* =========================================
-   游戏菜单区
-   ========================================= */
+/* 菜单区 */
 #mg-menu {
     flex: 1;
     padding: 15px;
@@ -96,7 +54,7 @@
     gap: 12px;
     overflow-y: auto;
     align-content: start;
-    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    background: var(--bg-main);
 }
 
 .mg-game-card {
@@ -121,20 +79,17 @@
 .mg-game-icon { font-size: 30px; margin-bottom: 8px; }
 .mg-game-name { font-size: 13px; font-weight: bold; text-align: center; color: var(--text-main); }
 
-/* =========================================
-   游戏游玩区 (绝不截断)
-   ========================================= */
+/* 游戏游玩区 */
 #mg-play-area {
     flex: 1;
     position: relative;
     display: none;
     padding: 50px 10px 20px 10px;
     background-color: var(--bg-play);
-    overflow-y: auto; /* 允许上下滚动 */
+    overflow-y: auto;
     overflow-x: hidden;
     flex-direction: column;
     align-items: center;
-    transition: background-color 0.3s;
 }
 
 .mg-back-btn {
@@ -150,10 +105,8 @@
     font-weight: bold;
     font-size: 13px;
     z-index: 99;
-    transition: 0.2s;
     box-shadow: 0 2px 5px rgba(0,0,0,0.2);
 }
-.mg-back-btn:active { transform: scale(0.95); }
 
 #mg-game-container {
     width: 100%;
@@ -161,33 +114,4 @@
     display: flex;
     justify-content: center;
     align-items: flex-start;
-}
-
-/* =========================================
-   悬浮球按钮 (透明虚线外圈)
-   ========================================= */
-#mg-open-btn {
-    position: fixed;
-    bottom: 30px;
-    right: 20px;
-    width: 55px;
-    height: 55px;
-    border: 2px dashed rgba(255,255,255,0.6); /* 虚线边框 */
-    background-color: transparent; /* 去掉底色 */
-    color: #fff;
-    border-radius: 50%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-size: 28px;
-    cursor: pointer;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-    z-index: 9999;
-    transition: all 0.2s;
-    text-shadow: 0px 2px 4px rgba(0,0,0,0.8); /* 防止图标看不清 */
-}
-
-#mg-open-btn:hover, #mg-open-btn:active { 
-    background-color: rgba(255,255,255,0.1); 
-    transform: scale(1.05); 
 }
