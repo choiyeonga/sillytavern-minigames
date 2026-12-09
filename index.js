@@ -1,10 +1,10 @@
 jQuery(async () => {
     console.log("[Minigames] 扩展加载...");
 
-    // 1. 注入 HTML (悬浮球去掉底色，增加主题按钮)
+        // 1. 注入 HTML (修改了这里！)
     const html = `
-    <!-- 悬浮球：去掉底色，只留图标和阴影 -->
-    <div id="mg-open-btn" style="position:fixed; top:60%; left:10px; width:50px; height:50px; display:flex; justify-content:center; align-items:center; font-size:32px; cursor:pointer; z-index:999999; filter: drop-shadow(0px 4px 6px rgba(0,0,0,0.5)); transition: transform 0.2s;" title="打开游戏大厅">🎮</div>
+    <!-- 🎯 悬浮球：改成了圆形底色 + 骰子图标 -->
+    <div id="mg-open-btn" style="position:fixed; top:60%; left:10px; width:50px; height:50px; background-color: #89b4fa; color: #11111b; border-radius:50%; display:flex; justify-content:center; align-items:center; font-size:24px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); cursor:pointer; z-index:999999; transition: transform 0.2s;" title="打开游戏大厅">🎲</div>
     
     <div id="minigames-app">
         <div class="mg-header">
