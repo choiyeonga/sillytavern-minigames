@@ -11,13 +11,13 @@
     --border: #45475a;
 
     position: fixed !important;
-    top: 5vh !important; /* 距离顶部留出空隙 */
-    bottom: 10vh !important; /* 距离底部留出极大空隙，绝对不被输入框挡住 */
+    top: 50% !important;
     left: 50% !important;
-    transform: translateX(-50%) !important;
-    width: 92vw !important; /* 左右各留 4% 的边距，变窄 */
-    max-width: 440px !important; /* 限制最大宽度，看起来更精致 */
-    height: auto !important;
+    transform: translate(-50%, -50%) !important; /* 绝对居中 */
+    width: 90vw !important; /* 稍微收窄 */
+    max-width: 440px !important;
+    height: 82vh !important; /* 明确高度 */
+    max-height: 800px !important;
     background-color: var(--bg-main) !important;
     border-radius: 16px !important;
     box-shadow: 0 10px 40px rgba(0,0,0,0.8) !important;
@@ -75,14 +75,14 @@
 .mg-game-icon { font-size: 28px; margin-bottom: 6px; }
 .mg-game-name { font-size: 12px; font-weight: bold; text-align: center; color: var(--text-main); }
 
-/* 游玩区：允许上下滑动，防止画布太高被切掉 */
+/* 游玩区：允许上下滑动 */
 #mg-play-area {
     flex: 1;
     position: relative;
     display: none;
     padding: 50px 10px 20px 10px;
     background-color: var(--bg-play);
-    overflow-y: auto; /* 重点：如果游戏太高，可以在这里滑动 */
+    overflow-y: auto;
     overflow-x: hidden;
     flex-direction: column;
     align-items: center;
