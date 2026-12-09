@@ -6,19 +6,29 @@ export function init(container) {
         const css = `
         .screw-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; font-family: sans-serif; }
         .screw-top-ui { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 10px; width: 100%; max-width: 420px; }
+        
+        /* 进度条 / 无尽模式收纳盒计数 */
+        .screw-progress-wrap { width: 100%; height: 26px; background: rgba(255,255,255,0.4); border-radius: 13px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; color: #333; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); }
+        #screw-progress-fill { position: absolute; left: 0; top: 0; height: 100%; width: 0%; background: linear-gradient(90deg, #a6e3a1, #94e2d5); transition: width 0.3s; }
+        #screw-progress-text { position: relative; z-index: 1; }
+
         .screw-boxes { display: flex; justify-content: center; gap: 10px; width: 100%; flex-wrap: wrap; min-height: 50px; }
-        .screw-box-item { width: 50px; height: 50px; background: #fff; border-radius: 10px; display: flex; justify-content: center; align-items: center; gap: 4px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); border: 2px solid #e0e0e0; }
+        .screw-box-item { width: 50px; height: 50px; background: #fff; border-radius: 10px; display: flex; justify-content: center; align-items: center; gap: 4px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); border: 2px solid #e0e0e0; transition: all 0.2s; }
         .screw-box-hole { width: 10px; height: 10px; border-radius: 50%; background: #e0e0e0; }
+        
         .screw-tools { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0 10px; box-sizing: border-box; }
         .screw-tray { display: flex; gap: 6px; background: rgba(0,0,0,0.1); padding: 6px 12px; border-radius: 20px; align-items: center; }
         .screw-tray-slot { width: 18px; height: 18px; border-radius: 50%; background: rgba(0,0,0,0.1); border: 1px solid rgba(0,0,0,0.05); }
-        .screw-btn-add { padding: 6px 12px; font-size: 12px; background: #fff; border: 2px solid #a9d7f5; color: #333; border-radius: 20px; cursor: pointer; font-weight: bold; }
+        
+        .screw-btn-add { padding: 6px 12px; font-size: 12px; background: #fff; border: 2px solid #a9d7f5; color: #333; border-radius: 20px; cursor: pointer; font-weight: bold; transition: 0.2s; }
         .screw-btn-add:disabled { opacity: 0.5; cursor: not-allowed; }
+        
         .screw-canvas-container { position: relative; width: 420px; height: 560px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.15); touch-action: none; }
         canvas.screw-game-canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+        
         .screw-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(255,255,255,0.9); backdrop-filter: blur(5px); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 10; }
         .screw-overlay h2 { color: #333; margin-bottom: 5px; }
-        .screw-overlay-sub { color: #666; font-size: 14px; margin-bottom: 15px; }
+        .screw-overlay-sub { color: #666; font-size: 14px; margin-bottom: 15px; text-align: center; line-height: 1.5; }
         .screw-btn-restart { padding: 10px 20px; border-radius: 20px; border: none; background: #4f8df7; color: #fff; font-weight: bold; cursor: pointer; box-shadow: 0 4px 10px rgba(79,141,247,0.3); }
         `;
         $('<style>').attr('id', styleId).html(css).appendTo('head');
@@ -27,7 +37,13 @@ export function init(container) {
     const html = `
     <div class="screw-wrapper">
         <div class="screw-top-ui">
+            <div class="screw-progress-wrap" id="screw-progress-wrap">
+                <div id="screw-progress-fill"></div>
+                <span id="screw-progress-text">进度 0%</span>
+            </div>
+            
             <div class="screw-boxes" id="screw-boxes"></div>
+            
             <div class="screw-tools">
                 <div class="screw-tray" id="screw-tray"></div>
                 <button class="screw-btn-add" id="screw-add-box">增加盒子 <span id="screw-add-left">3</span></button>
@@ -59,7 +75,7 @@ export function init(container) {
 
     let over = false, endless = true; 
     let panels = [], boxQueue = [], boxes = [], boxIndex = 0, maxBoxes = 3, tray = [];
-    let animFrameId = null, screwTimer = null;
+    let screwTimer = null;
     let startTime = Date.now();
 
     let details = { removed:0, packed:0, matches:0, fallen:0, maxTray:0 };
@@ -67,6 +83,7 @@ export function init(container) {
 
     const $boxes = $('#screw-boxes'), $tray = $('#screw-tray'), $overlay = $('#screw-overlay'), $overlayText = $('#screw-overlay-text'), $overlaySub = $('#screw-overlay-sub');
     const $addBtn = $('#screw-add-box'), $addLeft = $('#screw-add-left');
+    const $progWrap = $('#screw-progress-wrap'), $progFill = $('#screw-progress-fill'), $progText = $('#screw-progress-text');
 
     // --- 原版数学库 ---
     const rngFromSeed = seed => { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
@@ -279,7 +296,7 @@ export function init(container) {
         return { panels, boxQueue, boxes:boxQueue.slice(0, 3).map(color => ({ color, fill:0 })), boxIndex:Math.min(3, boxQueue.length) };
     };
 
-    // --- 原版盒子与托盘逻辑 ---
+    // --- 盒子与托盘逻辑 ---
     function refillBoxes(){
         while(boxes.length < maxBoxes && boxIndex < boxQueue.length) boxes.push({ color:boxQueue[boxIndex++], fill:0 });
         let moved = false;
@@ -313,7 +330,7 @@ export function init(container) {
         }
     }
 
-    // --- 原版物理引擎 ---
+    // --- 物理引擎 ---
     function liveAnchors(p){ return (p.screws || []).filter(s => !s.gone); }
     function panelVisualExtents(p){
         const ca = Math.abs(Math.cos(p.a || 0)), sa = Math.abs(Math.sin(p.a || 0));
@@ -459,28 +476,54 @@ export function init(container) {
 
     function fail(){
         over=true;
+        let scoreText = '';
+        
+        if(endless){
+            const boxCount = 3 + Math.max(0, Math.min(3, addBoxUses || 0));
+            const multipliers = { 3:2.2, 4:1.75, 5:1.35, 6:1.05 };
+            const multiplier = multipliers[boxCount] || 1.05;
+            const baseScore = Math.max(0, (details.matches || 0) * 120);
+            const score = Math.round(baseScore * multiplier);
+            scoreText = `本局分数：<b>${score}</b> 分<br><span style="font-size:12px;opacity:0.8">(基础分 ${baseScore} × 盒子倍率 ${multiplier})</span>`;
+        } else {
+            scoreText = `本局分数：<b>0</b> 分<br><span style="font-size:12px;opacity:0.8">(托盘已满，挑战失败)</span>`;
+        }
+
         $overlayText.text('💥 游戏结束');
-        $overlaySub.text('候补槽塞满。已打包 ' + details.packed + ' 颗螺丝');
+        $overlaySub.html(scoreText + '<br>已打包 ' + details.packed + ' 颗螺丝');
         $overlay.css('display', 'flex');
         if(screwTimer) { clearTimeout(screwTimer); screwTimer = null; }
     }
 
     function finish(){
         over=true;
-        const score = Math.max(800, 5200 - Math.round((Date.now()-startTime)/1000)*7 - details.maxTray*90);
+        const durationSec = Math.round((Date.now()-startTime)/1000);
+        const score = Math.max(800, 5200 - durationSec*7 - details.maxTray*90 - addBoxUses*650);
+        
+        let scoreText = `本局分数：<b>${score}</b> 分<br><span style="font-size:12px;opacity:0.8">(用时 ${durationSec} 秒，打包 ${details.packed} 颗)</span>`;
+        if (addBoxUses > 0) scoreText += `<br><span style="font-size:12px;color:#f38ba8">(使用增加盒子扣了 ${addBoxUses*650} 分)</span>`;
+
         $overlayText.text('🎉 恭喜通关！');
-        $overlaySub.text('本局分数：' + score + ' 分');
+        $overlaySub.html(scoreText);
         $overlay.css('display', 'flex');
         if(screwTimer) { clearTimeout(screwTimer); screwTimer = null; }
     }
 
-    // --- 原版 UI 绘制 (完全还原) ---
-    function progressPct(){ return Math.round(panels.filter(p=>p.gone).length / panels.length * 100); }
-    
+    // --- 原版 UI 绘制 ---
     function drawUI(){
-        const pct = progressPct();
+        const pct = Math.round(panels.filter(p=>p.gone).length / panels.length * 100);
         details.progress = pct;
         
+        if (endless) {
+            $progWrap.css('background', 'rgba(255,255,255,0.2)');
+            $progFill.css('width', '0%');
+            $progText.text('收纳盒子 ' + (details.matches || 0) + ' 个');
+        } else {
+            $progWrap.css('background', 'rgba(255,255,255,0.4)');
+            $progFill.css('width', pct + '%');
+            $progText.text('进度 ' + pct + '%');
+        }
+
         $boxes.html(boxes.map((b,i) => {
             const col = colorById(b.color);
             return '<div class="screw-box-item" style="border-color:'+col.hex+'55;">' + [0,1,2].map(n => '<span class="screw-box-hole" style="' + (n < b.fill ? 'background:'+col.hex+';box-shadow:0 0 5px '+col.hex : '') + '"></span>').join('') + '</div>';
@@ -493,7 +536,7 @@ export function init(container) {
         $addLeft.text(left);
     }
 
-    // --- 原版画板与螺丝核心 (直接套用) ---
+    // --- 原版画板与螺丝核心 ---
     function drawPanel(p){
         ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a || 0); ctx.fillStyle=p.color; ctx.strokeStyle='rgba(255,255,255,.96)'; ctx.lineWidth=7; ctx.lineJoin='round'; ctx.lineCap='round';
         if(p.shape==='tri'){ ctx.beginPath(); ctx.moveTo(0,-p.h/2); ctx.lineTo(p.w/2,p.h/2); ctx.lineTo(-p.w/2,p.h/2); ctx.closePath(); ctx.fill(); ctx.stroke(); }
