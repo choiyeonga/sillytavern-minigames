@@ -1,14 +1,18 @@
 jQuery(async () => {
-    console.log("[Minigames] 手机端扩展开始加载...");
+    console.log("[Minigames] 扩展加载...");
 
-    // 1. 注入 HTML
+    // 1. 注入 HTML (悬浮球去掉底色，增加主题按钮)
     const html = `
-    <div id="mg-open-btn" style="position:fixed; top:60%; left:10px; width:50px; height:50px; background-color:#89b4fa; color:#11111b; border-radius:50%; display:flex; justify-content:center; align-items:center; font-size:24px; box-shadow:0 4px 15px rgba(0,0,0,0.5); z-index:999999; opacity:0.9;" title="打开游戏大厅">🎮</div>
+    <!-- 悬浮球：去掉底色，只留图标和阴影 -->
+    <div id="mg-open-btn" style="position:fixed; top:60%; left:10px; width:50px; height:50px; display:flex; justify-content:center; align-items:center; font-size:32px; cursor:pointer; z-index:999999; filter: drop-shadow(0px 4px 6px rgba(0,0,0,0.5)); transition: transform 0.2s;" title="打开游戏大厅">🎮</div>
     
     <div id="minigames-app">
         <div class="mg-header">
             <span class="mg-title">✨ 游戏大厅 ✨</span>
-            <span class="mg-close" id="mg-close-btn">✖</span>
+            <div style="display:flex; gap:15px; align-items:center;">
+                <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换主题">🎨</span>
+                <span class="mg-close" id="mg-close-btn">✖</span>
+            </div>
         </div>
         <div id="mg-menu"></div>
         <div id="mg-play-area">
@@ -22,7 +26,7 @@ jQuery(async () => {
     }
 
     // ==========================================
-    // 🎯 核心逻辑：让悬浮球可以被手指拖拽
+    // 🎯 悬浮球拖拽逻辑
     // ==========================================
     const $btn = $('#mg-open-btn');
     let isDragging = false;
@@ -40,22 +44,20 @@ jQuery(async () => {
         initialLeft = rect.left;
         initialTop = rect.top;
         
-        // 切换定位方式为 left/top，方便计算
         this.style.bottom = 'auto';
         this.style.right = 'auto';
         this.style.left = initialLeft + 'px';
         this.style.top = initialTop + 'px';
-        this.style.transition = 'none'; // 拖动时取消动画
+        this.style.transition = 'none'; 
     }, { passive: false });
 
     $btn[0].addEventListener('touchmove', function(e) {
         if (!isDragging) return;
-        e.preventDefault(); // 阻止页面滚动
+        e.preventDefault(); 
         let touch = e.touches[0];
         let dx = touch.clientX - startX;
         let dy = touch.clientY - startY;
         
-        // 如果移动距离超过5px，说明是在拖拽，而不是点击
         if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
             hasMoved = true;
         }
@@ -66,34 +68,59 @@ jQuery(async () => {
 
     $btn[0].addEventListener('touchend', function(e) {
         isDragging = false;
-        this.style.transition = 'all 0.3s ease'; // 松手时恢复动画
+        this.style.transition = 'all 0.3s ease'; 
         
-        // 松手后自动吸附到屏幕左边缘或右边缘
         let rect = this.getBoundingClientRect();
         let screenWidth = window.innerWidth;
         
         if (rect.left < screenWidth / 2) {
-            // 吸附左边
             this.style.left = '10px';
         } else {
-            // 吸附右边
             this.style.left = (screenWidth - rect.width - 10) + 'px';
         }
         
-        // 防止拖出屏幕上下边界
         if (rect.top < 50) this.style.top = '50px';
         if (rect.top > window.innerHeight - 100) this.style.top = (window.innerHeight - 100) + 'px';
     });
 
-    // 点击事件（区分是拖拽还是单纯点击）
     $btn.off('click').on('click', function() {
-        if (hasMoved) return; // 如果刚才是在拖拽，就不打开大厅
+        if (hasMoved) return; 
         $('#minigames-app').css('display', 'flex');
         $(this).hide(); 
     });
-    // ==========================================
 
-    // 2. 游戏列表配置
+    // ==========================================
+    // 🎨 主题切换逻辑
+    // ==========================================
+    const themes = ['theme-dark', 'theme-light', 'theme-sakura', 'theme-cyber'];
+    const themeNames = ['深色', '浅色', '樱花粉', '赛博朋克'];
+    let currentThemeIndex = 0;
+
+    // 读取本地保存的主题
+    const savedTheme = localStorage.getItem('st_minigames_theme');
+    if (savedTheme && themes.includes(savedTheme)) {
+        currentThemeIndex = themes.indexOf(savedTheme);
+        $('#minigames-app').attr('data-theme', savedTheme);
+    } else {
+        $('#minigames-app').attr('data-theme', themes[0]);
+    }
+
+    $('#mg-theme-btn').off('click').on('click', function() {
+        currentThemeIndex = (currentThemeIndex + 1) % themes.length;
+        const newTheme = themes[currentThemeIndex];
+        
+        // 应用新主题
+        $('#minigames-app').attr('data-theme', newTheme);
+        // 保存到本地
+        localStorage.setItem('st_minigames_theme', newTheme);
+        
+        // 简单的提示反馈（可选）
+        console.log(`[Minigames] 切换主题为: ${themeNames[currentThemeIndex]}`);
+    });
+
+    // ==========================================
+    // 🕹️ 菜单与游戏加载逻辑
+    // ==========================================
     const games = [
         { id: '2048', name: '2048', icon: '🔢' },
         { id: 'watermelon', name: '合成大西瓜', icon: '🍉' },
@@ -122,7 +149,6 @@ jQuery(async () => {
     });
     $('#mg-menu').html(menuHtml);
 
-    // 3. 界面切换逻辑
     $('#mg-close-btn').off('click').on('click', () => {
         $('#minigames-app').css('display', 'none');
         $('#mg-open-btn').show();
@@ -141,11 +167,10 @@ jQuery(async () => {
         loadGame(gameId);
     });
 
-    // 4. 加载游戏
     async function loadGame(gameId) {
         const container = $('#mg-game-container');
         container.empty(); 
-        container.html('<h2 style="color:#89b4fa; margin-top:20px;">加载中...</h2>');
+        container.html('<h2 style="text-align:center; margin-top:20px;">加载中...</h2>');
 
         try {
             const module = await import(`./games/game-${gameId}.js`);
@@ -158,7 +183,7 @@ jQuery(async () => {
         } catch (error) {
             console.warn(`[Minigames] 游戏 ${gameId} 加载失败:`, error);
             container.html(`
-                <div style="text-align: center; color: #a6adc8; padding: 20px;">
+                <div style="text-align: center; padding: 20px;">
                     <h2>🚧 开发中 🚧</h2>
                 </div>
             `);
