@@ -1,11 +1,10 @@
 {
-  "display_name": "小游戏合集",
-  "loading_order": 100,
-  "requires": [],
-  "optional": [],
-  "js": "index.js",
-  "css": "style.css",
-  "author": "Doubao",
-  "version": "1.17.11",
-  "homePage": ""
+    "display_name": "酒馆小游戏合集",
+    "loading_order": 10,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "choiyeonga",
+    "version": "1.0.0"
 }
