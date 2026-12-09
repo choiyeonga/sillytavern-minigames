@@ -1,0 +1,425 @@
+export function init(container) {
+    container.empty();
+    
+    // 1. 注入扫雷专属 CSS
+    const styleId = 'game-minesweeper-style';
+    if (!$('#' + styleId).length) {
+        const css = `
+        .ms-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 500px;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .ms-controls {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-bottom: 10px;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+        .ms-select, .ms-btn {
+            padding: 8px 12px;
+            border-radius: 5px;
+            border: none;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            background-color: #45475a;
+            color: #cdd6f4;
+            outline: none;
+        }
+        .ms-status {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-bottom: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #f38ba8;
+            background: #313244;
+            padding: 10px;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        .ms-mode-toggle {
+            display: flex;
+            background: #313244;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-bottom: 10px;
+            width: 100%;
+        }
+        .ms-mode-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            background: transparent;
+            color: #a6adc8;
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .ms-mode-btn.active-dig { background: #89b4fa; color: #11111b; }
+        .ms-mode-btn.active-flag { background: #f38ba8; color: #11111b; }
+        
+        .ms-board {
+            display: grid;
+            gap: 2px;
+            background: #313244;
+            padding: 4px;
+            border-radius: 5px;
+            margin: 0 auto;
+        }
+        .ms-cell {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background-color: #585b70;
+            border-radius: 2px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 1.2rem;
+            cursor: pointer;
+            box-shadow: inset 2px 2px 0px rgba(255,255,255,0.2), inset -2px -2px 0px rgba(0,0,0,0.3);
+            transition: background 0.1s;
+        }
+        .ms-cell:active {
+            background-color: #45475a;
+        }
+        .ms-cell.revealed {
+            background-color: #1e1e2e;
+            box-shadow: none;
+            cursor: default;
+        }
+        .ms-cell.mine {
+            background-color: #f38ba8;
+            color: #11111b;
+        }
+        .ms-cell.wrong-flag {
+            background-color: #f9e2af;
+            color: #11111b;
+        }
+        
+        /* 经典数字颜色 */
+        .ms-cell[data-val="1"] { color: #89b4fa; }
+        .ms-cell[data-val="2"] { color: #a6e3a1; }
+        .ms-cell[data-val="3"] { color: #f38ba8; }
+        .ms-cell[data-val="4"] { color: #cba6f7; }
+        .ms-cell[data-val="5"] { color: #fab387; }
+        .ms-cell[data-val="6"] { color: #94e2d5; }
+        .ms-cell[data-val="7"] { color: #cdd6f4; }
+        .ms-cell[data-val="8"] { color: #6c7086; }
+
+        /* 游戏结束遮罩 */
+        .ms-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 10;
+            border-radius: 8px;
+        }
+        .ms-overlay h2 { font-size: 2rem; color: white; margin-bottom: 20px; }
+        .ms-overlay button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background: #89b4fa;
+            color: #11111b;
+            border: none;
+            border-radius: 5px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        `;
+        $('<style>').attr('id', styleId).html(css).appendTo('head');
+    }
+
+    // 2. 难度配置 (难度越来越高)
+    const difficulties = [
+        { name: '1. 萌新 (9x9)', rows: 9, cols: 9, mines: 10 },
+        { name: '2. 初级 (12x12)', rows: 12, cols: 12, mines: 20 },
+        { name: '3. 中级 (16x16)', rows: 16, cols: 16, mines: 40 },
+        { name: '4. 高级 (16x20)', rows: 16, cols: 20, mines: 70 },
+        { name: '5. 专家 (20x20)', rows: 20, cols: 20, mines: 90 },
+        { name: '6. 地狱 (24x24)', rows: 24, cols: 24, mines: 140 }
+    ];
+    let currentDiffIndex = 0;
+
+    // 3. 渲染 HTML
+    const html = `
+    <div class="ms-wrapper" style="position:relative;">
+        <div class="ms-controls">
+            <select class="ms-select" id="ms-diff-select">
+                ${difficulties.map((d, i) => `<option value="${i}">${d.name}</option>`).join('')}
+            </select>
+            <button class="ms-btn" id="ms-reset-btn">🔄 重开</button>
+        </div>
+        
+        <div class="ms-status">
+            <span>💣 剩余: <span id="ms-mine-count">0</span></span>
+            <span>⏱️ 时间: <span id="ms-timer">0</span>s</span>
+        </div>
+        
+        <div class="ms-mode-toggle">
+            <button class="ms-mode-btn active-dig" id="ms-mode-dig">⛏️ 挖雷</button>
+            <button class="ms-mode-btn" id="ms-mode-flag">🚩 插旗</button>
+        </div>
+        
+        <div class="ms-board" id="ms-board"></div>
+        
+        <div class="ms-overlay" id="ms-overlay">
+            <h2 id="ms-overlay-text">游戏结束</h2>
+            <button id="ms-overlay-btn">再来一局</button>
+        </div>
+    </div>
+    `;
+    container.html(html);
+
+    // 4. 状态变量
+    let board = [];
+    let rows = 9, cols = 9, totalMines = 10;
+    let isGameOver = false;
+    let isFirstClick = true;
+    let isDigMode = true; // true: 挖雷, false: 插旗
+    let flagsPlaced = 0;
+    let revealedCount = 0;
+    let timer = null;
+    let timeElapsed = 0;
+
+    const $board = $('#ms-board');
+    const $mineCount = $('#ms-mine-count');
+    const $timer = $('#ms-timer');
+    const $overlay = $('#ms-overlay');
+    const $overlayText = $('#ms-overlay-text');
+
+    // 5. 初始化游戏
+    function initGame() {
+        clearInterval(timer);
+        timeElapsed = 0;
+        $timer.text(0);
+        isGameOver = false;
+        isFirstClick = true;
+        flagsPlaced = 0;
+        revealedCount = 0;
+        $overlay.css('display', 'none');
+        $board.empty();
+
+        let diff = difficulties[currentDiffIndex];
+        rows = diff.rows;
+        cols = diff.cols;
+        totalMines = diff.mines;
+
+        // 根据列数计算格子大小，确保在不同手机上自适应
+        const boardWidth = Math.min(window.innerWidth - 40, 450);
+        const cellSize = Math.floor(boardWidth / cols) - 2;
+        
+        $board.css({
+            'grid-template-columns': `repeat(${cols}, ${cellSize}px)`,
+            'grid-template-rows': `repeat(${rows}, ${cellSize}px)`
+        });
+
+        board = [];
+        for (let r = 0; r < rows; r++) {
+            let row = [];
+            for (let c = 0; c < cols; c++) {
+                row.push({
+                    r, c,
+                    isMine: false,
+                    isRevealed: false,
+                    isFlagged: false,
+                    neighborMines: 0,
+                    el: null
+                });
+            }
+            board.push(row);
+        }
+
+        // 渲染格子 DOM
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                let $cell = $(`<div class="ms-cell" id="ms-${r}-${c}"></div>`);
+                $cell.on('click', () => handleCellClick(r, c));
+                $board.append($cell);
+                board[r][c].el = $cell;
+            }
+        }
+
+        $mineCount.text(totalMines);
+    }
+
+    // 6. 布雷逻辑 (首次点击后布雷，保证第一下不踩雷)
+    function placeMines(firstR, firstC) {
+        let minesPlaced = 0;
+        while (minesPlaced < totalMines) {
+            let r = Math.floor(Math.random() * rows);
+            let c = Math.floor(Math.random() * cols);
+            
+            // 不能布雷在第一次点击的位置及周围 9 宫格
+            if (Math.abs(r - firstR) <= 1 && Math.abs(c - firstC) <= 1) continue;
+            
+            if (!board[r][c].isMine) {
+                board[r][c].isMine = true;
+                minesPlaced++;
+            }
+        }
+
+        // 计算周围雷数
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                if (board[r][c].isMine) continue;
+                let count = 0;
+                for (let i = -1; i <= 1; i++) {
+                    for (let j = -1; j <= 1; j++) {
+                        let nr = r + i, nc = c + j;
+                        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && board[nr][nc].isMine) {
+                            count++;
+                        }
+                    }
+                }
+                board[r][c].neighborMines = count;
+            }
+        }
+    }
+
+    // 7. 游戏计时器
+    function startTimer() {
+        timer = setInterval(() => {
+            timeElapsed++;
+            $timer.text(timeElapsed);
+        }, 1000);
+    }
+
+    // 8. 点击格子逻辑
+    function handleCellClick(r, c) {
+        if (isGameOver) return;
+        let cell = board[r][c];
+        if (cell.isRevealed) return;
+
+        // 插旗模式
+        if (!isDigMode) {
+            if (!cell.isFlagged && flagsPlaced < totalMines) {
+                cell.isFlagged = true;
+                cell.el.text('🚩');
+                flagsPlaced++;
+                $mineCount.text(totalMines - flagsPlaced);
+            } else if (cell.isFlagged) {
+                cell.isFlagged = false;
+                cell.el.text('');
+                flagsPlaced--;
+                $mineCount.text(totalMines - flagsPlaced);
+            }
+            return;
+        }
+
+        // 挖雷模式
+        if (cell.isFlagged) return; // 插了旗不能挖
+        
+        if (isFirstClick) {
+            isFirstClick = false;
+            placeMines(r, c);
+            startTimer();
+        }
+
+        if (cell.isMine) {
+            // 踩雷了
+            gameOver(false);
+            return;
+        }
+
+        // 翻开格子
+        revealCell(r, c);
+
+        // 检查是否胜利
+        if (revealedCount === rows * cols - totalMines) {
+            gameOver(true);
+        }
+    }
+
+    // 9. 递归翻开格子 (空白扩散)
+    function revealCell(r, c) {
+        if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+        let cell = board[r][c];
+        if (cell.isRevealed || cell.isFlagged) return;
+
+        cell.isRevealed = true;
+        revealedCount++;
+        cell.el.addClass('revealed');
+
+        if (cell.neighborMines > 0) {
+            cell.el.text(cell.neighborMines);
+            cell.el.attr('data-val', cell.neighborMines);
+        } else {
+            // 如果是空白，递归翻开周围 8 个格子
+            for (let i = -1; i <= 1; i++) {
+                for (let j = -1; j <= 1; j++) {
+                    if (i !== 0 || j !== 0) {
+                        revealCell(r + i, c + j);
+                    }
+                }
+            }
+        }
+    }
+
+    // 10. 游戏结束逻辑
+    function gameOver(isWin) {
+        isGameOver = true;
+        clearInterval(timer);
+
+        // 显示所有雷
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                let cell = board[r][c];
+                if (cell.isMine && !cell.isFlagged) {
+                    cell.el.addClass('revealed');
+                    cell.el.text('💣');
+                }
+                if (!cell.isMine && cell.isFlagged) {
+                    cell.el.addClass('wrong-flag');
+                    cell.el.text('❌');
+                }
+            }
+        }
+
+        if (isWin) {
+            $overlayText.text('🎉 扫雷成功！');
+        } else {
+            $overlayText.text('💥 踩雷了！');
+        }
+        $overlay.css('display', 'flex');
+    }
+
+    // 11. 事件绑定
+    $('#ms-diff-select').on('change', function() {
+        currentDiffIndex = parseInt($(this).val());
+        initGame();
+    });
+
+    $('#ms-reset-btn').on('click', initGame);
+    $('#ms-overlay-btn').on('click', initGame);
+
+    $('#ms-mode-dig').on('click', function() {
+        isDigMode = true;
+        $(this).addClass('active-dig').removeClass('active-flag');
+        $('#ms-mode-flag').removeClass('active-flag active-dig');
+    });
+
+    $('#ms-mode-flag').on('click', function() {
+        isDigMode = false;
+        $(this).addClass('active-flag').removeClass('active-dig');
+        $('#ms-mode-dig').removeClass('active-flag active-dig');
+    });
+
+    // 启动游戏
+    initGame();
+}
