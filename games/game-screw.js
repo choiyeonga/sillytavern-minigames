@@ -4,31 +4,30 @@ export function init(container) {
     const styleId = 'game-screw-canvas-final-god';
     if (!$('#' + styleId).length) {
         const css = `
-        .screw-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; font-family: sans-serif; }
-        .screw-top-ui { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 10px; width: 100%; max-width: 420px; }
+        .screw-wrapper { display: flex; flex-direction: column; align-items: center; width: 420px; font-family: sans-serif; transform-origin: top center; transition: transform 0.2s; }
         
-        /* 顶部信息栏 */
-        .screw-info-bar { display: flex; justify-content: space-between; width: 100%; font-size: 14px; font-weight: bold; color: #333; padding: 0 10px; box-sizing: border-box; }
-        .screw-info-bar span { background: rgba(255,255,255,0.6); padding: 4px 10px; border-radius: 10px; }
+        /* 顶部信息栏：更加紧凑 */
+        .screw-top-ui { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 8px; width: 100%; }
+        .screw-info-bar { display: flex; justify-content: space-between; width: 100%; font-size: 13px; font-weight: bold; color: #333; padding: 0 10px; box-sizing: border-box; }
+        .screw-info-bar span { background: rgba(255,255,255,0.8); padding: 4px 8px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
         
-        .screw-progress-wrap { width: 100%; height: 24px; background: rgba(255,255,255,0.4); border-radius: 12px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: #333; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); }
-        #screw-progress-fill { position: absolute; left: 0; top: 0; height: 100%; width: 0%; background: linear-gradient(90deg, #a6e3a1, #94e2d5); transition: width 0.3s; }
-        #screw-progress-text { position: relative; z-index: 1; }
-
-        .screw-boxes { display: flex; justify-content: center; gap: 10px; width: 100%; flex-wrap: wrap; min-height: 50px; }
-        .screw-box-item { width: 50px; height: 50px; background: #fff; border-radius: 10px; display: flex; justify-content: center; align-items: center; gap: 4px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); border: 2px solid #e0e0e0; transition: all 0.2s; }
-        .screw-box-hole { width: 10px; height: 10px; border-radius: 50%; background: #e0e0e0; }
+        /* 收纳盒：尺寸缩小 */
+        .screw-boxes { display: flex; justify-content: center; gap: 12px; width: 100%; }
+        .screw-box-item { width: 44px; height: 44px; background: #fff; border-radius: 8px; display: flex; justify-content: center; align-items: center; gap: 3px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); border: 2px solid #e0e0e0; transition: all 0.2s; }
+        .screw-box-hole { width: 8px; height: 8px; border-radius: 50%; background: #e0e0e0; }
         
-        .screw-tools { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0 10px; box-sizing: border-box; }
-        .screw-tray { display: flex; gap: 6px; background: rgba(0,0,0,0.1); padding: 6px 12px; border-radius: 20px; align-items: center; }
-        .screw-tray-slot { width: 18px; height: 18px; border-radius: 50%; background: rgba(0,0,0,0.1); border: 1px solid rgba(0,0,0,0.05); }
-        
-        .screw-btn-add { padding: 6px 12px; font-size: 12px; background: #fff; border: 2px solid #a9d7f5; color: #333; border-radius: 20px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        /* 托盘与按钮：尺寸缩小 */
+        .screw-tools { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0 15px; box-sizing: border-box; }
+        .screw-tray { display: flex; gap: 5px; background: rgba(0,0,0,0.1); padding: 5px 10px; border-radius: 15px; align-items: center; }
+        .screw-tray-slot { width: 14px; height: 14px; border-radius: 50%; background: rgba(0,0,0,0.1); border: 1px solid rgba(0,0,0,0.05); }
+        .screw-btn-add { padding: 6px 10px; font-size: 12px; background: #fff; border: 2px solid #a9d7f5; color: #333; border-radius: 15px; cursor: pointer; font-weight: bold; transition: 0.2s; }
         .screw-btn-add:disabled { opacity: 0.5; cursor: not-allowed; }
         
-        .screw-canvas-container { position: relative; width: 420px; height: 560px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.15); touch-action: none; }
+        /* 画布容器：保持 420x560 比例 */
+        .screw-canvas-container { position: relative; width: 420px; height: 560px; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 20px rgba(0,0,0,0.15); touch-action: none; background: #a9d7f5; }
         canvas.screw-game-canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
         
+        /* 结束遮罩 */
         .screw-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(255,255,255,0.9); backdrop-filter: blur(5px); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 10; }
         .screw-overlay h2 { color: #333; margin-bottom: 5px; }
         .screw-overlay-sub { color: #666; font-size: 14px; margin-bottom: 15px; text-align: center; line-height: 1.5; }
@@ -38,7 +37,7 @@ export function init(container) {
     }
 
     const html = `
-    <div class="screw-wrapper">
+    <div class="screw-wrapper" id="screw-wrapper">
         <div class="screw-top-ui">
             <div class="screw-info-bar">
                 <span id="screw-boxes-count">收纳盒子：0</span>
@@ -88,6 +87,30 @@ export function init(container) {
     const $addBtn = $('#screw-add-box'), $addLeft = $('#screw-add-left');
     const $boxesCount = $('#screw-boxes-count'), $liveScore = $('#screw-live-score');
 
+    // === 核心：自适应缩放 ===
+    function fitScreen() {
+        const $wrap = $('#screw-wrapper');
+        if (!$wrap.length) return;
+        const $parent = $wrap.parent(); 
+        const parentW = $parent.width() || window.innerWidth;
+        const parentH = $parent.height() || window.innerHeight;
+        
+        const contentW = 420; 
+        const contentH = $wrap[0].scrollHeight || 700; 
+        
+        // 计算缩放比例，留出一点边距
+        const scale = Math.min((parentW - 10) / contentW, (parentH - 10) / contentH, 1);
+        
+        $wrap.css({
+            'transform': `scale(${scale})`,
+            'margin': '0 auto'
+        });
+    }
+    
+    setTimeout(fitScreen, 50);
+    $(window).off('resize.screw').on('resize.screw', fitScreen);
+
+    // --- 原版数学库 ---
     const rngFromSeed = seed => { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
     const rnd = (rand, min, max) => min + rand() * (max - min);
     const pick = (rand, arr) => arr[Math.floor(rand() * arr.length)];
@@ -380,6 +403,7 @@ export function init(container) {
                 p.vx = noScrewDrop ? 0 : (p.vx || 0) * .992;
                 p.y += p.vy; p.x += p.vx || 0;
                 clampPanelInsideCanvas(p, true);
+                
                 const blocker = blockingFrontScrewForPanel(p, oldX, oldY);
                 if(blocker){
                     p.x = oldX; p.y = oldY; p.vx = 0; p.vy = 0; p.va = 0; p.falling = false; p.hanging = false; p.stuck = true; return;
@@ -505,7 +529,6 @@ export function init(container) {
         const pct = Math.round(panels.filter(p=>p.gone).length / panels.length * 100);
         details.progress = pct;
         
-        // 更新实时分数
         if (endless) {
             const boxCount = 3 + Math.max(0, Math.min(3, addBoxUses || 0));
             const multipliers = { 3:2.2, 4:1.75, 5:1.35, 6:1.05 };
@@ -627,6 +650,7 @@ export function init(container) {
         refillBoxes();
         drainTray();
         drawUI();
+        setTimeout(fitScreen, 100);
     });
 
     function start() {
@@ -646,6 +670,7 @@ export function init(container) {
         drawUI();
         draw();
         scheduleScrewStep();
+        setTimeout(fitScreen, 100);
     }
 
     $('#screw-restart').off('click').on('click', start);
