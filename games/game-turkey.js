@@ -1,40 +1,43 @@
 export function init(container) {
     container.empty();
 
-    const styleId = 'game-turkey-style';
+    const styleId = 'game-turkey-original';
     if (!$('#' + styleId).length) {
         const css = `
-        .tk-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 420px; font-family: sans-serif; user-select: none; }
+        .tk-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 420px; height: 100%; font-family: sans-serif; user-select: none; touch-action: none; }
         .tk-top { width: 100%; display: flex; justify-content: space-between; margin-bottom: 10px; gap: 5px; }
         .tk-stat { background: var(--bg-card, #313244); padding: 5px 10px; border-radius: 8px; flex: 1; text-align: center; }
         .tk-stat small { display: block; color: var(--text-sub, #a6adc8); font-size: 11px; }
         .tk-stat b { color: var(--text-main, #cdd6f4); font-size: 16px; }
         
         .tk-board { 
-            position: relative; width: 100%; aspect-ratio: 8 / 10; 
-            background: transparent; border-radius: 12px; 
+            position: relative; width: 100%; flex: 1; min-height: 350px; max-height: 500px; aspect-ratio: 8 / 10; 
+            background: var(--bg-play, #1e1e2e); border-radius: 12px; 
             overflow: hidden; margin-bottom: 10px; 
             box-shadow: inset 0 4px 15px rgba(0,0,0,0.5); 
-            touch-action: none;
+            touch-action: none; /* 核心：彻底禁用浏览器滑动 */
         }
+        
         .tk-block { 
             position: absolute; border-radius: 6px; border: 2px solid rgba(255,255,255,0.2);
             display: flex; justify-content: center; align-items: center;
             font-size: 16px; font-weight: bold; color: #fff;
             box-shadow: inset 0 -3px 0 rgba(0,0,0,0.2); cursor: grab;
             transition: left 0.15s, top 0.15s, transform 0.15s;
+            touch-action: none; /* 核心：禁止方块上的滑动默认行为 */
+            will-change: left, top;
         }
         .tk-block.sel { transform: scale(1.05); z-index: 10; box-shadow: 0 0 10px #fff; border-color: #fff; cursor: grabbing; }
         .tk-block.dim { opacity: 0.4; pointer-events: none; }
-        .tk-block.shatter { animation: tk-shatter 0.3s forwards; }
+        .tk-block.shatter { animation: tk-shatter 0.3s forwards; pointer-events: none; }
         @keyframes tk-shatter { 100% { transform: scale(0) rotate(45deg); opacity: 0; } }
         
-        .tk-tools { display: flex; gap: 10px; width: 100%; }
+        .tk-tools { display: flex; gap: 10px; width: 100%; padding-bottom: 10px; }
         .tk-btn { flex: 1; padding: 10px; border-radius: 8px; border: none; background: var(--bg-card, #45475a); color: var(--text-main, #cdd6f4); font-weight: bold; cursor: pointer; transition: 0.2s; }
         .tk-btn.active { background: var(--accent, #89b4fa); color: #11111b; }
         .tk-btn:disabled { opacity: 0.5; }
         
-        .tk-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; border-radius: 12px; }
+        .tk-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; border-radius: 12px; backdrop-filter: blur(4px); }
         .tk-overlay h2 { color: #fff; margin-bottom: 20px; }
         .tk-btn-restart { padding: 10px 24px; border-radius: 20px; border: none; background: var(--accent, #4f8df7); color: #fff; font-weight: bold; font-size: 16px; cursor: pointer; }
         `;
@@ -121,6 +124,7 @@ export function init(container) {
 
     function highest() { return st.blocks.length ? Math.min(...st.blocks.map(b => b.row)) : H; }
 
+    // 强化版重力引擎：确保任何悬空方块严丝合缝落下
     function gravity() {
         let moved = false, any = true;
         while (any) {
@@ -128,22 +132,23 @@ export function init(container) {
             const bs = st.blocks.slice().sort((a, b) => b.row - a.row);
             for (const b of bs) {
                 if (b.row >= H - 1) continue;
-                const g = grid(b.id); let ok = true;
-                for (let c = b.col; c < b.col + b.len; c++) if (g[b.row + 1][c]) ok = false;
+                const g = grid(b.id); 
+                let ok = true;
+                for (let c = b.col; c < b.col + b.len; c++) {
+                    // 如果下方有方块阻挡，就不能下落
+                    if (g[b.row + 1] && g[b.row + 1][c]) ok = false;
+                }
                 if (ok) { b.row++; moved = any = true; }
             }
         }
         return moved;
     }
 
-    // === 修复：满行判定 ===
     function fullRows() {
         const g = grid(), rows = [];
         for (let r = 0; r < H; r++) {
             let full = true;
-            for (let c = 0; c < W; c++) {
-                if (!g[r][c]) { full = false; break; }
-            }
+            for (let c = 0; c < W; c++) if (!g[r][c]) { full = false; break; }
             if (full) rows.push(r);
         }
         return rows;
@@ -207,8 +212,7 @@ export function init(container) {
     function draw() {
         if (st.over) return;
         const cell = $board.width() / W;
-        $board.css('--tk-cell', cell + 'px');
-
+        
         $score.text(st.score); $lines.text(st.details.clearedLines); $combo.text(st.combo);
 
         $('.tk-btn').each(function () {
@@ -225,6 +229,7 @@ export function init(container) {
             let el = blockElements.get(b.id);
             if (!el) {
                 el = $(`<div class="tk-block" data-id="${b.id}"><span>${['-v-','^v^','owo','-u-','>v<','^_^','ouo','-ᴗ-','>u<','uvu'][Math.floor(Math.random()*10)]}</span></div>`);
+                // 绑定 pointerdown 阻止默认行为，防止页面滑动
                 el.on('pointerdown', e => { e.preventDefault(); startDrag(e, b.id); });
                 el.on('click', e => { if (selectedTool) useTool(b); });
                 $board.append(el);
@@ -246,38 +251,55 @@ export function init(container) {
         const cell = $board.width() / W;
         drag = { id, startX: e.clientX, startCol: b.col, col: b.col, cell };
         blockElements.get(id)?.addClass('sel');
-        $(document).on('pointermove.tk', moveDrag).on('pointerup.tk', endDrag);
+        
+        // 绑定到 document 上，防止手指移出方块导致指针事件丢失
+        $(document).off('pointermove.tk pointerup.tk pointercancel.tk')
+                   .on('pointermove.tk', moveDrag)
+                   .on('pointerup.tk pointercancel.tk', endDrag);
     }
 
     function moveDrag(e) {
         if (!drag) return;
+        e.preventDefault(); // 阻止页面滚动
+        
         const b = st.blocks.find(x => x.id === drag.id);
         if (!b) return;
+        
         let col = drag.startCol + Math.round((e.clientX - drag.startX) / drag.cell);
         col = Math.max(0, Math.min(W - b.len, col));
+        
         if (canAt(b, col)) { drag.col = col; }
         
         const el = blockElements.get(b.id);
         if(el) el.css('left', (drag.col * drag.cell + 2) + 'px');
     }
 
-    async function endDrag() {
-        $(document).off('pointermove.tk').off('pointerup.tk');
-        const d = drag; drag = null;
+    async function endDrag(e) {
+        $(document).off('pointermove.tk pointerup.tk pointercancel.tk');
+        const d = drag; 
+        drag = null;
         if (!d) return;
         
         const b = st.blocks.find(x => x.id === d.id);
         blockElements.get(d.id)?.removeClass('sel');
         
-        if (!b || d.col === b.col || !canAt(b, d.col)) { draw(); return; }
+        if (!b || d.col === b.col || !canAt(b, d.col)) { 
+            draw(); 
+            return; 
+        }
         
         busy = true;
         b.col = d.col;
         st.moves++;
         draw();
-        await delay(150);
-        await afterMove();
-        busy = false;
+        
+        try {
+            await delay(150);
+            await afterMove();
+        } finally {
+            // 核心修复：绝对保证 busy 状态被重置，哪怕中间报错
+            busy = false; 
+        }
     }
 
     async function useTool(b) {
@@ -288,27 +310,29 @@ export function init(container) {
         selectedTool = ''; st.tools[t]--;
         busy = true;
 
-        if (t === 'thunder') {
-            const cx = b.col + Math.floor(b.len / 2), cy = b.row;
-            const doomed = st.blocks.filter(x => {
-                for (let c = x.col; c < x.col + x.len; c++) if (Math.abs(c - cx) <= 1 && Math.abs(x.row - cy) <= 1) return true;
-                return false;
-            });
-            doomed.forEach(x => blockElements.get(x.id)?.addClass('shatter'));
-            await delay(300);
-            st.blocks = st.blocks.filter(x => !doomed.some(y => y.id === x.id));
-        } 
-        else if (t === 'stardust') {
-            st.blocks = st.blocks.filter(x => x.color !== b.color);
-        } 
-        else if (t === 'hammer') {
-            st.blocks = st.blocks.filter(x => x.id !== b.id);
-            for (let c = 0; c < b.len; c++) st.blocks.push({ id: rid(), row: b.row, col: b.col + c, len: 1, color: b.color });
+        try {
+            if (t === 'thunder') {
+                const cx = b.col + Math.floor(b.len / 2), cy = b.row;
+                const doomed = st.blocks.filter(x => {
+                    for (let c = x.col; c < x.col + x.len; c++) if (Math.abs(c - cx) <= 1 && Math.abs(x.row - cy) <= 1) return true;
+                    return false;
+                });
+                doomed.forEach(x => blockElements.get(x.id)?.addClass('shatter'));
+                await delay(300);
+                st.blocks = st.blocks.filter(x => !doomed.some(y => y.id === x.id));
+            } 
+            else if (t === 'stardust') {
+                st.blocks = st.blocks.filter(x => x.color !== b.color);
+            } 
+            else if (t === 'hammer') {
+                st.blocks = st.blocks.filter(x => x.id !== b.id);
+                for (let c = 0; c < b.len; c++) st.blocks.push({ id: rid(), row: b.row, col: b.col + c, len: 1, color: b.color });
+            }
+            await settle(false);
+        } finally {
+            draw();
+            busy = false;
         }
-
-        await settle(false);
-        draw();
-        busy = false;
     }
 
     $('.tk-btn').on('click', function () {
@@ -326,10 +350,13 @@ export function init(container) {
         blockElements.forEach(el => el.remove());
         blockElements.clear();
         for (let r = 6; r < 10; r++) st.blocks.push(...rowBlocks(r));
+        gravity(); // 重置后先下落一次
         draw();
     });
 
+    // 启动初始化
     for (let r = 6; r < 10; r++) st.blocks.push(...rowBlocks(r));
+    gravity();
     draw();
     $(window).off('resize.tk').on('resize.tk', draw);
 }
