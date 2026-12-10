@@ -1,7 +1,7 @@
 export function init(container) {
     container.empty();
 
-    const styleId = 'game-turkey-original';
+    const styleId = 'game-turkey-original-final';
     if (!$('#' + styleId).length) {
         const css = `
         .tk-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 420px; height: 100%; font-family: sans-serif; user-select: none; touch-action: none; }
@@ -15,7 +15,7 @@ export function init(container) {
             background: var(--bg-play, #1e1e2e); border-radius: 12px; 
             overflow: hidden; margin-bottom: 10px; 
             box-shadow: inset 0 4px 15px rgba(0,0,0,0.5); 
-            touch-action: none; /* 核心：彻底禁用浏览器滑动 */
+            touch-action: none;
         }
         
         .tk-block { 
@@ -24,9 +24,13 @@ export function init(container) {
             font-size: 16px; font-weight: bold; color: #fff;
             box-shadow: inset 0 -3px 0 rgba(0,0,0,0.2); cursor: grab;
             transition: left 0.15s, top 0.15s, transform 0.15s;
-            touch-action: none; /* 核心：禁止方块上的滑动默认行为 */
+            touch-action: none;
             will-change: left, top;
         }
+        /* 原版的上推动画 */
+        .tk-block.row-push { transition: none; }
+        .tk-block.row-push.run { transition: top 0.24s ease-in-out; }
+        
         .tk-block.sel { transform: scale(1.05); z-index: 10; box-shadow: 0 0 10px #fff; border-color: #fff; cursor: grabbing; }
         .tk-block.dim { opacity: 0.4; pointer-events: none; }
         .tk-block.shatter { animation: tk-shatter 0.3s forwards; pointer-events: none; }
@@ -75,6 +79,7 @@ export function init(container) {
 
     let st = { blocks: [], score: 0, moves: 0, combo: 0, tools: { thunder: 3, stardust: 3, hammer: 3 }, details: { clearedLines: 0, maxCombo: 0 }, over: false };
     let busy = false, selectedTool = '', drag = null;
+    let pushResolve = null;
 
     const blockElements = new Map();
 
@@ -123,8 +128,8 @@ export function init(container) {
     }
 
     function highest() { return st.blocks.length ? Math.min(...st.blocks.map(b => b.row)) : H; }
+    function occupiedRows() { return new Set(st.blocks.map(b => b.row).filter(r => r >= 0 && r < H)).size; }
 
-    // 强化版重力引擎：确保任何悬空方块严丝合缝落下
     function gravity() {
         let moved = false, any = true;
         while (any) {
@@ -135,7 +140,6 @@ export function init(container) {
                 const g = grid(b.id); 
                 let ok = true;
                 for (let c = b.col; c < b.col + b.len; c++) {
-                    // 如果下方有方块阻挡，就不能下落
                     if (g[b.row + 1] && g[b.row + 1][c]) ok = false;
                 }
                 if (ok) { b.row++; moved = any = true; }
@@ -181,6 +185,7 @@ export function init(container) {
         return total;
     }
 
+    // === 核心还原：原版推入与补牌逻辑 ===
     function addRow() {
         st.blocks.forEach(b => b.row--);
         const needOne = highest() <= 1;
@@ -189,14 +194,80 @@ export function init(container) {
         if (st.blocks.some(b => b.row < 0)) gameOver();
     }
 
+    function refillToThreeRows() {
+        gravity(); 
+        const rows = Array.from(new Set(st.blocks.map(b => b.row))).sort((a,b)=>a-b); 
+        const keepRows = rows.slice(-1); 
+        if(keepRows.length){ 
+            st.blocks = st.blocks.filter(b => b.row === keepRows[0]).map(b => Object.assign(b, { row: 7 })); 
+            for(let r = 8; r < 10; r++) addGeneratedRow(r); 
+        } else { 
+            st.blocks = []; 
+            for(let r = 7; r < 10; r++) addGeneratedRow(r); 
+        } 
+    }
+
+    function addGeneratedRow(row) {
+        const bs = rowBlocks(row);
+        st.blocks.push(...bs);
+    }
+
+    async function refillIfAlmostClear() {
+        if (st.over) return false;
+        gravity();
+        if (occupiedRows() > 1) return false;
+        
+        st.score += 300;
+        for (let attempt = 0; attempt < 3 && !st.over && occupiedRows() <= 1; attempt++) {
+            refillToThreeRows();
+            draw();
+            await delay(360);
+            await settle(false);
+            gravity();
+        }
+        if (!st.over && occupiedRows() <= 1) { refillToThreeRows(); draw(); }
+        return true;
+    }
+
+    function animateRowPush() {
+        const blocks = $board.find('.tk-block').toArray();
+        if (!blocks.length) return Promise.resolve();
+        
+        // 强制清除之前的动画残留
+        $(blocks).removeClass('row-push run');
+        void $board[0].offsetHeight; 
+        
+        return new Promise(resolve => {
+            pushResolve = resolve;
+            $(blocks).addClass('row-push');
+            requestAnimationFrame(() => {
+                if (st.over) { if(pushResolve) pushResolve(); return; }
+                $(blocks).addClass('run');
+                setTimeout(() => {
+                    $(blocks).removeClass('row-push run');
+                    if (pushResolve) { pushResolve(); pushResolve = null; }
+                }, 240);
+            });
+        });
+    }
+
     async function afterMove() {
         const cleared = await settle(true);
-        if (!st.over) {
-            addRow();
+        if (st.over) return;
+        
+        // 如果消除了，检查是否快空了
+        const refilled = cleared ? await refillIfAlmostClear() : false;
+        if (st.over) return;
+
+        if (!refilled) {
+            addRow(); // 整体上移，底部生成新行
             if (!st.over) {
                 draw();
-                await delay(200);
-                await settle(false);
+                await animateRowPush(); // 播放被顶上去的动画
+                if (!st.over) {
+                    await settle(false);
+                    await refillIfAlmostClear();
+                }
             }
         }
         draw();
@@ -229,7 +300,6 @@ export function init(container) {
             let el = blockElements.get(b.id);
             if (!el) {
                 el = $(`<div class="tk-block" data-id="${b.id}"><span>${['-v-','^v^','owo','-u-','>v<','^_^','ouo','-ᴗ-','>u<','uvu'][Math.floor(Math.random()*10)]}</span></div>`);
-                // 绑定 pointerdown 阻止默认行为，防止页面滑动
                 el.on('pointerdown', e => { e.preventDefault(); startDrag(e, b.id); });
                 el.on('click', e => { if (selectedTool) useTool(b); });
                 $board.append(el);
@@ -252,7 +322,6 @@ export function init(container) {
         drag = { id, startX: e.clientX, startCol: b.col, col: b.col, cell };
         blockElements.get(id)?.addClass('sel');
         
-        // 绑定到 document 上，防止手指移出方块导致指针事件丢失
         $(document).off('pointermove.tk pointerup.tk pointercancel.tk')
                    .on('pointermove.tk', moveDrag)
                    .on('pointerup.tk pointercancel.tk', endDrag);
@@ -260,7 +329,7 @@ export function init(container) {
 
     function moveDrag(e) {
         if (!drag) return;
-        e.preventDefault(); // 阻止页面滚动
+        e.preventDefault();
         
         const b = st.blocks.find(x => x.id === drag.id);
         if (!b) return;
@@ -297,7 +366,6 @@ export function init(container) {
             await delay(150);
             await afterMove();
         } finally {
-            // 核心修复：绝对保证 busy 状态被重置，哪怕中间报错
             busy = false; 
         }
     }
@@ -317,7 +385,7 @@ export function init(container) {
                     for (let c = x.col; c < x.col + x.len; c++) if (Math.abs(c - cx) <= 1 && Math.abs(x.row - cy) <= 1) return true;
                     return false;
                 });
-                doomed.forEach(x => blockElements.get(x.id)?.addClass('shatter'));
+                doomed.forEach(x => blockElements.get(x.id)?.classList.add('shatter'));
                 await delay(300);
                 st.blocks = st.blocks.filter(x => !doomed.some(y => y.id === x.id));
             } 
@@ -329,6 +397,7 @@ export function init(container) {
                 for (let c = 0; c < b.len; c++) st.blocks.push({ id: rid(), row: b.row, col: b.col + c, len: 1, color: b.color });
             }
             await settle(false);
+            await refillIfAlmostClear();
         } finally {
             draw();
             busy = false;
@@ -349,13 +418,13 @@ export function init(container) {
         busy = false; selectedTool = ''; drag = null;
         blockElements.forEach(el => el.remove());
         blockElements.clear();
-        for (let r = 6; r < 10; r++) st.blocks.push(...rowBlocks(r));
-        gravity(); // 重置后先下落一次
+        for (let r = 7; r < 10; r++) addGeneratedRow(r);
+        gravity();
         draw();
     });
 
-    // 启动初始化
-    for (let r = 6; r < 10; r++) st.blocks.push(...rowBlocks(r));
+    // 启动，原版初始给3行
+    for (let r = 7; r < 10; r++) addGeneratedRow(r);
     gravity();
     draw();
     $(window).off('resize.tk').on('resize.tk', draw);
