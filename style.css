@@ -1,9 +1,11 @@
 #minigames-app {
+    /* 默认深色主题 */
     --bg-main: #1e1e2e;
     --bg-header: #313244;
     --bg-card: #45475a;
     --bg-play: #11111b;
     --text-main: #cdd6f4;
+    --text-sub: #a6adc8;
     --accent: #89b4fa;
     --btn-close: #f38ba8;
 
@@ -17,6 +19,25 @@
     z-index: 2147483640 !important; 
     display: none;
     font-family: sans-serif;
+    transition: background-color 0.3s, color 0.3s;
+}
+
+/* 浅色主题 */
+#minigames-app[data-theme="theme-light"] {
+    --bg-main: #f8f9fa; --bg-header: #e9ecef; --bg-card: #dee2e6; --bg-play: #ffffff;
+    --text-main: #212529; --text-sub: #495057; --accent: #0d6efd; --btn-close: #dc3545;
+}
+
+/* 樱花粉主题 */
+#minigames-app[data-theme="theme-sakura"] {
+    --bg-main: #fff0f5; --bg-header: #ffe4e1; --bg-card: #ffb6c1; --bg-play: #fffaf0;
+    --text-main: #d11141; --text-sub: #e06666; --accent: #ff69b4; --btn-close: #d11141;
+}
+
+/* 赛博朋克主题 */
+#minigames-app[data-theme="theme-cyber"] {
+    --bg-main: #000000; --bg-header: #111111; --bg-card: #222222; --bg-play: #050505;
+    --text-main: #00ffcc; --text-sub: #ff00ff; --accent: #ffff00; --btn-close: #ff0000;
 }
 
 /* 顶部标题栏 */
@@ -29,19 +50,20 @@
     align-items: center;
     padding: 0 15px;
     background-color: var(--bg-header);
-    border-bottom: 2px solid #45475a;
+    border-bottom: 2px solid rgba(0,0,0,0.1);
     box-sizing: border-box;
+    transition: background-color 0.3s;
 }
 
 .mg-title { font-size: 16px; font-weight: bold; color: var(--accent); }
 .mg-close { cursor: pointer; font-size: 22px; color: var(--btn-close); }
 
-/* 菜单区：绝对定位，强制撑开 */
+/* 菜单区 */
 #mg-menu {
     position: absolute;
     top: 50px; left: 0; right: 0; bottom: 0;
     padding: 15px;
-    display: grid !important;
+    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
     gap: 10px;
     overflow-y: auto;
@@ -59,12 +81,15 @@
     padding: 12px 5px;
     cursor: pointer;
     height: 85px; 
+    transition: background-color 0.3s, transform 0.1s;
 }
 
-.mg-game-icon { font-size: 28px; margin-bottom: 6px; }
-.mg-game-name { font-size: 12px; font-weight: bold; text-align: center; }
+.mg-game-card:active { transform: scale(0.95); }
 
-/* 游玩区：绝对定位，强制撑开 */
+.mg-game-icon { font-size: 28px; margin-bottom: 6px; }
+.mg-game-name { font-size: 12px; font-weight: bold; text-align: center; color: var(--text-main); }
+
+/* 游玩区 */
 #mg-play-area {
     position: absolute;
     top: 50px; left: 0; right: 0; bottom: 0;
@@ -72,6 +97,7 @@
     background-color: var(--bg-play);
     overflow-y: auto;
     box-sizing: border-box;
+    transition: background-color 0.3s;
 }
 
 .mg-back-btn {
