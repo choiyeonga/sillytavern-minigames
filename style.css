@@ -3,7 +3,7 @@
     --bg-main: #1e1e2e;
     --bg-header: #313244;
     --bg-card: #45475a;
-    --bg-play: #11111b;
+    --bg-play: #1e1e2e; /* 改掉了原来的纯黑，跟主背景一致 */
     --text-main: #cdd6f4;
     --text-sub: #a6adc8;
     --accent: #89b4fa;
@@ -24,19 +24,19 @@
 
 /* 浅色主题 */
 #minigames-app[data-theme="theme-light"] {
-    --bg-main: #f8f9fa; --bg-header: #e9ecef; --bg-card: #dee2e6; --bg-play: #ffffff;
+    --bg-main: #f8f9fa; --bg-header: #e9ecef; --bg-card: #dee2e6; --bg-play: #f8f9fa;
     --text-main: #212529; --text-sub: #495057; --accent: #0d6efd; --btn-close: #dc3545;
 }
 
 /* 樱花粉主题 */
 #minigames-app[data-theme="theme-sakura"] {
-    --bg-main: #fff0f5; --bg-header: #ffe4e1; --bg-card: #ffb6c1; --bg-play: #fffaf0;
+    --bg-main: #fff0f5; --bg-header: #ffe4e1; --bg-card: #ffb6c1; --bg-play: #fff0f5;
     --text-main: #d11141; --text-sub: #e06666; --accent: #ff69b4; --btn-close: #d11141;
 }
 
 /* 赛博朋克主题 */
 #minigames-app[data-theme="theme-cyber"] {
-    --bg-main: #000000; --bg-header: #111111; --bg-card: #222222; --bg-play: #050505;
+    --bg-main: #000000; --bg-header: #111111; --bg-card: #222222; --bg-play: #000000;
     --text-main: #00ffcc; --text-sub: #ff00ff; --accent: #ffff00; --btn-close: #ff0000;
 }
 
@@ -52,7 +52,7 @@
     background-color: var(--bg-header);
     border-bottom: 2px solid rgba(0,0,0,0.1);
     box-sizing: border-box;
-    transition: background-color 0.3s;
+    z-index: 100;
 }
 
 .mg-title { font-size: 16px; font-weight: bold; color: var(--accent); }
@@ -96,26 +96,32 @@
     display: none;
     background-color: var(--bg-play);
     overflow-y: auto;
+    overflow-x: hidden;
     box-sizing: border-box;
-    transition: background-color 0.3s;
+    z-index: 1;
 }
 
+/* 返回按钮：层级拉满，绝对不可能被挡住 */
 .mg-back-btn {
-    position: absolute;
-    top: 10px; left: 10px;
-    padding: 6px 14px;
+    position: fixed;
+    top: 60px; left: 15px;
+    padding: 8px 16px;
     background-color: var(--btn-close);
     color: #fff;
     border: none;
-    border-radius: 5px;
+    border-radius: 8px;
     cursor: pointer;
     font-weight: bold;
-    z-index: 99;
+    z-index: 2147483647 !important; 
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
 }
 
 #mg-game-container {
     width: 100%;
     min-height: 100%;
-    padding-top: 45px; 
+    padding-top: 60px; 
     box-sizing: border-box;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
 }
