@@ -1,10 +1,7 @@
 jQuery(async () => {
-    // 清除历史坐标
-    localStorage.removeItem('st_minigames_btn_pos');
-
     const html = `
-    <!-- 悬浮球：透明底色 + 白色虚线外圈 + 🕹️ 摇杆图标 -->
-    <div id="mg-open-btn" style="position:fixed !important; top: 50% !important; left: 10px !important; transform: translateY(-50%) !important; width: 50px !important; height: 50px !important; border: 2px dashed rgba(255,255,255,0.7) !important; background-color: transparent !important; border-radius: 50% !important; display: flex !important; justify-content: center !important; align-items: center !important; font-size: 24px !important; box-shadow: 0 4px 10px rgba(0,0,0,0.3) !important; cursor: pointer !important; z-index: 2147483647 !important; text-shadow: 0px 2px 4px rgba(0,0,0,0.8) !important;">🕹️</div>
+    <!-- 悬浮球：透明底色 + 虚线外圈 + 🕹️ 图标 -->
+    <div id="mg-open-btn" style="position:fixed !important; top: 50% !important; left: 10px !important; transform: translateY(-50%) !important; width: 50px !important; height: 50px !important; border: 2px dashed rgba(255,255,255,0.7) !important; background-color: transparent !important; border-radius: 50% !important; display: flex !important; justify-content: center !important; align-items: center !important; font-size: 24px !important; box-shadow: 0 4px 10px rgba(0,0,0,0.3) !important; cursor: pointer !important; z-index: 2147483647 !important; text-shadow: 0px 2px 4px rgba(0,0,0,0.8) !important; touch-action: none;">🕹️</div>
     
     <div id="minigames-app">
         <div class="mg-header">
@@ -22,19 +19,59 @@ jQuery(async () => {
         $('body').append(html);
     }
 
-    // 打开大厅
-    $('#mg-open-btn').off('click').on('click', function() {
+    // === 悬浮球拖拽逻辑 ===
+    const $btn = $('#mg-open-btn');
+    let isDragging = false, hasMoved = false, startX, startY, initialLeft, initialTop;
+
+    // 读取记忆位置
+    const savedPos = localStorage.getItem('st_minigames_btn_pos');
+    if (savedPos) {
+        try {
+            const pos = JSON.parse(savedPos);
+            $btn.css({ left: pos.left + 'px', top: pos.top + 'px', transform: 'none' });
+        } catch(e) {}
+    }
+
+    $btn[0].addEventListener('pointerdown', function(e) {
+        isDragging = true; hasMoved = false;
+        startX = e.clientX; startY = e.clientY;
+        let rect = this.getBoundingClientRect();
+        initialLeft = rect.left; initialTop = rect.top;
+        this.style.transform = 'none'; // 解除居中
+        this.style.left = initialLeft + 'px'; this.style.top = initialTop + 'px';
+        this.setPointerCapture(e.pointerId);
+    });
+
+    $btn[0].addEventListener('pointermove', function(e) {
+        if (!isDragging) return;
+        e.preventDefault(); 
+        let dx = e.clientX - startX, dy = e.clientY - startY;
+        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) hasMoved = true;
+        
+        let newLeft = Math.max(0, Math.min(initialLeft + dx, window.innerWidth - this.offsetWidth));
+        let newTop = Math.max(0, Math.min(initialTop + dy, window.innerHeight - this.offsetHeight));
+        this.style.left = newLeft + 'px'; this.style.top = newTop + 'px';
+    });
+
+    $btn[0].addEventListener('pointerup', function(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        // 保存位置
+        let rect = this.getBoundingClientRect();
+        localStorage.setItem('st_minigames_btn_pos', JSON.stringify({ left: rect.left, top: rect.top }));
+    });
+
+    $btn.off('click').on('click', function() {
+        if (hasMoved) return; 
         $('#minigames-app').css('display', 'block'); 
         $(this).hide(); 
     });
 
-    // 关闭大厅
     $('#mg-close-btn').off('click').on('click', () => {
         $('#minigames-app').css('display', 'none');
         $('#mg-open-btn').show();
     });
     
-    // 返回菜单
     $('#mg-back-btn').off('click').on('click', () => {
         $('#mg-play-area').css('display', 'none');
         $('#mg-menu').css('display', 'block');
@@ -62,15 +99,10 @@ jQuery(async () => {
 
     let menuHtml = '';
     games.forEach(game => {
-        menuHtml += `
-        <div class="mg-game-card" data-id="${game.id}">
-            <div class="mg-game-icon">${game.icon}</div>
-            <div class="mg-game-name">${game.name}</div>
-        </div>`;
+        menuHtml += `<div class="mg-game-card" data-id="${game.id}"><div class="mg-game-icon">${game.icon}</div><div class="mg-game-name">${game.name}</div></div>`;
     });
     $('#mg-menu').html(menuHtml);
 
-    // 点击游戏
     $('.mg-game-card').off('click').on('click', function() {
         const gameId = $(this).data('id');
         $('#mg-menu').css('display', 'none');
@@ -78,27 +110,17 @@ jQuery(async () => {
         loadGame(gameId);
     });
 
-    // 动态加载
     async function loadGame(gameId) {
         const container = $('#mg-game-container');
         container.empty(); 
         container.html('<h2 style="color:#89b4fa; text-align:center; margin-top:20px;">加载中...</h2>');
-
         try {
             const module = await import(`./games/game-${gameId}.js`);
             if (module && typeof module.init === 'function') {
-                container.empty(); 
-                module.init(container); 
-            } else {
-                throw new Error("未找到 init");
-            }
+                container.empty(); module.init(container); 
+            } else { throw new Error("未找到 init"); }
         } catch (error) {
-            console.warn(`[Minigames] 游戏 ${gameId} 加载失败:`, error);
-            container.html(`
-                <div style="text-align: center; color: #a6adc8; padding: 20px;">
-                    <h2>🚧 开发中 🚧</h2>
-                </div>
-            `);
+            container.html(`<div style="text-align: center; color: #a6adc8; padding: 20px;"><h2>🚧 开发中 🚧</h2></div>`);
         }
     }
 });
