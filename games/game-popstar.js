@@ -1,24 +1,23 @@
 export function init(container) {
     container.empty();
 
-    const styleId = 'game-popstar-original';
+    const styleId = 'game-popstar-pure';
     if (!$('#' + styleId).length) {
         const css = `
-        .popstar-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 460px; height: 100%; padding: 10px; box-sizing: border-box; font-family: sans-serif; user-select: none; }
+        .popstar-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 460px; height: 100%; padding: 10px; box-sizing: border-box; font-family: sans-serif; user-select: none; position: relative; }
         
         /* 顶部信息栏 */
         .popstar-top { display: flex; justify-content: space-between; width: 100%; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
-        .popstar-stat { background: #313244; padding: 4px 8px; border-radius: 6px; font-size: 12px; color: #cdd6f4; font-weight: bold; flex: 1; text-align: center; }
+        .popstar-stat { background: var(--bg-card, #313244); padding: 6px 8px; border-radius: 6px; font-size: 13px; color: var(--text-main, #cdd6f4); font-weight: bold; flex: 1; text-align: center; }
         .popstar-stat.target-met { color: #a6e3a1; border: 1px solid #a6e3a1; }
         
         /* 棋盘区 */
         .popstar-stage { position: relative; width: 100%; flex: 1; display: flex; justify-content: center; align-items: center; overflow: hidden; }
         .popstar-board { 
             position: relative; width: 100%; max-width: min(100%, 460px); aspect-ratio: 1/1; 
-            background: #11111b; border-radius: 8px; box-shadow: inset 0 4px 15px rgba(0,0,0,0.5);
+            background: transparent; border-radius: 8px; box-shadow: inset 0 4px 15px rgba(0,0,0,0.2);
         }
         
-        /* 星星节点 */
         .popstar-cell {
             position: absolute; width: 10%; height: 10%;
             display: flex; justify-content: center; align-items: center;
@@ -28,24 +27,23 @@ export function init(container) {
         .popstar-cell.removing { transform: scale(1.5); opacity: 0; pointer-events: none; z-index: 2; }
         .popstar-cell.hint { animation: ps-shake 0.4s; }
         @keyframes ps-shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-4px);} 75%{transform:translateX(4px);} }
+        .popstar-star { width: 85%; height: 85%; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5)); }
         
-        .popstar-star { width: 85%; height: 85%; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.6)); }
-        
-        /* 飘分特效 */
+        /* 飘分 */
         .popstar-score-pop { position: absolute; color: #fff; font-weight: bold; font-size: 18px; text-shadow: 0 2px 4px rgba(0,0,0,0.8); pointer-events: none; animation: ps-float 0.8s ease-out forwards; z-index: 10; }
         @keyframes ps-float { 0%{ opacity: 1; transform: translateY(0) scale(1); } 100%{ opacity: 0; transform: translateY(-40px) scale(1.2); } }
         
-        /* 底部道具 */
+        /* 道具 */
         .popstar-actions { display: flex; gap: 10px; width: 100%; margin-top: 15px; }
-        .popstar-btn { flex: 1; padding: 10px; border-radius: 8px; border: none; background: #45475a; color: #cdd6f4; font-weight: bold; cursor: pointer; transition: 0.2s; }
-        .popstar-btn.active { background: #89b4fa; color: #11111b; }
+        .popstar-btn { flex: 1; padding: 12px; border-radius: 8px; border: none; background: var(--bg-card, #45475a); color: var(--text-main, #cdd6f4); font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 14px; }
+        .popstar-btn.active { background: var(--accent, #89b4fa); color: #11111b; }
         .popstar-btn:disabled { opacity: 0.5; }
         
         /* 弹窗 */
         .popstar-modal { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; border-radius: 8px; backdrop-filter: blur(4px); }
         .popstar-modal h2 { color: #fff; margin-bottom: 10px; font-size: 22px; }
         .popstar-modal p { color: #a6adc8; margin-bottom: 20px; text-align: center; font-size: 14px; line-height: 1.5; }
-        .popstar-btn-restart { padding: 10px 24px; border-radius: 20px; border: none; background: #89b4fa; color: #111; font-weight: bold; font-size: 16px; cursor: pointer; }
+        .popstar-btn-restart { padding: 12px 30px; border-radius: 20px; border: none; background: var(--accent, #89b4fa); color: #111; font-weight: bold; font-size: 16px; cursor: pointer; }
         `;
         $('<style>').attr('id', styleId).html(css).appendTo('head');
     }
@@ -56,7 +54,6 @@ export function init(container) {
             <div class="popstar-stat" id="ps-level">第 1 关</div>
             <div class="popstar-stat" id="ps-score">分数 0</div>
             <div class="popstar-stat" id="ps-target">目标 1200</div>
-            <div class="popstar-stat" id="ps-moves">步数 25</div>
             <div class="popstar-stat" id="ps-left">剩余 100</div>
         </div>
         <div class="popstar-stage">
@@ -85,26 +82,25 @@ export function init(container) {
     const starPath = 'M50 8 L61 35 L90 36 L67 54 L75 84 L50 67 L25 84 L33 54 L10 36 L39 35 Z';
     
     const $board = $('#ps-board'), $modal = $('#ps-modal');
-    const $levelEl = $('#ps-level'), $scoreEl = $('#ps-score'), $targetEl = $('#ps-target'), $movesEl = $('#ps-moves'), $leftEl = $('#ps-left');
+    const $levelEl = $('#ps-level'), $scoreEl = $('#ps-score'), $targetEl = $('#ps-target'), $leftEl = $('#ps-left');
     const $shuffleBtn = $('#ps-shuffle'), $singleBtn = $('#ps-single');
     const $shuffleLeftEl = $('#ps-shuffle-left'), $singleLeftEl = $('#ps-single-left');
 
     const targetScores = [1200, 3000, 5600, 8200, 11200, 14600, 18400];
     const levelTarget = lv => lv <= targetScores.length ? targetScores[lv - 1] : targetScores[targetScores.length - 1] + (lv - targetScores.length) * (3600 + Math.max(0, lv - targetScores.length - 1) * 250);
-    const moveLimit = lv => Math.max(20, 25 - Math.floor(lv / 3));
 
     let nextId = 1;
-    let level = 1, score = 0, movesLeft = 25;
+    let level = 1, score = 0;
     let shuffleLeft = 3, singleLeft = 3, toolMode = '';
     let busy = false, over = false;
     let board = [];
     const popstarNodes = new Map();
 
-    // === 原版核心数据逻辑 ===
     function colorHex(id) { return (COLORS.find(c => c.id === id) || COLORS[0]).hex; }
     function inBounds(r, c) { return r >= 0 && r < N && c >= 0 && c < N; }
     function cellAt(r, c) { return inBounds(r, c) ? board[r][c] : null; }
     function makeCell(color) { return { id: 'ps' + (nextId++), color }; }
+    
     function makeBoard() {
         return Array.from({ length: N }, () => Array.from({ length: N }, () => makeCell(COLORS[Math.floor(Math.random() * COLORS.length)].id)));
     }
@@ -142,14 +138,13 @@ export function init(container) {
     function bigClearBonus(n) { return n >= 16 ? 600 : (n >= 12 ? 300 : (n >= 8 ? 100 : 0)); }
     function scoreFor(n) { return n * n * 5 + bigClearBonus(n); }
 
+    // 原版瀑布流下沉与靠拢逻辑
     function applyGravityAndCompact() {
-        // 原版下落逻辑
         for (let c = 0; c < N; c++) {
             const cells = [];
             for (let r = N - 1; r >= 0; r--) if (board[r][c]) cells.push(board[r][c]);
             for (let r = N - 1, i = 0; r >= 0; r--, i++) board[r][c] = cells[i] || null;
         }
-        // 原版靠拢逻辑
         const cols = [];
         for (let c = 0; c < N; c++) if (board.some(row => row[c])) cols.push(c);
         const next = Array.from({ length: N }, () => Array(N).fill(null));
@@ -157,7 +152,6 @@ export function init(container) {
         board = next;
     }
 
-    // === 渲染与动画 ===
     function renderBoard() {
         const live = new Set();
         for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
@@ -174,23 +168,18 @@ export function init(container) {
                 $board.append(el);
                 popstarNodes.set(cell.id, el);
             }
-            // 原版使用 CSS 变量计算坐标
             el.style.left = (c * 10) + '%';
             el.style.top = (r * 10) + '%';
             el.querySelector('path').setAttribute('fill', colorHex(cell.color));
             el.disabled = busy || over;
-            
-            // 更新点击事件里的坐标
             el.onclick = (e) => { e.preventDefault(); clickCell(r, c); };
         }
         
         popstarNodes.forEach((el, id) => {
             if (!live.has(id) && !el.classList.contains('removing')) {
-                el.remove();
-                popstarNodes.delete(id);
+                el.remove(); popstarNodes.delete(id);
             }
         });
-        
         drawUI();
     }
 
@@ -199,7 +188,6 @@ export function init(container) {
         $levelEl.text(`第 ${level} 关`);
         $scoreEl.text(`分数 ${score}`);
         $targetEl.text(`目标 ${target}`);
-        $movesEl.text(`步数 ${movesLeft}`);
         $leftEl.text(`剩余 ${left}`);
         
         if (score >= target) $targetEl.addClass('target-met');
@@ -208,8 +196,8 @@ export function init(container) {
         $shuffleLeftEl.text(shuffleLeft);
         $singleLeftEl.text(singleLeft);
         
-        $shuffleBtn.prop('disabled', busy || over || shuffleLeft <= 0 || left <= 1 || movesLeft <= 0);
-        $singleBtn.prop('disabled', busy || over || singleLeft <= 0 || left <= 0 || movesLeft <= 0);
+        $shuffleBtn.prop('disabled', busy || over || shuffleLeft <= 0 || left <= 1);
+        $singleBtn.prop('disabled', busy || over || singleLeft <= 0 || left <= 0);
         $shuffleBtn.toggleClass('active', toolMode === 'shuffle');
         $singleBtn.toggleClass('active', toolMode === 'single');
     }
@@ -233,28 +221,20 @@ export function init(container) {
             }
             board[item.r][item.c] = null;
         });
-        if (points && avgR !== undefined) {
-            addScorePop('+' + points, avgR, avgC);
-        }
+        if (points && avgR !== undefined) addScorePop('+' + points, avgR, avgC);
     }
 
-    // === 交互逻辑 ===
     function clickCell(r, c) {
         if (busy || over) return;
-        if (movesLeft <= 0) { finishLevel('步数用完'); return; }
         
         const cell = cellAt(r, c);
         if (!cell) return;
 
         if (toolMode === 'single') {
-            busy = true;
-            movesLeft = Math.max(0, movesLeft - 1);
-            singleLeft--;
-            toolMode = '';
+            busy = true; singleLeft--; toolMode = '';
             removeCells([{ r, c, cell }], 0);
             setTimeout(() => { busy = false; afterBoardChanged(); }, 220);
-            drawUI();
-            return;
+            drawUI(); return;
         }
 
         const group = groupAt(r, c);
@@ -267,34 +247,27 @@ export function init(container) {
         busy = true;
         const points = scoreFor(group.length);
         score += points;
-        movesLeft = Math.max(0, movesLeft - 1);
         
         const avgR = group.reduce((s, x) => s + x.r, 0) / group.length;
         const avgC = group.reduce((s, x) => s + x.c, 0) / group.length;
 
         removeCells(group, points, avgR, avgC);
-        
-        setTimeout(() => {
-            busy = false;
-            afterBoardChanged();
-        }, 260);
+        setTimeout(() => { busy = false; afterBoardChanged(); }, 260);
         drawUI();
     }
 
     function afterBoardChanged() {
         applyGravityAndCompact();
         renderBoard(); 
-        
         const noMoves = !hasMoves(board);
-        if (noMoves || movesLeft <= 0) {
-            setTimeout(() => finishLevel(noMoves ? '死局' : '步数用完'), 500);
+        if (noMoves) {
+            setTimeout(() => finishLevel('死局'), 500);
         }
     }
 
     function finishLevel(reason) {
         if (over) return;
         busy = true;
-        
         const left = remainingCount();
         const bonus = left === 0 ? 1000 : (left <= 5 ? 500 : (left <= 10 ? 200 : 0));
         const target = levelTarget(level);
@@ -307,64 +280,47 @@ export function init(container) {
         
         if (pass) {
             $('#ps-restart').off('click').on('click', () => {
-                level++;
-                movesLeft = moveLimit(level);
-                board = makeBoard();
-                while (!hasMoves(board)) board = makeBoard();
-                over = false;
-                busy = false;
-                $modal.hide();
-                renderBoard();
+                level++; 
+                board = makeBoard(); while (!hasMoves(board)) board = makeBoard();
+                over = false; busy = false; $modal.hide(); renderBoard();
             });
         } else {
             over = true;
-            $('#ps-restart').off('click').on('click', () => startGame());
+            if (window.saveMinigameScore) window.saveMinigameScore('popstar', score);
+            $('#ps-restart').off('click').on('click', () => {
+                $modal.hide(); startGame();
+            });
         }
     }
 
     $shuffleBtn.on('click', () => {
-        if (busy || over || shuffleLeft <= 0 || movesLeft <= 0) return;
+        if (busy || over || shuffleLeft <= 0) return;
         const slots = [];
         for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (board[r][c]) slots.push({ r, c });
         if (slots.length <= 1) return;
 
-        busy = true;
-        movesLeft--;
-        shuffleLeft--;
-        
+        busy = true; shuffleLeft--;
         for (let attempt = 0; attempt < 18; attempt++) {
             const shuffled = slots.map(pos => board[pos.r][pos.c]).sort(() => Math.random() - .5);
             const next = board.map(row => row.slice());
             slots.forEach((pos, i) => { next[pos.r][pos.c] = shuffled[i]; });
             if (hasMoves(next) || attempt === 17) { board = next; break; }
         }
-        
-        renderBoard();
-        setTimeout(() => { busy = false; drawUI(); }, 300);
+        renderBoard(); setTimeout(() => { busy = false; drawUI(); }, 300);
     });
 
     $singleBtn.on('click', () => {
-        if (busy || over || singleLeft <= 0 || movesLeft <= 0) return;
+        if (busy || over || singleLeft <= 0) return;
         toolMode = toolMode === 'single' ? '' : 'single';
         drawUI();
     });
 
     function startGame() {
-        level = 1;
-        score = 0;
-        movesLeft = moveLimit(level);
-        shuffleLeft = 3;
-        singleLeft = 3;
-        toolMode = '';
-        over = false;
-        busy = false;
-        popstarNodes.forEach(el => el.remove());
-        popstarNodes.clear();
-        $modal.hide();
-        
-        board = makeBoard();
-        while (!hasMoves(board)) board = makeBoard();
-        
+        level = 1; score = 0; 
+        shuffleLeft = 3; singleLeft = 3; toolMode = '';
+        over = false; busy = false;
+        popstarNodes.forEach(el => el.remove()); popstarNodes.clear(); $modal.hide();
+        board = makeBoard(); while (!hasMoves(board)) board = makeBoard();
         renderBoard();
     }
 
