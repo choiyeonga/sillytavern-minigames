@@ -79,26 +79,39 @@ jQuery(async () => {
         localStorage.setItem('st_minigames_theme', newTheme);
     });
 
-    // === 退出保存 ===
+    // === 退出与返回（加装防弹衣，绝不卡死） ===
     let currentGameId = null;
     let activeSaveCallback = null;
 
-    $('#mg-close-btn, #mg-back-btn').off('click').on('click', () => {
-        if (currentGameId && window.triggerMinigameSave) {
-            window.triggerMinigameSave(currentGameId);
-        }
+    function goBackToMenu() {
+        // 强行清理当前游戏
+        try {
+            if (currentGameId && window.triggerMinigameSave) window.triggerMinigameSave(currentGameId);
+        } catch(e) { console.warn("保存出错", e); } // 就算游戏保存代码炸了，也不影响下面返回
+        
         currentGameId = null;
         activeSaveCallback = null;
+        
+        // 强行隐藏游玩区，清空内容
+        $('#mg-play-area').css('display', 'none');
+        $('#mg-game-container').empty();
+        
+        // 强行显示菜单
+        $('#mg-menu').css('display', 'grid');
+        renderMenu();
+    }
 
-        if ($(this).attr('id') === 'mg-back-btn') {
-            $('#mg-play-area').css('display', 'none');
-            $('#mg-menu').css('display', 'block');
-            $('#mg-game-container').empty();
-            renderMenu();
-        } else {
-            $('#minigames-app').css('display', 'none');
-            $('#mg-open-btn').show();
-        }
+    $('#mg-back-btn').off('click').on('click', goBackToMenu);
+
+    $('#mg-close-btn').off('click').on('click', () => {
+        try {
+            if (currentGameId && window.triggerMinigameSave) window.triggerMinigameSave(currentGameId);
+        } catch(e) { console.warn("保存出错", e); }
+        
+        currentGameId = null;
+        activeSaveCallback = null;
+        $('#minigames-app').css('display', 'none');
+        $('#mg-open-btn').show();
     });
 
     const games = [
@@ -148,7 +161,7 @@ jQuery(async () => {
     async function loadGame(gameId) {
         const container = $('#mg-game-container');
         container.empty(); 
-        container.html('<h2 style="color:#89b4fa; text-align:center; margin-top:20px;">加载中...</h2>');
+        container.html('<h2 style="color:var(--accent); text-align:center; margin-top:20px;">加载中...</h2>');
         
         let savedState = null;
         const saveStr = localStorage.getItem('st_minigame_save_' + gameId);
@@ -166,12 +179,10 @@ jQuery(async () => {
             } else { throw new Error("文件存在，但没有导出 init 函数"); }
         } catch (error) {
             console.error(`[小游戏] 加载 ${gameId} 失败:`, error);
-            // 把真实的报错显示在屏幕上
             container.html(`
-                <div style="text-align: center; color: #f38ba8; padding: 20px;">
+                <div style="text-align: center; color: var(--btn-close); padding: 20px;">
                     <h2>🚧 加载出错 🚧</h2>
-                    <p style="font-size: 14px; margin-top: 10px; color: #cdd6f4;">请检查该文件是否漏了括号，或者语法写错。</p>
-                    <p style="font-size: 12px; margin-top: 10px; background: #313244; padding: 10px; border-radius: 5px; text-align: left; word-break: break-all;">
+                    <p style="font-size: 12px; margin-top: 10px; background: var(--bg-card); padding: 10px; border-radius: 5px; text-align: left; word-break: break-all; color: var(--text-main);">
                         ${error.message || error}
                     </p>
                 </div>
