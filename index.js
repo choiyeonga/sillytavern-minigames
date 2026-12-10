@@ -16,6 +16,7 @@ jQuery(async () => {
     
     if ($('#mg-open-btn').length === 0) $('body').append(html);
 
+    // === 悬浮球拖拽 ===
     const $btn = $('#mg-open-btn');
     let isDragging = false, hasMoved = false, startX, startY, initialLeft, initialTop;
     const savedPos = localStorage.getItem('st_minigames_btn_pos');
@@ -56,11 +57,19 @@ jQuery(async () => {
         renderMenu();
     });
 
+    // === 退出保存逻辑 ===
+    let currentGameId = null;
+    let activeSaveCallback = null;
+
     $('#mg-close-btn, #mg-back-btn').off('click').on('click', () => {
-        // 退出时，尝试通知当前游戏保存
+        // 如果游戏支持保存，退出时自动触发保存
         if (currentGameId && window.triggerMinigameSave) {
             window.triggerMinigameSave(currentGameId);
         }
+        // 清空当前游戏标识
+        currentGameId = null;
+        activeSaveCallback = null;
+
         if ($(this).attr('id') === 'mg-back-btn') {
             $('#mg-play-area').css('display', 'none');
             $('#mg-menu').css('display', 'block');
@@ -90,14 +99,12 @@ jQuery(async () => {
         { id: 'watermelon', name: '合成大西瓜', icon: '🍉' }
     ];
 
-    let currentGameId = null;
-    let activeSaveCallback = null; // 游戏注册的保存方法
-
     function renderMenu() {
         let menuHtml = '';
         games.forEach(game => {
             const best = localStorage.getItem('st_minigames_best_' + game.id);
             const bestHtml = best ? `<div style="font-size:10px; color:#f9e2af; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:5px;">最高: ${best}</div>` : '';
+            // 检查是否有断点续玩的存档
             const hasSave = localStorage.getItem('st_minigame_save_' + game.id) ? `<div style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
             
             menuHtml += `
@@ -109,6 +116,7 @@ jQuery(async () => {
             </div>`;
         });
         $('#mg-menu').html(menuHtml);
+        
         $('.mg-game-card').off('click').on('click', function() {
             currentGameId = $(this).data('id');
             $('#mg-menu').css('display', 'none');
@@ -134,9 +142,13 @@ jQuery(async () => {
             const module = await import(`./games/game-${gameId}.js`);
             if (module && typeof module.init === 'function') {
                 container.empty(); 
-                // 把保存的状态传进去，并把保存方法的注册权交给游戏
+                
+                // 暴露保存接口给游戏内部
                 activeSaveCallback = null;
                 window.registerMinigameSave = (cb) => { activeSaveCallback = cb; };
+                
+                // 核心：把 savedState 传给游戏。
+                // 老游戏（如现在的2048）不会写第二个参数，所以它不会崩溃，只是接收不到数据，会从头开始。
                 module.init(container, savedState); 
             } else { throw new Error("未找到 init"); }
         } catch (error) {
@@ -144,14 +156,12 @@ jQuery(async () => {
         }
     }
 
-    // 暴露给游戏的保存触发器
     window.triggerMinigameSave = function(gameId) {
         if (activeSaveCallback) {
             const state = activeSaveCallback();
             if (state) {
                 localStorage.setItem('st_minigame_save_' + gameId, JSON.stringify(state));
             } else {
-                // 如果游戏返回 null，说明游戏已结束，清除存档
                 localStorage.removeItem('st_minigame_save_' + gameId);
             }
         }
