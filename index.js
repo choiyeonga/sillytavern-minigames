@@ -5,7 +5,10 @@ jQuery(async () => {
     <div id="minigames-app">
         <div class="mg-header">
             <span class="mg-title">✨ 游戏大厅 ✨</span>
-            <span class="mg-close" id="mg-close-btn">✖</span>
+            <div style="display:flex; gap:15px; align-items:center;">
+                <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换主题">🎨</span>
+                <span class="mg-close" id="mg-close-btn">✖</span>
+            </div>
         </div>
         <div id="mg-menu"></div>
         <div id="mg-play-area">
@@ -57,16 +60,33 @@ jQuery(async () => {
         renderMenu();
     });
 
-    // === 退出保存逻辑 ===
+    // === 主题切换 ===
+    const themes = ['theme-dark', 'theme-light', 'theme-sakura', 'theme-cyber'];
+    let currentThemeIndex = 0;
+    const savedTheme = localStorage.getItem('st_minigames_theme');
+    if (savedTheme && themes.includes(savedTheme)) {
+        currentThemeIndex = themes.indexOf(savedTheme);
+        $('#minigames-app').attr('data-theme', savedTheme);
+    } else {
+        $('#minigames-app').attr('data-theme', themes[0]);
+    }
+
+    $('#mg-theme-btn').off('click').on('click', function(e) {
+        e.stopPropagation(); 
+        currentThemeIndex = (currentThemeIndex + 1) % themes.length;
+        const newTheme = themes[currentThemeIndex];
+        $('#minigames-app').attr('data-theme', newTheme);
+        localStorage.setItem('st_minigames_theme', newTheme);
+    });
+
+    // === 退出保存 ===
     let currentGameId = null;
     let activeSaveCallback = null;
 
     $('#mg-close-btn, #mg-back-btn').off('click').on('click', () => {
-        // 如果游戏支持保存，退出时自动触发保存
         if (currentGameId && window.triggerMinigameSave) {
             window.triggerMinigameSave(currentGameId);
         }
-        // 清空当前游戏标识
         currentGameId = null;
         activeSaveCallback = null;
 
@@ -104,7 +124,6 @@ jQuery(async () => {
         games.forEach(game => {
             const best = localStorage.getItem('st_minigames_best_' + game.id);
             const bestHtml = best ? `<div style="font-size:10px; color:#f9e2af; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:5px;">最高: ${best}</div>` : '';
-            // 检查是否有断点续玩的存档
             const hasSave = localStorage.getItem('st_minigame_save_' + game.id) ? `<div style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
             
             menuHtml += `
@@ -131,7 +150,6 @@ jQuery(async () => {
         container.empty(); 
         container.html('<h2 style="color:#89b4fa; text-align:center; margin-top:20px;">加载中...</h2>');
         
-        // 尝试读取存档
         let savedState = null;
         const saveStr = localStorage.getItem('st_minigame_save_' + gameId);
         if (saveStr) {
@@ -142,17 +160,22 @@ jQuery(async () => {
             const module = await import(`./games/game-${gameId}.js`);
             if (module && typeof module.init === 'function') {
                 container.empty(); 
-                
-                // 暴露保存接口给游戏内部
                 activeSaveCallback = null;
                 window.registerMinigameSave = (cb) => { activeSaveCallback = cb; };
-                
-                // 核心：把 savedState 传给游戏。
-                // 老游戏（如现在的2048）不会写第二个参数，所以它不会崩溃，只是接收不到数据，会从头开始。
                 module.init(container, savedState); 
-            } else { throw new Error("未找到 init"); }
+            } else { throw new Error("文件存在，但没有导出 init 函数"); }
         } catch (error) {
-            container.html(`<div style="text-align: center; color: #a6adc8; padding: 20px;"><h2>🚧 开发中 🚧</h2></div>`);
+            console.error(`[小游戏] 加载 ${gameId} 失败:`, error);
+            // 把真实的报错显示在屏幕上
+            container.html(`
+                <div style="text-align: center; color: #f38ba8; padding: 20px;">
+                    <h2>🚧 加载出错 🚧</h2>
+                    <p style="font-size: 14px; margin-top: 10px; color: #cdd6f4;">请检查该文件是否漏了括号，或者语法写错。</p>
+                    <p style="font-size: 12px; margin-top: 10px; background: #313244; padding: 10px; border-radius: 5px; text-align: left; word-break: break-all;">
+                        ${error.message || error}
+                    </p>
+                </div>
+            `);
         }
     }
 
