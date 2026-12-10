@@ -1,5 +1,4 @@
 jQuery(async () => {
-    // 悬浮球：透明底色 + 白色虚线外圈 + 🕹️ 摇杆图标
     const html = `
     <div id="mg-open-btn" style="position:fixed !important; top: 50% !important; left: 10px !important; transform: translateY(-50%) !important; width: 50px !important; height: 50px !important; border: 2px dashed rgba(255,255,255,0.7) !important; background-color: transparent !important; border-radius: 50% !important; display: flex !important; justify-content: center !important; align-items: center !important; font-size: 24px !important; box-shadow: 0 4px 10px rgba(0,0,0,0.3) !important; cursor: pointer !important; z-index: 2147483647 !important; text-shadow: 0px 2px 4px rgba(0,0,0,0.8) !important; touch-action: none;">🕹️</div>
     
@@ -15,14 +14,10 @@ jQuery(async () => {
         </div>
     </div>`;
     
-    if ($('#mg-open-btn').length === 0) {
-        $('body').append(html);
-    }
+    if ($('#mg-open-btn').length === 0) $('body').append(html);
 
-    // === 悬浮球拖拽逻辑 ===
     const $btn = $('#mg-open-btn');
     let isDragging = false, hasMoved = false, startX, startY, initialLeft, initialTop;
-
     const savedPos = localStorage.getItem('st_minigames_btn_pos');
     if (savedPos) {
         try {
@@ -36,25 +31,20 @@ jQuery(async () => {
         startX = e.clientX; startY = e.clientY;
         let rect = this.getBoundingClientRect();
         initialLeft = rect.left; initialTop = rect.top;
-        this.style.transform = 'none'; 
-        this.style.left = initialLeft + 'px'; this.style.top = initialTop + 'px';
+        this.style.transform = 'none'; this.style.left = initialLeft + 'px'; this.style.top = initialTop + 'px';
         this.setPointerCapture(e.pointerId);
     });
-
     $btn[0].addEventListener('pointermove', function(e) {
         if (!isDragging) return;
         e.preventDefault(); 
         let dx = e.clientX - startX, dy = e.clientY - startY;
         if (Math.abs(dx) > 5 || Math.abs(dy) > 5) hasMoved = true;
-        
         let newLeft = Math.max(0, Math.min(initialLeft + dx, window.innerWidth - this.offsetWidth));
         let newTop = Math.max(0, Math.min(initialTop + dy, window.innerHeight - this.offsetHeight));
         this.style.left = newLeft + 'px'; this.style.top = newTop + 'px';
     });
-
-    $btn[0].addEventListener('pointerup', function(e) {
-        if (!isDragging) return;
-        isDragging = false;
+    $btn[0].addEventListener('pointerup', function() {
+        if (!isDragging) return; isDragging = false;
         let rect = this.getBoundingClientRect();
         localStorage.setItem('st_minigames_btn_pos', JSON.stringify({ left: rect.left, top: rect.top }));
     });
@@ -63,22 +53,25 @@ jQuery(async () => {
         if (hasMoved) return; 
         $('#minigames-app').css('display', 'block'); 
         $(this).hide(); 
-        renderMenu(); // 每次打开刷新分数
+        renderMenu();
     });
 
-    $('#mg-close-btn').off('click').on('click', () => {
-        $('#minigames-app').css('display', 'none');
-        $('#mg-open-btn').show();
-    });
-    
-    $('#mg-back-btn').off('click').on('click', () => {
-        $('#mg-play-area').css('display', 'none');
-        $('#mg-menu').css('display', 'block');
-        $('#mg-game-container').empty();
-        renderMenu(); // 返回时也刷新分数
+    $('#mg-close-btn, #mg-back-btn').off('click').on('click', () => {
+        // 退出时，尝试通知当前游戏保存
+        if (currentGameId && window.triggerMinigameSave) {
+            window.triggerMinigameSave(currentGameId);
+        }
+        if ($(this).attr('id') === 'mg-back-btn') {
+            $('#mg-play-area').css('display', 'none');
+            $('#mg-menu').css('display', 'block');
+            $('#mg-game-container').empty();
+            renderMenu();
+        } else {
+            $('#minigames-app').css('display', 'none');
+            $('#mg-open-btn').show();
+        }
     });
 
-    // === 游戏列表 ===
     const games = [
         { id: '2048', name: '2048', icon: '🔢' },
         { id: 'minesweeper', name: '扫雷', icon: '💣' },
@@ -97,60 +90,77 @@ jQuery(async () => {
         { id: 'watermelon', name: '合成大西瓜', icon: '🍉' }
     ];
 
-    // 渲染菜单 (带最高分)
+    let currentGameId = null;
+    let activeSaveCallback = null; // 游戏注册的保存方法
+
     function renderMenu() {
         let menuHtml = '';
         games.forEach(game => {
-            // 读取这个游戏的最高分
             const best = localStorage.getItem('st_minigames_best_' + game.id);
-            // 如果有分数，渲染一个小胶囊
             const bestHtml = best ? `<div style="font-size:10px; color:#f9e2af; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:5px;">最高: ${best}</div>` : '';
+            const hasSave = localStorage.getItem('st_minigame_save_' + game.id) ? `<div style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
             
             menuHtml += `
             <div class="mg-game-card" data-id="${game.id}">
                 <div class="mg-game-icon">${game.icon}</div>
                 <div class="mg-game-name">${game.name}</div>
                 ${bestHtml}
+                ${hasSave}
             </div>`;
         });
         $('#mg-menu').html(menuHtml);
-        
-        // 绑定点击事件
         $('.mg-game-card').off('click').on('click', function() {
-            const gameId = $(this).data('id');
+            currentGameId = $(this).data('id');
             $('#mg-menu').css('display', 'none');
             $('#mg-play-area').css('display', 'block');
-            loadGame(gameId);
+            loadGame(currentGameId);
         });
     }
-
-    // 初始化菜单
     renderMenu();
 
-    // === 动态加载游戏 ===
     async function loadGame(gameId) {
         const container = $('#mg-game-container');
         container.empty(); 
         container.html('<h2 style="color:#89b4fa; text-align:center; margin-top:20px;">加载中...</h2>');
+        
+        // 尝试读取存档
+        let savedState = null;
+        const saveStr = localStorage.getItem('st_minigame_save_' + gameId);
+        if (saveStr) {
+            try { savedState = JSON.parse(saveStr); } catch(e){}
+        }
+
         try {
             const module = await import(`./games/game-${gameId}.js`);
             if (module && typeof module.init === 'function') {
                 container.empty(); 
-                module.init(container); 
+                // 把保存的状态传进去，并把保存方法的注册权交给游戏
+                activeSaveCallback = null;
+                window.registerMinigameSave = (cb) => { activeSaveCallback = cb; };
+                module.init(container, savedState); 
             } else { throw new Error("未找到 init"); }
         } catch (error) {
             container.html(`<div style="text-align: center; color: #a6adc8; padding: 20px;"><h2>🚧 开发中 🚧</h2></div>`);
         }
     }
 
-    // === 给所有游戏提供保存分数的接口 ===
-    // 以后在任何游戏结束的代码里，只要写上 window.saveMinigameScore('gameId', score) 即可
+    // 暴露给游戏的保存触发器
+    window.triggerMinigameSave = function(gameId) {
+        if (activeSaveCallback) {
+            const state = activeSaveCallback();
+            if (state) {
+                localStorage.setItem('st_minigame_save_' + gameId, JSON.stringify(state));
+            } else {
+                // 如果游戏返回 null，说明游戏已结束，清除存档
+                localStorage.removeItem('st_minigame_save_' + gameId);
+            }
+        }
+    };
+
     window.saveMinigameScore = function(gameId, score) {
         if (!score || isNaN(score)) return;
         const bestKey = 'st_minigames_best_' + gameId;
         const currentBest = parseInt(localStorage.getItem(bestKey) || '0', 10);
-        if (score > currentBest) {
-            localStorage.setItem(bestKey, score);
-        }
+        if (score > currentBest) localStorage.setItem(bestKey, score);
     };
 });
