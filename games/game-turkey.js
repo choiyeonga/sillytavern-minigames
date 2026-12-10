@@ -6,17 +6,13 @@ export function init(container) {
         const css = `
         .tk-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 420px; font-family: sans-serif; user-select: none; }
         .tk-top { width: 100%; display: flex; justify-content: space-between; margin-bottom: 10px; gap: 5px; }
-        .tk-stat { background: #313244; padding: 5px 10px; border-radius: 8px; flex: 1; text-align: center; }
-        .tk-stat small { display: block; color: #a6adc8; font-size: 11px; }
-        .tk-stat b { color: #cdd6f4; font-size: 16px; }
-        
-        .tk-danger-wrap { width: 100%; height: 6px; background: #313244; border-radius: 3px; margin-bottom: 10px; overflow: hidden; display: flex; gap: 2px; }
-        .tk-danger-bar { height: 100%; flex: 1; background: #45475a; transition: 0.3s; }
-        .tk-danger-bar.on { background: #f38ba8; }
+        .tk-stat { background: var(--bg-card, #313244); padding: 5px 10px; border-radius: 8px; flex: 1; text-align: center; }
+        .tk-stat small { display: block; color: var(--text-sub, #a6adc8); font-size: 11px; }
+        .tk-stat b { color: var(--text-main, #cdd6f4); font-size: 16px; }
         
         .tk-board { 
             position: relative; width: 100%; aspect-ratio: 8 / 10; 
-            background: #1e1e2e; border-radius: 12px; 
+            background: transparent; border-radius: 12px; 
             overflow: hidden; margin-bottom: 10px; 
             box-shadow: inset 0 4px 15px rgba(0,0,0,0.5); 
             touch-action: none;
@@ -34,13 +30,13 @@ export function init(container) {
         @keyframes tk-shatter { 100% { transform: scale(0) rotate(45deg); opacity: 0; } }
         
         .tk-tools { display: flex; gap: 10px; width: 100%; }
-        .tk-btn { flex: 1; padding: 10px; border-radius: 8px; border: none; background: #45475a; color: #cdd6f4; font-weight: bold; cursor: pointer; transition: 0.2s; }
-        .tk-btn.active { background: #89b4fa; color: #11111b; }
+        .tk-btn { flex: 1; padding: 10px; border-radius: 8px; border: none; background: var(--bg-card, #45475a); color: var(--text-main, #cdd6f4); font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .tk-btn.active { background: var(--accent, #89b4fa); color: #11111b; }
         .tk-btn:disabled { opacity: 0.5; }
         
-        .tk-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; }
+        .tk-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; border-radius: 12px; }
         .tk-overlay h2 { color: #fff; margin-bottom: 20px; }
-        .tk-btn-restart { padding: 10px 24px; border-radius: 20px; border: none; background: #4f8df7; color: #fff; font-weight: bold; font-size: 16px; cursor: pointer; }
+        .tk-btn-restart { padding: 10px 24px; border-radius: 20px; border: none; background: var(--accent, #4f8df7); color: #fff; font-weight: bold; font-size: 16px; cursor: pointer; }
         `;
         $('<style>').attr('id', styleId).html(css).appendTo('head');
     }
@@ -52,7 +48,6 @@ export function init(container) {
             <div class="tk-stat"><small>消除</small><b id="tk-lines">0</b></div>
             <div class="tk-stat"><small>连击</small><b id="tk-combo">0</b></div>
         </div>
-        <div class="tk-danger-wrap" id="tk-danger"></div>
         <div class="tk-board" id="tk-board">
             <div class="tk-overlay" id="tk-overlay">
                 <h2 id="tk-overlay-title">游戏结束</h2>
@@ -141,9 +136,16 @@ export function init(container) {
         return moved;
     }
 
+    // === 修复：满行判定 ===
     function fullRows() {
         const g = grid(), rows = [];
-        for (let r = 0; r < H; r++) if (g[r].every(Boolean)) rows.push(r);
+        for (let r = 0; r < H; r++) {
+            let full = true;
+            for (let c = 0; c < W; c++) {
+                if (!g[r][c]) { full = false; break; }
+            }
+            if (full) rows.push(r);
+        }
         return rows;
     }
 
@@ -199,6 +201,7 @@ export function init(container) {
         st.over = true;
         $('#tk-overlay-title').text(`游戏结束 得分:${st.score}`);
         $overlay.css('display', 'flex');
+        if (window.saveMinigameScore) window.saveMinigameScore('turkey', st.score);
     }
 
     function draw() {
@@ -207,13 +210,6 @@ export function init(container) {
         $board.css('--tk-cell', cell + 'px');
 
         $score.text(st.score); $lines.text(st.details.clearedLines); $combo.text(st.combo);
-
-        const dangerEl = $('#tk-danger');
-        const high = highest();
-        const filled = high >= H ? 0 : H - high;
-        let barHtml = '';
-        for (let i = 0; i < 10; i++) barHtml += `<div class="tk-danger-bar ${i < filled ? 'on' : ''}"></div>`;
-        dangerEl.html(barHtml);
 
         $('.tk-btn').each(function () {
             const t = $(this).data('tool');
@@ -261,7 +257,6 @@ export function init(container) {
         col = Math.max(0, Math.min(W - b.len, col));
         if (canAt(b, col)) { drag.col = col; }
         
-        // 实时更新视觉
         const el = blockElements.get(b.id);
         if(el) el.css('left', (drag.col * drag.cell + 2) + 'px');
     }
@@ -334,7 +329,6 @@ export function init(container) {
         draw();
     });
 
-    // 启动
     for (let r = 6; r < 10; r++) st.blocks.push(...rowBlocks(r));
     draw();
     $(window).off('resize.tk').on('resize.tk', draw);
