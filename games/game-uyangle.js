@@ -1,27 +1,27 @@
 export function init(container) {
     container.empty();
 
-    const styleId = 'game-uyangle-pro';
+    const styleId = 'game-uyangle-original';
     if (!$('#' + styleId).length) {
         const css = `
-        .uy-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 460px; font-family: sans-serif; user-select: none; }
+        .uy-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; font-family: sans-serif; user-select: none; }
         
-        /* 顶部状态与进度条 */
-        .uy-top { display: flex; justify-content: space-between; width: 100%; margin-bottom: 5px; font-weight: bold; color: #a6adc8; }
-        .uy-progress-wrap { width: 100%; height: 20px; background: #313244; border-radius: 10px; position: relative; overflow: hidden; margin-bottom: 10px; display: flex; justify-content: center; align-items: center; font-size: 12px; color: #cdd6f4; }
-        .uy-progress-fill { position: absolute; left: 0; top: 0; height: 100%; background: #a6e3a1; transition: width 0.3s; }
+        /* 顶部信息与进度条 */
+        .uy-top { display: flex; justify-content: space-between; width: 100%; padding: 0 10px; margin-bottom: 5px; font-weight: bold; color: var(--text-sub, #a6adc8); }
+        .uy-progress { width: 100%; height: 20px; background: var(--bg-card, #313244); border-radius: 10px; position: relative; overflow: hidden; margin-bottom: 10px; display: flex; justify-content: center; align-items: center; font-size: 12px; color: var(--text-main, #cdd6f4); }
+        .uy-progress-fill { position: absolute; left: 0; top: 0; height: 100%; background: var(--accent, #a6e3a1); transition: width 0.3s; }
         .uy-progress-text { position: relative; z-index: 1; }
 
-        /* 棋盘区域 */
+        /* 核心：原版 3D 棋盘 */
         .uy-board { 
-            position: relative; width: 100%; aspect-ratio: 1 / 1; 
-            background: #1e1e2e; border-radius: 12px; 
+            position: relative; width: 100%; flex: 1; min-height: 300px;
+            background: var(--bg-play, #1e1e2e); border-radius: 12px; 
             margin-bottom: 10px; overflow: hidden;
-            box-shadow: inset 0 4px 15px rgba(0,0,0,0.5), 0 4px 10px rgba(0,0,0,0.2);
+            box-shadow: inset 0 4px 15px rgba(0,0,0,0.5);
             touch-action: none;
         }
         
-        /* 卡牌样式 */
+        /* 原版卡牌样式：绝对定位 + 百分比控制 */
         .uy-tile { 
             position: absolute; transform: translate(-50%, -50%); 
             width: 10%; aspect-ratio: 3/4; 
@@ -33,26 +33,26 @@ export function init(container) {
         .uy-tile:active { transform: translate(-50%, -50%) scale(0.95); }
         .uy-tile.blocked { filter: brightness(0.4); cursor: not-allowed; }
         
-        /* 下方托盘与暂存区 */
+        /* 暂存区与槽位 */
         .uy-hold-area { display: flex; gap: 5px; justify-content: center; height: 40px; margin-bottom: 5px; }
-        .uy-tray-wrap { display: flex; gap: 5px; background: #313244; padding: 8px; border-radius: 12px; margin-bottom: 10px; }
+        .uy-tray-wrap { display: flex; gap: 5px; background: var(--bg-header, #313244); padding: 8px; border-radius: 12px; margin-bottom: 10px; }
         .uy-slot { 
-            width: 36px; height: 48px; background: #1e1e2e; border-radius: 6px; 
+            width: 36px; height: 48px; background: var(--bg-play, #1e1e2e); border-radius: 6px; 
             display: flex; justify-content: center; align-items: center; font-size: 20px;
-            box-shadow: inset 0 2px 5px rgba(0,0,0,0.5); border: 1px solid #45475a;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.5); border: 1px solid var(--border, #45475a);
         }
-        .uy-slot.pickable { cursor: pointer; border-color: #89b4fa; box-shadow: 0 0 8px #89b4fa; }
+        .uy-slot.pickable { cursor: pointer; border-color: var(--accent, #89b4fa); box-shadow: 0 0 8px var(--accent, #89b4fa); }
         
-        /* 道具按钮 */
-        .uy-actions { display: flex; gap: 10px; width: 100%; }
-        .uy-btn { flex: 1; padding: 10px; border-radius: 8px; border: none; background: #45475a; color: #cdd6f4; font-weight: bold; cursor: pointer; transition: 0.2s; display: flex; justify-content: center; gap: 5px; align-items: center;}
-        .uy-btn.primary { background: #89b4fa; color: #11111b; }
+        /* 道具栏 */
+        .uy-actions { display: flex; gap: 10px; width: 100%; padding: 0 10px; box-sizing: border-box; }
+        .uy-btn { flex: 1; padding: 10px; border-radius: 8px; border: none; background: var(--bg-card, #45475a); color: var(--text-main, #cdd6f4); font-weight: bold; cursor: pointer; transition: 0.2s; display: flex; justify-content: center; gap: 5px; align-items: center;}
+        .uy-btn.primary { background: var(--accent, #89b4fa); color: #11111b; }
         .uy-btn:disabled { opacity: 0.5; cursor: not-allowed; }
         
-        /* 游戏结束遮罩 */
-        .uy-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; }
+        /* 结束遮罩 */
+        .uy-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.85); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; border-radius: 12px; }
         .uy-overlay h2 { color: #fff; margin-bottom: 15px; }
-        .uy-btn-restart { padding: 10px 20px; border-radius: 20px; border: none; background: #4f8df7; color: #fff; font-weight: bold; cursor: pointer; }
+        .uy-btn-restart { padding: 10px 20px; border-radius: 20px; border: none; background: var(--accent, #4f8df7); color: #fff; font-weight: bold; cursor: pointer; }
         `;
         $('<style>').attr('id', styleId).html(css).appendTo('head');
     }
@@ -63,7 +63,7 @@ export function init(container) {
             <span id="uy-left-count">剩余：144</span>
             <span id="uy-status">槽位：0/7</span>
         </div>
-        <div class="uy-progress-wrap">
+        <div class="uy-progress">
             <div class="uy-progress-fill" id="uy-progress-fill"></div>
             <span class="uy-progress-text" id="uy-progress-text">进度 0%</span>
         </div>
@@ -73,12 +73,10 @@ export function init(container) {
                 <button class="uy-btn-restart" id="uy-restart">再来一局</button>
             </div>
         </div>
-        
         <div class="uy-hold-area" id="uy-hold"></div>
         <div class="uy-tray-wrap" id="uy-tray"></div>
-        
         <div class="uy-actions">
-            <button class="uy-btn" id="uy-moveout">移出 <span id="uy-move-badge" style="color:#f38ba8">3</span></button>
+            <button class="uy-btn" id="uy-moveout">移出 <span id="uy-move-badge">3</span></button>
             <button class="uy-btn primary" id="uy-shuffle">打乱 <span id="uy-shuffle-badge">3</span></button>
         </div>
     </div>
@@ -89,7 +87,7 @@ export function init(container) {
     const $leftCount = $('#uy-left-count'), $status = $('#uy-status'), $progFill = $('#uy-progress-fill'), $progText = $('#uy-progress-text');
     const $moveBtn = $('#uy-moveout'), $moveBadge = $('#uy-move-badge'), $shuffleBtn = $('#uy-shuffle'), $shuffleBadge = $('#uy-shuffle-badge');
 
-    // 使用好看的 Emoji 代替原版图片
+    // 原版12种图标替换为Emoji
     const iconTypes = ['🍎', '🍇', '🍉', '🍓', '🍒', '🍋', '🥥', '🥝', '🥑', '🌽', '🍄', '🥕'];
     
     let tiles = [], tray = [], hold = [];
@@ -99,7 +97,6 @@ export function init(container) {
     
     let lastBlockedIds = new Set();
 
-    // === 原版核心生成算法 ===
     function shuffleArray(arr) {
         const a = arr.slice();
         for (let i = a.length - 1; i > 0; i--) {
@@ -109,8 +106,9 @@ export function init(container) {
         return a;
     }
 
+    // === 100% 原版生成算法 ===
     function makeTiles() {
-        const totalCards = 144, layerTotal = 10; // 普通模式：144张，10层
+        const totalCards = 144, layerTotal = 10; 
         const gridMaxX = 10, gridMaxY = 8, centerX = Math.floor(gridMaxX / 2), centerY = 4;
         const pileShapes = ['middle', 'cross', 'butterfly', 'castle', 't', 'wings', 'taper'];
         const pileShape = pileShapes[Math.floor(Math.random() * pileShapes.length)];
@@ -145,7 +143,6 @@ export function init(container) {
         }
         for(let i=1;i<counts.length;i++) if(counts[i] > counts[i - 1]) counts[i] = Math.max(2, counts[i - 1] - 1);
 
-        // 形状限制
         const allowed = (shape, x, y, rx, ry, layer) => {
             const t = layer / Math.max(1, layerTotal - 1);
             const ax = Math.abs(x - centerX), ay = Math.abs(y - centerY);
@@ -202,7 +199,7 @@ export function init(container) {
         return generatedTiles;
     }
 
-    // === 原版视觉偏移与判定 ===
+    // === 原版视觉偏移 ===
     function layerOffset(layer) {
         const offsets = [{x:0,y:0},{x:.38,y:.26},{x:-.38,y:.26},{x:.38,y:-.26},{x:-.38,y:-.26}];
         return offsets[((layer % offsets.length) + offsets.length) % offsets.length];
@@ -267,13 +264,13 @@ export function init(container) {
     // === 渲染逻辑 ===
     function drawUI() {
         let holdHtml = '';
-        for(let i=0; i<3; i++) holdHtml += `<div class="uy-slot">${hold[i] ? hold[i].icon : ''}</div>`;
+        for(let i=0; i<3; i++) holdHtml += `<div class="uy-slot">${hold[i] ? iconTypes[hold[i].icon] : ''}</div>`;
         $hold.html(holdHtml);
 
         let trayHtml = '';
         for(let i=0; i<TRAY_MAX; i++) {
             const pickable = isMoveMode && tray[i];
-            trayHtml += `<div class="uy-slot ${pickable ? 'pickable' : ''}" data-i="${i}">${tray[i] ? tray[i].icon : ''}</div>`;
+            trayHtml += `<div class="uy-slot ${pickable ? 'pickable' : ''}" data-i="${i}">${tray[i] ? iconTypes[tray[i].icon] : ''}</div>`;
         }
         $tray.html(trayHtml);
 
@@ -294,7 +291,6 @@ export function init(container) {
         $progFill.css('width', progress + '%');
         $progText.text(`进度 ${progress}%`);
 
-        // 计算棋盘宽高用于精确碰撞
         const boardRect = $board[0].getBoundingClientRect();
         const boardMetrics = {
             boardW: boardRect.width || 300,
@@ -367,7 +363,6 @@ export function init(container) {
         
         const matched = resolveTriples();
         
-        // 检查失败
         if (tray.length > TRAY_MAX && !matched) {
             isGameOver = true;
             $overlayText.text('💥 槽位已满，游戏结束');
@@ -376,7 +371,6 @@ export function init(container) {
             return;
         }
         
-        // 检查胜利
         if (tiles.every(t => t.gone) && tray.length === 0 && hold.length === 0) {
             isGameOver = true;
             $overlayText.text('🎉 恭喜通关！');
@@ -386,7 +380,6 @@ export function init(container) {
         draw();
     }
 
-    // 打乱
     $shuffleBtn.on('click', () => {
         if (isGameOver || shufflesUsed >= SHUFFLE_MAX) return;
         const alive = tiles.filter(t => !t.gone);
@@ -398,14 +391,12 @@ export function init(container) {
         draw();
     });
 
-    // 移出模式切换
     $moveBtn.on('click', () => {
         if (isGameOver || moveoutsUsed >= MOVEOUT_MAX || tray.length === 0) return;
         isMoveMode = !isMoveMode;
         draw();
     });
 
-    // 点击托盘里的卡牌进行移出
     $tray.on('click', '.uy-slot.pickable', function() {
         const i = Number($(this).data('i'));
         if (!isMoveMode || isGameOver || moveoutsUsed >= MOVEOUT_MAX || !tray[i]) return;
@@ -415,7 +406,6 @@ export function init(container) {
         isMoveMode = false;
         resolveTriples();
         
-        // 再次检查胜利
         if (tiles.every(t => t.gone) && tray.length === 0 && hold.length === 0) {
             isGameOver = true;
             $overlayText.text('🎉 恭喜通关！');
@@ -440,7 +430,7 @@ export function init(container) {
     tiles = makeTiles();
     draw();
     
-    // 绑定窗口缩放，重新计算排版
+    // 窗口缩放时重算排版
     $(window).off('resize.uyangle').on('resize.uyangle', () => {
         if ($('#minigames-app').css('display') !== 'none' && $('#uy-board').length) {
             draw();
