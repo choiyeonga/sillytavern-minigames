@@ -29,7 +29,6 @@ export function init(container, savedState) {
         }
         .tk-block.row-push { transition: none; }
         .tk-block.row-push.run { transition: top 0.24s ease-in-out; }
-        
         .tk-block.sel { transform: scale(1.05); z-index: 10; box-shadow: 0 0 10px #fff; border-color: #fff; cursor: grabbing; }
         .tk-block.dim { opacity: 0.4; pointer-events: none; }
         .tk-block.shatter { animation: tk-shatter 0.3s forwards; pointer-events: none; }
@@ -147,11 +146,14 @@ export function init(container, savedState) {
         return moved;
     }
 
+    // 原版精准满行判定
     function fullRows() {
         const g = grid(), rows = [];
         for (let r = 0; r < H; r++) {
             let full = true;
-            for (let c = 0; c < W; c++) if (!g[r][c]) { full = false; break; }
+            for (let c = 0; c < W; c++) {
+                if (!g[r][c]) { full = false; break; }
+            }
             if (full) rows.push(r);
         }
         return rows;
@@ -174,7 +176,7 @@ export function init(container, savedState) {
             st.score += Math.round(base * mult);
             st.details.clearedLines += rows.length;
             gravity(); draw(); await delay(120);
-            rows = fullRows();
+            rows = fullRows(); // 只要消除后产生新满行（连击），继续消除
         }
         if (countCombo) {
             if (total) { st.combo++; if (st.combo >= 2) st.score += 50 * (st.combo - 1); }
@@ -214,14 +216,10 @@ export function init(container, savedState) {
         if (st.over) return false;
         gravity();
         if (occupiedRows() > 1) return false;
-        
         st.score += 300;
         for (let attempt = 0; attempt < 3 && !st.over && occupiedRows() <= 1; attempt++) {
             refillToThreeRows();
-            draw();
-            await delay(360);
-            await settle(false);
-            gravity();
+            draw(); await delay(360); await settle(false); gravity();
         }
         if (!st.over && occupiedRows() <= 1) { refillToThreeRows(); draw(); }
         return true;
@@ -230,10 +228,8 @@ export function init(container, savedState) {
     function animateRowPush() {
         const blocks = $board.find('.tk-block').toArray();
         if (!blocks.length) return Promise.resolve();
-        
         $(blocks).removeClass('row-push run');
         void $board[0].offsetHeight; 
-        
         return new Promise(resolve => {
             pushResolve = resolve;
             $(blocks).addClass('row-push');
@@ -251,15 +247,12 @@ export function init(container, savedState) {
     async function afterMove() {
         const cleared = await settle(true);
         if (st.over) return;
-        
         const refilled = cleared ? await refillIfAlmostClear() : false;
         if (st.over) return;
-
         if (!refilled) {
             addRow();
             if (!st.over) {
-                draw();
-                await animateRowPush();
+                draw(); await animateRowPush();
                 if (!st.over) {
                     await settle(false);
                     await refillIfAlmostClear();
@@ -267,7 +260,7 @@ export function init(container, savedState) {
             }
         }
         draw();
-        triggerSave(); // 核心：每次操作后保存
+        triggerSave();
     }
 
     function gameOver() {
@@ -281,19 +274,15 @@ export function init(container, savedState) {
     function draw() {
         if (st.over) return;
         const cell = $board.width() / W;
-        
         $score.text(st.score); $lines.text(st.details.clearedLines); $combo.text(st.combo);
-
         $('.tk-btn').each(function () {
             const t = $(this).data('tool');
             $(this).toggleClass('active', selectedTool === t);
             $(this).prop('disabled', st.tools[t] <= 0);
             $(`#tk-${t}`).text(st.tools[t]);
         });
-
         const live = new Set(st.blocks.map(b => b.id));
         blockElements.forEach((el, id) => { if (!live.has(id)) { el.remove(); blockElements.delete(id); } });
-
         st.blocks.forEach(b => {
             let el = blockElements.get(b.id);
             if (!el) {
@@ -304,11 +293,7 @@ export function init(container, savedState) {
                 blockElements.set(b.id, el);
             }
             el.toggleClass('dim', selectedTool === 'hammer' && b.len <= 1);
-            el.css({
-                left: (b.col * cell + 2) + 'px', top: (b.row * cell + 2) + 'px',
-                width: (b.len * cell - 4) + 'px', height: (cell - 4) + 'px',
-                background: b.color
-            });
+            el.css({ left: (b.col * cell + 2) + 'px', top: (b.row * cell + 2) + 'px', width: (b.len * cell - 4) + 'px', height: (cell - 4) + 'px', background: b.color });
         });
     }
 
@@ -390,7 +375,7 @@ export function init(container, savedState) {
         gravity(); draw(); triggerSave();
     });
 
-    // 断点续玩：读取并注册
+    // 断点续玩
     function triggerSave() {
         if (window.triggerMinigameSave) window.triggerMinigameSave('turkey');
     }
@@ -398,7 +383,6 @@ export function init(container, savedState) {
         window.registerMinigameSave(() => st.over ? null : st);
     }
 
-    // 启动逻辑
     if (savedState && savedState.blocks) {
         st = savedState;
     } else {
