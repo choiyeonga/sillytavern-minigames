@@ -1,4 +1,4 @@
-export function init(container) {
+export function init(container, savedState) {
     container.empty();
 
     const styleId = 'game-turkey-original-final';
@@ -27,7 +27,6 @@ export function init(container) {
             touch-action: none;
             will-change: left, top;
         }
-        /* 原版的上推动画 */
         .tk-block.row-push { transition: none; }
         .tk-block.row-push.run { transition: top 0.24s ease-in-out; }
         
@@ -185,7 +184,6 @@ export function init(container) {
         return total;
     }
 
-    // === 核心还原：原版推入与补牌逻辑 ===
     function addRow() {
         st.blocks.forEach(b => b.row--);
         const needOne = highest() <= 1;
@@ -233,7 +231,6 @@ export function init(container) {
         const blocks = $board.find('.tk-block').toArray();
         if (!blocks.length) return Promise.resolve();
         
-        // 强制清除之前的动画残留
         $(blocks).removeClass('row-push run');
         void $board[0].offsetHeight; 
         
@@ -255,15 +252,14 @@ export function init(container) {
         const cleared = await settle(true);
         if (st.over) return;
         
-        // 如果消除了，检查是否快空了
         const refilled = cleared ? await refillIfAlmostClear() : false;
         if (st.over) return;
 
         if (!refilled) {
-            addRow(); // 整体上移，底部生成新行
+            addRow();
             if (!st.over) {
                 draw();
-                await animateRowPush(); // 播放被顶上去的动画
+                await animateRowPush();
                 if (!st.over) {
                     await settle(false);
                     await refillIfAlmostClear();
@@ -271,6 +267,7 @@ export function init(container) {
             }
         }
         draw();
+        triggerSave(); // 核心：每次操作后保存
     }
 
     function gameOver() {
@@ -278,6 +275,7 @@ export function init(container) {
         $('#tk-overlay-title').text(`游戏结束 得分:${st.score}`);
         $overlay.css('display', 'flex');
         if (window.saveMinigameScore) window.saveMinigameScore('turkey', st.score);
+        triggerSave();
     }
 
     function draw() {
@@ -321,87 +319,58 @@ export function init(container) {
         const cell = $board.width() / W;
         drag = { id, startX: e.clientX, startCol: b.col, col: b.col, cell };
         blockElements.get(id)?.addClass('sel');
-        
-        $(document).off('pointermove.tk pointerup.tk pointercancel.tk')
-                   .on('pointermove.tk', moveDrag)
-                   .on('pointerup.tk pointercancel.tk', endDrag);
+        $(document).off('pointermove.tk pointerup.tk pointercancel.tk').on('pointermove.tk', moveDrag).on('pointerup.tk pointercancel.tk', endDrag);
     }
 
     function moveDrag(e) {
         if (!drag) return;
         e.preventDefault();
-        
         const b = st.blocks.find(x => x.id === drag.id);
         if (!b) return;
-        
         let col = drag.startCol + Math.round((e.clientX - drag.startX) / drag.cell);
         col = Math.max(0, Math.min(W - b.len, col));
-        
         if (canAt(b, col)) { drag.col = col; }
-        
         const el = blockElements.get(b.id);
         if(el) el.css('left', (drag.col * drag.cell + 2) + 'px');
     }
 
     async function endDrag(e) {
         $(document).off('pointermove.tk pointerup.tk pointercancel.tk');
-        const d = drag; 
-        drag = null;
+        const d = drag; drag = null;
         if (!d) return;
-        
         const b = st.blocks.find(x => x.id === d.id);
         blockElements.get(d.id)?.removeClass('sel');
-        
-        if (!b || d.col === b.col || !canAt(b, d.col)) { 
-            draw(); 
-            return; 
-        }
-        
+        if (!b || d.col === b.col || !canAt(b, d.col)) { draw(); return; }
         busy = true;
         b.col = d.col;
         st.moves++;
         draw();
-        
-        try {
-            await delay(150);
-            await afterMove();
-        } finally {
-            busy = false; 
-        }
+        try { await delay(150); await afterMove(); } finally { busy = false; }
     }
 
     async function useTool(b) {
         if (busy || st.over || !selectedTool) return;
         if (selectedTool === 'hammer' && b.len <= 1) return;
-        
         const t = selectedTool;
         selectedTool = ''; st.tools[t]--;
         busy = true;
-
         try {
             if (t === 'thunder') {
                 const cx = b.col + Math.floor(b.len / 2), cy = b.row;
-                const doomed = st.blocks.filter(x => {
-                    for (let c = x.col; c < x.col + x.len; c++) if (Math.abs(c - cx) <= 1 && Math.abs(x.row - cy) <= 1) return true;
-                    return false;
-                });
+                const doomed = st.blocks.filter(x => { for (let c = x.col; c < x.col + x.len; c++) if (Math.abs(c - cx) <= 1 && Math.abs(x.row - cy) <= 1) return true; return false; });
                 doomed.forEach(x => blockElements.get(x.id)?.classList.add('shatter'));
                 await delay(300);
                 st.blocks = st.blocks.filter(x => !doomed.some(y => y.id === x.id));
-            } 
-            else if (t === 'stardust') {
+            } else if (t === 'stardust') {
                 st.blocks = st.blocks.filter(x => x.color !== b.color);
-            } 
-            else if (t === 'hammer') {
+            } else if (t === 'hammer') {
                 st.blocks = st.blocks.filter(x => x.id !== b.id);
                 for (let c = 0; c < b.len; c++) st.blocks.push({ id: rid(), row: b.row, col: b.col + c, len: 1, color: b.color });
             }
             await settle(false);
             await refillIfAlmostClear();
-        } finally {
-            draw();
-            busy = false;
-        }
+            triggerSave();
+        } finally { draw(); busy = false; }
     }
 
     $('.tk-btn').on('click', function () {
@@ -416,16 +385,26 @@ export function init(container) {
         $overlay.hide();
         st = { blocks: [], score: 0, moves: 0, combo: 0, tools: { thunder: 3, stardust: 3, hammer: 3 }, details: { clearedLines: 0, maxCombo: 0 }, over: false };
         busy = false; selectedTool = ''; drag = null;
-        blockElements.forEach(el => el.remove());
-        blockElements.clear();
+        blockElements.forEach(el => el.remove()); blockElements.clear();
         for (let r = 7; r < 10; r++) addGeneratedRow(r);
-        gravity();
-        draw();
+        gravity(); draw(); triggerSave();
     });
 
-    // 启动，原版初始给3行
-    for (let r = 7; r < 10; r++) addGeneratedRow(r);
-    gravity();
+    // 断点续玩：读取并注册
+    function triggerSave() {
+        if (window.triggerMinigameSave) window.triggerMinigameSave('turkey');
+    }
+    if (window.registerMinigameSave) {
+        window.registerMinigameSave(() => st.over ? null : st);
+    }
+
+    // 启动逻辑
+    if (savedState && savedState.blocks) {
+        st = savedState;
+    } else {
+        for (let r = 7; r < 10; r++) addGeneratedRow(r);
+        gravity();
+    }
     draw();
     $(window).off('resize.tk').on('resize.tk', draw);
 }
