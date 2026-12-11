@@ -4,42 +4,54 @@ export function init(container, savedState) {
     container.empty();
     const box = container[0];
 
+    // 补齐原版缺失的 CSS，加入纵向 Flex 防溢出
     const styleId = 'tk-css-original';
     if (!$('#' + styleId).length) {
         const css = `
-        .wb-turkey { display: flex; flex-direction: column; height: 100%; width: 100%; padding: 10px; box-sizing: border-box; font-family: sans-serif; }
-        .wb-turkey-top { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+        .wb-turkey { display: flex; flex-direction: column; height: 100%; width: 100%; padding: 10px; box-sizing: border-box; font-family: sans-serif; overflow: hidden; }
+        .wb-turkey-top { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; flex-shrink: 0; }
         .wb-turkey-stats { display: flex; gap: 5px; }
-        .wb-turkey-stat { flex: 1; background: var(--bg-card); padding: 6px; border-radius: 8px; text-align: center; color: var(--text-main); }
-        .wb-turkey-stat small { font-size: 11px; color: var(--text-sub); display: block; }
-        .wb-turkey-stat b { font-size: 16px; }
-        .wb-turkey-danger { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-sub); font-weight: bold; }
-        .wb-turkey-danger-bar { flex: 1; height: 6px; background: #45475a; border-radius: 3px; overflow: hidden; display: flex; gap: 1px; }
+        .wb-turkey-stat { flex: 1; background: var(--bg-card); padding: 4px; border-radius: 6px; text-align: center; color: var(--text-main); }
+        .wb-turkey-stat small { font-size: 10px; color: var(--text-sub); display: block; }
+        .wb-turkey-stat b { font-size: 14px; }
+        .wb-turkey-danger { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-sub); font-weight: bold; }
+        .wb-turkey-danger-bar { flex: 1; height: 4px; background: #45475a; border-radius: 2px; overflow: hidden; display: flex; gap: 1px; }
         .wb-turkey-danger-bar span { flex: 1; background: transparent; }
         .wb-turkey-danger-bar span.on { background: #f38ba8; }
         .wb-turkey-danger-bar.warn span.on { background: #f9e2af; }
         .wb-turkey-danger-bar.critical span.on { background: #f38ba8; animation: pulse-danger 0.5s infinite alternate; }
         @keyframes pulse-danger { from { opacity: 1; } to { opacity: 0.5; } }
         
-        /* 核心修复：强制高度，绝对不塌陷 */
+        /* 最核心修复：让棋盘自适应高度缩放 */
+        .wb-turkey-board-wrap { 
+            flex: 1; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            overflow: hidden; 
+            margin-bottom: 6px;
+        }
         .wb-turkey-board { 
-            position: relative; flex: 1; min-height: 400px; 
-            background: var(--bg-play, #1e1e2e); border-radius: 12px; 
-            box-shadow: inset 0 4px 15px rgba(0,0,0,0.5); overflow: hidden; touch-action: none; 
+            position: relative; 
+            background: var(--bg-play, #1e1e2e); 
+            border-radius: 8px; 
+            box-shadow: inset 0 4px 15px rgba(0,0,0,0.5); 
+            touch-action: none; 
+            transform-origin: center center;
         }
         
-        .wb-turkey-block { position: absolute; border-radius: 6px; border: 2px solid rgba(255,255,255,0.3); background: var(--c); display: flex; justify-content: center; align-items: center; color: #fff; font-weight: bold; font-size: 14px; box-shadow: inset 0 -2px 0 rgba(0,0,0,0.2); transition: top 0.15s, left 0.15s; }
+        .wb-turkey-block { position: absolute; border-radius: 4px; border: 1px solid rgba(255,255,255,0.3); background: var(--c); display: flex; justify-content: center; align-items: center; color: #fff; font-weight: bold; font-size: 12px; box-shadow: inset 0 -2px 0 rgba(0,0,0,0.2); transition: top 0.15s, left 0.15s; }
         .wb-turkey-block.row-push { transition: none; }
         .wb-turkey-block.row-push.run { transition: top 0.24s ease-in-out; }
         .wb-turkey-block.sel { z-index: 10; box-shadow: 0 0 10px #fff; border-color: #fff; transform: scale(1.02); }
         .wb-turkey-block.shatter { animation: tk-shatter 0.3s forwards; }
-        .wb-turkey-block.clear { animation: tk-shatter 0.3s forwards; }
         @keyframes tk-shatter { 100% { transform: scale(0) rotate(45deg); opacity: 0; } }
-        .wb-turkey-tools { display: flex; gap: 8px; margin-top: 10px; }
-        .wb-turkey-tool { flex: 1; padding: 10px; border-radius: 8px; border: none; background: var(--bg-card); color: var(--text-main); font-weight: bold; cursor: pointer; }
+        
+        .wb-turkey-tools { display: flex; gap: 6px; flex-shrink: 0; }
+        .wb-turkey-tool { flex: 1; padding: 8px; border-radius: 6px; border: none; background: var(--bg-card); color: var(--text-main); font-weight: bold; cursor: pointer; font-size: 12px; }
         .wb-turkey-tool.active { background: var(--accent); color: #111; }
         .wb-turkey-tool:disabled { opacity: 0.5; }
-        .wb-turkey-combo { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #f9e2af; font-size: 28px; font-weight: 900; text-shadow: 0 2px 4px #000; pointer-events: none; animation: pop-combo 0.8s forwards; }
+        .wb-turkey-combo { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #f9e2af; font-size: 24px; font-weight: 900; text-shadow: 0 2px 4px #000; pointer-events: none; animation: pop-combo 0.8s forwards; }
         @keyframes pop-combo { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.5); } 30% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
         `;
         $('<style>').attr('id', styleId).html(css).appendTo('head');
@@ -71,26 +83,46 @@ export function init(container, savedState) {
     st.details=Object.assign(detailBase(),st.details||{}); 
     st.seen=st.seen||{}; 
 
-    let busy=false, over=false, selectedTool='', drag=null, turkeyCell=0;
+    let busy=false, over=false, selectedTool='', drag=null;
     let turkeyPushFrame=0, turkeyPushTimer=0, turkeyPushResolve=null;
 
-    box.innerHTML='<div class="wb-turkey"><div class="wb-turkey-top"><div class="wb-turkey-stats"><div class="wb-turkey-stat"><small>分数</small><b id="tk-score">0</b></div><div class="wb-turkey-stat"><small>消除</small><b id="tk-lines">0</b></div><div class="wb-turkey-stat"><small>连击</small><b id="tk-combo">0</b></div><div class="wb-turkey-stat"><small>移动</small><b id="tk-moves">0</b></div></div><div class="wb-turkey-danger"><div class="wb-turkey-danger-bar" id="tk-danger"></div><span id="tk-danger-text">安全</span></div><div class="wb-turkey-hint" id="tk-hint"></div></div><div class="wb-turkey-board" id="tk-board"></div><div class="wb-turkey-tools"><button class="wb-turkey-tool" data-tool="thunder">☁ 云雷<span class="badge" id="tk-thunder">3</span></button><button class="wb-turkey-tool" data-tool="stardust">✦ 星尘<span class="badge" id="tk-stardust">3</span></button><button class="wb-turkey-tool" data-tool="hammer">🔨 粉碎<span class="badge" id="tk-hammer">3</span></button></div></div>';
+    // 加入 board-wrap 容器来居中缩放
+    box.innerHTML='<div class="wb-turkey"><div class="wb-turkey-top"><div class="wb-turkey-stats"><div class="wb-turkey-stat"><small>分数</small><b id="tk-score">0</b></div><div class="wb-turkey-stat"><small>消除</small><b id="tk-lines">0</b></div><div class="wb-turkey-stat"><small>连击</small><b id="tk-combo">0</b></div><div class="wb-turkey-stat"><small>移动</small><b id="tk-moves">0</b></div></div><div class="wb-turkey-danger"><div class="wb-turkey-danger-bar" id="tk-danger"></div><span id="tk-danger-text">安全</span></div><div class="wb-turkey-hint" id="tk-hint"></div></div><div class="wb-turkey-board-wrap"><div class="wb-turkey-board" id="tk-board"></div></div><div class="wb-turkey-tools"><button class="wb-turkey-tool" data-tool="thunder">☁ 云雷<span class="badge" id="tk-thunder">3</span></button><button class="wb-turkey-tool" data-tool="stardust">✦ 星尘<span class="badge" id="tk-stardust">3</span></button><button class="wb-turkey-tool" data-tool="hammer">🔨 粉碎<span class="badge" id="tk-hammer">3</span></button></div></div>';
     
     const turkeyBoard = qs('#tk-board', box);
+    const turkeyWrap = qs('.wb-turkey-board-wrap', box);
     const turkeyBlockElements = new Map();
     
     turkeyBoard.onclick = e => { const el = e.target.closest('.wb-turkey-block'); if (!el || !turkeyBoard.contains(el)) return; e.stopPropagation(); const block = st.blocks.find(x => x.id === el.dataset.id); if (selectedTool && block) useTool(block); };
     turkeyBoard.onpointerdown = e => { const el = e.target.closest('.wb-turkey-block'); if (el && turkeyBoard.contains(el)) startDrag(e, el); };
     
     draw(); save(); 
-    setTimeout(() => { turkeyCell = 0; draw(); }, 100); // 延迟渲染一次确保容器有宽高
-    
+    setTimeout(fitScreen, 50);
+    $(window).off('resize.turkey').on('resize.turkey', fitScreen);
+
     qsa('.wb-turkey-tool',box).forEach(b=>b.onclick=()=>chooseTool(b.dataset.tool));
 
     function save(){ if(!over && window.triggerMinigameSave) window.triggerMinigameSave('turkey'); }
     if (window.registerMinigameSave) window.registerMinigameSave(() => over ? null : st);
 
-    function turkeyCellSize(){ if(turkeyCell>0) return turkeyCell; const width=turkeyBoard.getBoundingClientRect().width; if(width>0) turkeyCell=width/W; return turkeyCell||40; }
+    // 核心：计算缩放和格子大小
+    let currentCellSize = 40;
+    function fitScreen() {
+        const rect = turkeyWrap.getBoundingClientRect();
+        const maxW = rect.width || window.innerWidth;
+        const maxH = rect.height || 400;
+        
+        // 保持 8:10 的宽高比，选择较小的那个以充满容器
+        const cellW = maxW / W;
+        const cellH = maxH / H;
+        currentCellSize = Math.floor(Math.min(cellW, cellH));
+        
+        turkeyBoard.style.width = (currentCellSize * W) + 'px';
+        turkeyBoard.style.height = (currentCellSize * H) + 'px';
+        
+        draw();
+    }
+
     function grid(ignore){ const g=Array.from({length:H},()=>Array(W).fill(null)); st.blocks.forEach(b=>{ if(b.id===ignore) return; for(let c=b.col;c<b.col+b.len;c++) if(b.row>=0&&b.row<H&&c>=0&&c<W) g[b.row][c]=b; }); return g; }
     function highestRowFromBlocks(bs){ return bs.length?Math.min(...bs.map(b=>b.row)):H; }
     function highest(){ return highestRowFromBlocks(st.blocks); }
@@ -151,7 +183,7 @@ export function init(container, savedState) {
 
     function draw(){ 
         const board=turkeyBoard; if(!board?.isConnected) return; 
-        const cell=turkeyCellSize(); board.style.setProperty('--tk-cell',cell+'px'); 
+        const cell=currentCellSize; 
         const high=highest(), filled=high>=H?0:H-high, dangerClass=high<=0?'critical':high<=1?'danger':high<=3?'warn':'safe'; 
         qs('#tk-danger').className='wb-turkey-danger-bar '+dangerClass; 
         qs('#tk-danger').innerHTML = Array.from({length:10},(_,i)=>'<span class="'+(i<filled?'on':'')+'"></span>').join('');
@@ -193,16 +225,15 @@ export function init(container, savedState) {
     
     function animateTurkeyRowPush(){ finishTurkeyRowPush(); draw(); const blocks=qsa('.wb-turkey-block',turkeyBoard); if(!blocks.length) return Promise.resolve(); blocks.forEach(el=>el.classList.add('row-push')); void turkeyBoard.offsetHeight; return new Promise(resolve=>{ turkeyPushResolve=resolve; turkeyPushFrame=requestAnimationFrame(()=>{ turkeyPushFrame=0; if(!turkeyIsActive()||over){ finishTurkeyRowPush(); return; } blocks.forEach(el=>{ if(el.isConnected) el.classList.add('run'); }); turkeyPushTimer=setTimeout(finishTurkeyRowPush,240); }); }); }
 
-    function startDrag(e, target){ if(busy||over||selectedTool) return; const b=st.blocks.find(x=>x.id===target.dataset.id); if(!b) return; e.preventDefault(); const cell=turkeyCellSize(); drag={id:b.id,startX:e.clientX,startCol:b.col,col:b.col,cell}; target.classList.add('sel'); document.addEventListener('pointermove',moveDrag,{passive:false}); document.addEventListener('pointerup',endDrag,{once:true}); }
+    function startDrag(e, target){ if(busy||over||selectedTool) return; const b=st.blocks.find(x=>x.id===target.dataset.id); if(!b) return; e.preventDefault(); const cell=currentCellSize; drag={id:b.id,startX:e.clientX,startCol:b.col,col:b.col,cell}; target.classList.add('sel'); document.addEventListener('pointermove',moveDrag,{passive:false}); document.addEventListener('pointerup',endDrag,{once:true}); }
     function moveDrag(e){ if(!drag) return; e.preventDefault(); const b=st.blocks.find(x=>x.id===drag.id); if(!b) return; let col=drag.startCol+Math.round((e.clientX-drag.startX)/drag.cell); while(col<drag.col&&canAt(b,col)===false) col++; while(col>drag.col&&canAt(b,col)===false) col--; col=Math.max(0,Math.min(W-b.len,col)); drag.col=canAt(b,col)?col:drag.col; preview(b,drag.col,!canAt(b,col)); }
     async function endDrag(){ document.removeEventListener('pointermove',moveDrag); const d=drag; drag=null; qsa('.wb-turkey-preview').forEach(x=>x.remove()); const b=st.blocks.find(x=>x.id===d?.id); if(!b){draw();return;} if(d.col===b.col||!canAt(b,d.col)){ draw(); return; } busy=true; const wasTop=highest()===0; b.col=d.col; st.moves++; st.details.moves=st.moves; draw(); await delay(130); if(turkeyIsActive()) await afterMove(wasTop); busy=false; }
 
-    function preview(b,col,bad){ const board=turkeyBoard; if(!board) return; qsa('.wb-turkey-preview',board).forEach(x=>x.remove()); const cell=turkeyCellSize(); const el=document.createElement('div'); el.className='wb-turkey-preview'+(bad?' bad':''); el.style.left=(col*cell+2)+'px'; el.style.top=(b.row*cell+2)+'px'; el.style.width=(b.len*cell-4)+'px'; board.appendChild(el); }
+    function preview(b,col,bad){ const board=turkeyBoard; if(!board) return; qsa('.wb-turkey-preview',board).forEach(x=>x.remove()); const cell=currentCellSize; const el=document.createElement('div'); el.className='wb-turkey-preview'+(bad?' bad':''); el.style.left=(col*cell+2)+'px'; el.style.top=(b.row*cell+2)+'px'; el.style.width=(b.len*cell-4)+'px'; board.appendChild(el); }
     function flash(id){ const el=qs('.wb-turkey-block[data-id="'+id+'"]'); if(el){el.classList.add('bad'); setTimeout(()=>el.classList.remove('bad'),180);} }
     function drawClearing(blocks){ blocks.forEach(block=>turkeyBlockElements.get(block.id)?.classList.add('clear')); }
     function showCombo(n){ const board=qs('#tk-board'); if(!board) return; const el=document.createElement('div'); el.className='wb-turkey-combo'; el.textContent=typeof n==='number' ? 'COMBO ×'+n : String(n); board.appendChild(el); setTimeout(()=>el.remove(),850); }
 
     normalizeStartBoard();
     draw();
-    setTimeout(draw, 100);
 }
