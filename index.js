@@ -1,19 +1,39 @@
 jQuery(async () => {
+    // 定义全局的保存机制，确保不会报错
+    window.registerMinigameSave = function(cb) {
+        window._activeSaveCallback = cb;
+    };
+    window.triggerMinigameSave = function(gameId) {
+        if (window._activeSaveCallback) {
+            try {
+                const state = window._activeSaveCallback();
+                if (state) localStorage.setItem('st_minigame_save_' + gameId, JSON.stringify(state));
+                else localStorage.removeItem('st_minigame_save_' + gameId);
+            } catch(e) {}
+        }
+    };
+    window.saveMinigameScore = function(gameId, score) {
+        if (!score || isNaN(score)) return;
+        const bestKey = 'st_minigames_best_' + gameId;
+        const currentBest = parseInt(localStorage.getItem(bestKey) || '0', 10);
+        if (score > currentBest) localStorage.setItem(bestKey, score);
+    };
+
     const html = `
     <div id="mg-open-btn" style="position:fixed !important; top: 50% !important; left: 10px !important; transform: translateY(-50%) !important; width: 50px !important; height: 50px !important; border: 2px dashed rgba(255,255,255,0.7) !important; background-color: transparent !important; border-radius: 50% !important; display: flex !important; justify-content: center !important; align-items: center !important; font-size: 24px !important; box-shadow: 0 4px 10px rgba(0,0,0,0.3) !important; cursor: pointer !important; z-index: 2147483647 !important; text-shadow: 0px 2px 4px rgba(0,0,0,0.8) !important; touch-action: none;">🕹️</div>
     
-    <div id="minigames-app">
-        <div class="mg-header">
-            <span class="mg-title">✨ 游戏大厅 ✨</span>
+    <div id="minigames-app" style="position:fixed !important; top:0 !important; left:0 !important; width:100vw !important; height:100vh !important; background-color:var(--bg-main, #1e1e2e) !important; z-index:2147483640 !important; display:none; font-family:sans-serif;">
+        <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
+            <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa);">✨ 游戏大厅 ✨</span>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换主题">🎨</span>
-                <span class="mg-close" id="mg-close-btn">✖</span>
+                <span class="mg-close" id="mg-close-btn" style="cursor: pointer; font-size: 22px; color: var(--btn-close, #f38ba8);">✖</span>
             </div>
         </div>
-        <div id="mg-menu"></div>
-        <div id="mg-play-area">
-            <button class="mg-back-btn" id="mg-back-btn">⬅ 返回</button>
-            <div id="mg-game-container"></div>
+        <div id="mg-menu" style="position:absolute; top:50px; left:0; right:0; bottom:0; padding:15px; display:grid; grid-template-columns:repeat(auto-fill, minmax(85px, 1fr)); gap:10px; overflow-y:auto; align-content:start; box-sizing:border-box;"></div>
+        <div id="mg-play-area" style="position:absolute; top:50px; left:0; right:0; bottom:0; display:none; background-color:var(--bg-play, #1e1e2e); overflow-y:auto; box-sizing:border-box; z-index:1;">
+            <button class="mg-back-btn" id="mg-back-btn" style="position:fixed; top:60px; left:15px; padding:8px 16px; background-color:var(--btn-close, #f38ba8); color:#fff; border:none; border-radius:8px; cursor:pointer; font-weight:bold; z-index:2147483647 !important; box-shadow:0 2px 10px rgba(0,0,0,0.3);">⬅ 返回</button>
+            <div id="mg-game-container" style="width:100%; min-height:100%; padding-top:60px; box-sizing:border-box; display:flex; justify-content:center; align-items:flex-start;"></div>
         </div>
     </div>`;
     
@@ -49,26 +69,9 @@ jQuery(async () => {
         if (hasMoved) return; $('#minigames-app').css('display', 'block'); $(this).hide(); renderMenu();
     });
 
-    // 主题切换
-    const themes = ['theme-dark', 'theme-light', 'theme-sakura', 'theme-cyber'];
-    let currentThemeIndex = 0;
-    const savedTheme = localStorage.getItem('st_minigames_theme');
-    if (savedTheme && themes.includes(savedTheme)) { currentThemeIndex = themes.indexOf(savedTheme); $('#minigames-app').attr('data-theme', savedTheme); } else { $('#minigames-app').attr('data-theme', themes[0]); }
-
-    $('#mg-theme-btn').off('click').on('click', function(e) {
-        e.stopPropagation(); currentThemeIndex = (currentThemeIndex + 1) % themes.length;
-        const newTheme = themes[currentThemeIndex]; $('#minigames-app').attr('data-theme', newTheme); localStorage.setItem('st_minigames_theme', newTheme);
-    });
-
-    // 退出清理与存档核心
-    let currentGameId = null;
-    let activeSaveCallback = null;
-
     function cleanUpGame() {
-        // 触发游戏的保存回调
-        try { if (currentGameId && window.triggerMinigameSave) window.triggerMinigameSave(currentGameId); } catch(e) { console.warn("保存出错", e); }
-        currentGameId = null; activeSaveCallback = null;
-        // 清除所有可能的动画和定时器，防止卡死
+        try { if (currentGameId) window.triggerMinigameSave(currentGameId); } catch(e) {}
+        currentGameId = null;
         for (let i = 1; i < 9999; i++) { clearInterval(i); clearTimeout(i); cancelAnimationFrame(i); }
         $('#mg-game-container').empty();
     }
@@ -81,22 +84,14 @@ jQuery(async () => {
         cleanUpGame(); $('#minigames-app').css('display', 'none'); $('#mg-open-btn').show();
     });
 
-    // 游戏列表
     const games = [
-        { id: '2048', name: '2048', icon: '🔢' },
-        { id: 'minesweeper', name: '扫雷', icon: '💣' },
-        { id: 'screw', name: '拧螺丝', icon: '🔩' },
-        { id: 'uyangle', name: 'U了个U', icon: '🀄' },
-        { id: 'popstar', name: '消灭星星', icon: '⭐' },
-        { id: 'paopao', name: '泡泡龙', icon: '🫧' },
-        { id: 'turkey', name: '土耳其方块', icon: '🧱' },
-        { id: 'linklink', name: '连连看', icon: '🔗' },
-        { id: 'flappybird', name: '像素小鸟', icon: '🐦' },
-        { id: 'snake', name: '贪吃蛇', icon: '🐍' },
-        { id: 'match3', name: '三消', icon: '💎' },
-        { id: 'watersort', name: '倒水', icon: '🧪' },
-        { id: 'spider', name: '蜘蛛纸牌', icon: '🕷️' },
-        { id: 'watermelon', name: '合成大西瓜', icon: '🍉' }
+        { id: '2048', name: '2048', icon: '🔢' }, { id: 'minesweeper', name: '扫雷', icon: '💣' },
+        { id: 'screw', name: '拧螺丝', icon: '🔩' }, { id: 'uyangle', name: 'U了个U', icon: '🀄' },
+        { id: 'popstar', name: '消灭星星', icon: '⭐' }, { id: 'paopao', name: '泡泡龙', icon: '🫧' },
+        { id: 'turkey', name: '土耳其方块', icon: '🧱' }, { id: 'linklink', name: '连连看', icon: '🔗' },
+        { id: 'flappybird', name: '像素小鸟', icon: '🐦' }, { id: 'snake', name: '贪吃蛇', icon: '🐍' },
+        { id: 'match3', name: '三消', icon: '💎' }, { id: 'watersort', name: '倒水', icon: '🧪' },
+        { id: 'spider', name: '蜘蛛纸牌', icon: '🕷️' }, { id: 'watermelon', name: '合成大西瓜', icon: '🍉' }
     ];
 
     function renderMenu() {
@@ -106,7 +101,7 @@ jQuery(async () => {
             const bestHtml = best ? `<div style="font-size:10px; color:#f9e2af; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:5px;">最高: ${best}</div>` : '';
             const hasSave = localStorage.getItem('st_minigame_save_' + game.id) ? `<div style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
             
-            menuHtml += `<div class="mg-game-card" data-id="${game.id}"><div class="mg-game-icon">${game.icon}</div><div class="mg-game-name">${game.name}</div>${bestHtml}${hasSave}</div>`;
+            menuHtml += `<div class="mg-game-card" data-id="${game.id}" style="background-color:var(--bg-card, #45475a); border-radius:10px; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:12px 5px; cursor:pointer; height:85px;"><div style="font-size:28px; margin-bottom:6px;">${game.icon}</div><div style="font-size:12px; font-weight:bold; text-align:center; color:var(--text-main, #cdd6f4);">${game.name}</div>${bestHtml}${hasSave}</div>`;
         });
         $('#mg-menu').html(menuHtml);
         
@@ -115,6 +110,7 @@ jQuery(async () => {
             $('#mg-menu').css('display', 'none'); $('#mg-play-area').css('display', 'block'); loadGame(currentGameId);
         });
     }
+    let currentGameId = null;
     renderMenu();
 
     async function loadGame(gameId) {
@@ -128,29 +124,11 @@ jQuery(async () => {
         try {
             const module = await import(`./games/game-${gameId}.js`);
             if (module && typeof module.init === 'function') {
-                container.empty(); activeSaveCallback = null;
-                window.registerMinigameSave = (cb) => { activeSaveCallback = cb; };
-                // 把存档传进去
+                container.empty(); 
                 module.init(container, savedState); 
             } else { throw new Error("未导出 init"); }
         } catch (error) {
             container.html(`<div style="text-align: center; color: var(--btn-close); padding: 20px;"><h2>🚧 加载出错 🚧</h2><p style="font-size: 12px; background: var(--bg-card); padding: 10px; border-radius: 5px;">${error.message || error}</p></div>`);
         }
     }
-
-    // 给游戏的保存触发器
-    window.triggerMinigameSave = function(gameId) {
-        if (activeSaveCallback) {
-            const state = activeSaveCallback();
-            if (state) { localStorage.setItem('st_minigame_save_' + gameId, JSON.stringify(state)); } 
-            else { localStorage.removeItem('st_minigame_save_' + gameId); }
-        }
-    };
-
-    window.saveMinigameScore = function(gameId, score) {
-        if (!score || isNaN(score)) return;
-        const bestKey = 'st_minigames_best_' + gameId;
-        const currentBest = parseInt(localStorage.getItem(bestKey) || '0', 10);
-        if (score > currentBest) localStorage.setItem(bestKey, score);
-    };
 });
