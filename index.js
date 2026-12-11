@@ -60,15 +60,15 @@ jQuery(async () => {
         const newTheme = themes[currentThemeIndex]; $('#minigames-app').attr('data-theme', newTheme); localStorage.setItem('st_minigames_theme', newTheme);
     });
 
-    // 退出清理与保存
+    // 退出清理与存档核心
     let currentGameId = null;
     let activeSaveCallback = null;
 
     function cleanUpGame() {
-        // 强触发游戏的保存回调
-        try { if (currentGameId && window.triggerMinigameSave) window.triggerMinigameSave(currentGameId); } catch(e) { console.warn(e); }
+        // 触发游戏的保存回调
+        try { if (currentGameId && window.triggerMinigameSave) window.triggerMinigameSave(currentGameId); } catch(e) { console.warn("保存出错", e); }
         currentGameId = null; activeSaveCallback = null;
-        // 清理定时器
+        // 清除所有可能的动画和定时器，防止卡死
         for (let i = 1; i < 9999; i++) { clearInterval(i); clearTimeout(i); cancelAnimationFrame(i); }
         $('#mg-game-container').empty();
     }
@@ -130,6 +130,7 @@ jQuery(async () => {
             if (module && typeof module.init === 'function') {
                 container.empty(); activeSaveCallback = null;
                 window.registerMinigameSave = (cb) => { activeSaveCallback = cb; };
+                // 把存档传进去
                 module.init(container, savedState); 
             } else { throw new Error("未导出 init"); }
         } catch (error) {
@@ -137,6 +138,7 @@ jQuery(async () => {
         }
     }
 
+    // 给游戏的保存触发器
     window.triggerMinigameSave = function(gameId) {
         if (activeSaveCallback) {
             const state = activeSaveCallback();
