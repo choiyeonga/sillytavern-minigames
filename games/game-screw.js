@@ -202,4 +202,99 @@ export function init(container, savedState) {
     function drainTray(){ let moved = true; while(moved){ moved = false; for(let i=0;i<tray.length;i++){ if(acceptBox(tray[i])){ const color = tray.splice(i, 1)[0]; addToBox(color); moved = true; break; } } } }
 
     function liveAnchors(p){ return (p.screws || []).filter(s => !s.gone); }
-    function panelVisualExtents(p){ const ca = Math.abs(Math.cos(p.a || 0)), sa = Math.abs(Math.sin(p.a || 0)); return { x: Math.min(W / 2 - 14, ca * (p.w || 0) / 2 + sa * (p.h || 0) / 2 + 14), y: Math.min(H / 2 - 14, sa * (p.w || 
+    function panelVisualExtents(p){ const ca = Math.abs(Math.cos(p.a || 0)), sa = Math.abs(Math.sin(p.a || 0)); return { x: Math.min(W / 2 - 14, ca * (p.w || 0) / 2 + sa * (p.h || 0) / 2 + 14), y: Math.min(H / 2 - 14, sa * (p.w || 0) / 2 + ca * (p.h || 0) / 2 + 14) }; }
+    function clampPanelInsideCanvas(p, allowBottomExit){ const e = panelVisualExtents(p); p.x = Math.max(e.x, Math.min(W - e.x, p.x)); p.y = allowBottomExit ? Math.max(e.y, p.y) : Math.max(e.y, Math.min(H - e.y, p.y)); }
+
+    function updatePanelState(p){ if(p.gone || p.falling) return; if(p.stuck){ if(blockingFrontScrewForPanel(p)){ p.vx = 0; p.vy = 0; p.va = 0; p.hanging = false; return; } p.stuck = false; } const anchors = liveAnchors(p); if(!anchors.length){ p.falling = true; p.stuck = false; p.hanging = false; p.vy = Math.max(1.8, p.vy || 0); p.vx = 0; p.va = 0; } else if(anchors.length === 1){ const a = anchors[0], pt = a.anchor || screwWorld(p, a); a.anchor = { x:pt.x, y:pt.y }; if(p.pivot !== a.id){ p.hangTicks = 0; p.hangSettled = false; } p.hanging = true; p.pivot = a.id; if(!p.va) p.va = ((p.x < pt.x) ? -.015 : .015); } else { p.hanging = false; } }
+
+    function step(){ if(over) return; panels.forEach(p => { if(p.gone) return; const anchors = liveAnchors(p); if(p.stuck){ if(blockingFrontScrewForPanel(p)){ p.vx = 0; p.vy = 0; p.va = 0; return; } p.stuck = false; if(!anchors.length){ p.falling = true; p.hanging = false; p.vy = Math.max(1.8, p.vy || 0); p.vx = 0; p.va = 0; } } if(p.falling){ const oldX = p.x, oldY = p.y; const noScrewDrop = anchors.length === 0; p.vy = Math.min(noScrewDrop ? 15 : 11.5, (p.vy || 0) + (noScrewDrop ? .72 : .48)); p.vx = noScrewDrop ? 0 : (p.vx || 0) * .992; p.y += p.vy; p.x += p.vx || 0; clampPanelInsideCanvas(p, true); const blocker = blockingFrontScrewForPanel(p, oldX, oldY); if(blocker){ p.x = oldX; p.y = oldY; p.vx = 0; p.vy = 0; p.va = 0; p.falling = false; p.hanging = false; p.stuck = true; return; } if(!noScrewDrop) panels.forEach(o => { if(o === p || o.gone || o.falling) return; const hitW = (p.w + o.w) * .32, hitH = (p.h + o.h) * .32; const dx = p.x - o.x, dy = p.y - o.y; const overlapX = hitW - Math.abs(dx), overlapY = hitH - Math.abs(dy); if(overlapX > 0 && overlapY > 0){ const side = dx < 0 ? -1 : 1; if(overlapX < overlapY){ p.x += side * (overlapX + .8); clampPanelInsideCanvas(p, true); p.vx = side * Math.max(1.18, Math.abs(p.vx || 0) * .82); } else { p.y += (dy < 0 ? -1 : 1) * (overlapY + .8); clampPanelInsideCanvas(p, true); p.vy = dy < 0 ? Math.max(.85, p.vy * .26) : Math.max(1.7, p.vy * .62); p.vx += side * .52; } } }); const ext = panelVisualExtents(p); if((noScrewDrop && p.y - ext.y > H + 20) || p.y > H + 120){ p.gone=true; details.fallen++; } } else if(!p.stuck && anchors.length === 1){ const s = anchors[0], pivot = s.anchor || screwWorld(p, s); const target = Math.PI / 2 - Math.atan2(-s.ly, -s.lx); const delta = normAngle((p.a || 0) - target); p.hangTicks = (p.hangTicks || 0) + 1; if(p.hangSettled || (p.hangTicks > 18 && Math.abs(delta) < .018 && Math.abs(p.va || 0) < .012) || (p.hangTicks > 105 && Math.abs(p.va || 0) < .04)){ p.a = target; p.va = 0; p.hangSettled = true; } else { p.va = ((p.va || 0) - delta * .018) * .88; p.a += p.va; } const local = rotatePoint(s.lx, s.ly, p.a || 0); p.x = pivot.x - local.x; p.y = pivot.y - local.y; } }); if(panels.every(p => p.gone)) { if(endless) extendEndless(); else finish(); return; } maybeExtendEndless(); }
+
+    function extendEndless(){ const next = makeLevel(); const active = panels.filter(p => !p.gone); const zLift = next.panels.length + 1; const layer = details.endlessLayers || 1; const nextPanels = next.panels.map((p, i) => Object.assign({ vx:0, vy:0, va:0, gone:false, falling:false, hanging:false }, p, { id:'e' + layer + '_' + (p.id || i), z:i, screws:(p.screws || []).map((s, j) => Object.assign({}, s, { id:'e' + layer + '_' + (s.id || (i + 's' + j)) })) })); panels = nextPanels.concat(active.map(p => Object.assign({}, p, { z:(Number(p.z) || 0) + zLift }))); boxQueue = boxQueue.concat(next.boxQueue || []); details.endlessLayers = (details.endlessLayers || 1) + 1; refillBoxes(); drainTray(); drawUI(); }
+    function maybeExtendEndless(){ if(!endless || over) return; if(currentScrews().length <= 24 || panels.filter(p => !p.gone).length <= 8) extendEndless(); }
+
+    function removeScrew(hit){ const color = hit.s.color; const wasFull = tray.length >= 5; hit.s.gone = true; details.removed++; details.maxTray = Math.max(details.maxTray || 0, tray.length); if(acceptBox(color)) addToBox(color); else { if(wasFull){ fail(); return; } tray.push(color); } panels.forEach(updatePanelState); drainTray(); details.maxTray = Math.max(details.maxTray || 0, tray.length); drawUI(); triggerSave(); if(panels.every(p => p.gone)) { if(endless) extendEndless(); else finish(); } }
+
+    function fail(){ over=true; let scoreText = ''; if(endless){ const boxCount = 3 + Math.max(0, Math.min(3, addBoxUses || 0)); const multipliers = { 3:2.2, 4:1.75, 5:1.35, 6:1.05 }; const multiplier = multipliers[boxCount] || 1.05; const baseScore = Math.max(0, (details.matches || 0) * 120); const score = Math.round(baseScore * multiplier); scoreText = `本局分数：<b>${score}</b> 分<br><span style="font-size:12px;opacity:0.8">(基础分 ${baseScore} × 盒子倍率 ${multiplier})</span>`; } else { scoreText = `本局分数：<b>0</b> 分<br><span style="font-size:12px;opacity:0.8">(托盘已满，挑战失败)</span>`; } $overlayText.text('💥 游戏结束'); $overlaySub.html(scoreText + '<br>已打包 ' + details.packed + ' 颗螺丝'); $overlay.css('display', 'flex'); if(screwTimer) { clearTimeout(screwTimer); screwTimer = null; } triggerSave(); }
+
+    function finish(){ over=true; const durationSec = Math.round((Date.now()-startTime)/1000); const score = Math.max(800, 5200 - durationSec*7 - details.maxTray*90 - addBoxUses*650); let scoreText = `本局分数：<b>${score}</b> 分<br><span style="font-size:12px;opacity:0.8">(用时 ${durationSec} 秒，打包 ${details.packed} 颗)</span>`; if (addBoxUses > 0) scoreText += `<br><span style="font-size:12px;color:#f38ba8">(使用增加盒子扣了 ${addBoxUses*650} 分)</span>`; $overlayText.text('🎉 恭喜通关！'); $overlaySub.html(scoreText); $overlay.css('display', 'flex'); if(screwTimer) { clearTimeout(screwTimer); screwTimer = null; } triggerSave(); }
+
+    function drawUI(){
+        const pct = Math.round(panels.filter(p=>p.gone).length / panels.length * 100);
+        details.progress = pct;
+        
+        if (endless) {
+            const boxCount = 3 + Math.max(0, Math.min(3, addBoxUses || 0));
+            const multipliers = { 3:2.2, 4:1.75, 5:1.35, 6:1.05 };
+            const multiplier = multipliers[boxCount] || 1.05;
+            const baseScore = Math.max(0, (details.matches || 0) * 120);
+            const currentScore = Math.round(baseScore * multiplier);
+            $boxesCount.text(`收纳盒子：${details.matches || 0}`);
+            $liveScore.text(`当前得分：${currentScore}`);
+        } else {
+            $boxesCount.text(`进度：${pct}%`);
+            $liveScore.text(`打包：${details.matches || 0}`);
+        }
+
+        $boxes.html(boxes.map((b,i) => {
+            const col = colorById(b.color);
+            return '<div class="screw-box-item" style="border-color:'+col.hex+'55;">' + [0,1,2].map(n => '<span class="screw-box-hole" style="' + (n < b.fill ? 'background:'+col.hex+';box-shadow:0 0 5px '+col.hex : '') + '"></span>').join('') + '</div>';
+        }).join(''));
+        
+        $tray.html(Array.from({length:5},(_,i)=>'<div class="screw-tray-slot" style="' + (tray[i] ? 'background:'+colorById(tray[i]).hex : '') + '"></div>').join(''));
+        
+        const left = Math.max(0, 3 - addBoxUses);
+        $addBtn.prop('disabled', left <= 0 || boxes.length >= 6 || boxIndex >= boxQueue.length);
+        $addLeft.text(left);
+    }
+
+    function drawPanel(p){ ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a || 0); ctx.fillStyle=p.color; ctx.strokeStyle='rgba(255,255,255,.96)'; ctx.lineWidth=7; ctx.lineJoin='round'; ctx.lineCap='round'; if(p.shape==='tri'){ ctx.beginPath(); ctx.moveTo(0,-p.h/2); ctx.lineTo(p.w/2,p.h/2); ctx.lineTo(-p.w/2,p.h/2); ctx.closePath(); ctx.fill(); ctx.stroke(); } else if(p.shape==='l'){ ctx.beginPath(); ctx.moveTo(-p.w/2,-p.h/2); ctx.lineTo(-p.w*.08,-p.h/2); ctx.lineTo(-p.w*.08,p.h*.08); ctx.lineTo(p.w/2,p.h*.08); ctx.lineTo(p.w/2,p.h/2); ctx.lineTo(-p.w/2,p.h/2); ctx.closePath(); ctx.fill(); ctx.stroke(); } else if(p.shape==='capsule'){ ctx.beginPath(); ctx.roundRect(-p.w/2,-p.h/2,p.w,p.h,p.h/2); ctx.fill(); ctx.stroke(); } else if(p.shape==='square'){ ctx.beginPath(); ctx.roundRect(-p.w/2,-p.h/2,p.w,p.h,10); ctx.fill(); ctx.stroke(); } else if(p.shape==='diamond'){ ctx.beginPath(); ctx.moveTo(0,-p.h/2); ctx.lineTo(p.w/2,0); ctx.lineTo(0,p.h/2); ctx.lineTo(-p.w/2,0); ctx.closePath(); ctx.fill(); ctx.stroke(); } else if(p.shape==='wing'){ ctx.beginPath(); ctx.moveTo(-p.w/2,p.h*.2); ctx.bezierCurveTo(-p.w*.42,-p.h*.5,-p.w*.1,-p.h*.18,0,-p.h*.1); ctx.bezierCurveTo(p.w*.18,-p.h*.48,p.w*.5,-p.h*.28,p.w/2,p.h*.14); ctx.bezierCurveTo(p.w*.18,p.h*.34,-p.w*.18,p.h*.36,-p.w/2,p.h*.2); ctx.closePath(); ctx.fill(); ctx.stroke(); } else if(p.shape==='crescent'){ ctx.beginPath(); ctx.arc(0,0,p.w/2,.18*Math.PI,1.82*Math.PI); ctx.bezierCurveTo(p.w*.04,p.h*.12,p.w*.05,-p.h*.18,p.w*.38,-p.h*.31); ctx.bezierCurveTo(p.w*.08,-p.h*.02,p.w*.08,p.h*.14,p.w*.36,p.h*.32); ctx.closePath(); ctx.fill(); ctx.stroke(); } else if(p.shape==='ring'){ ctx.beginPath(); ctx.arc(0,0,p.w/2,0,Math.PI*2); ctx.arc(0,0,p.w/4,0,Math.PI*2,true); ctx.fill('evenodd'); ctx.beginPath(); ctx.arc(0,0,p.w/2,0,Math.PI*2); ctx.stroke(); } else if(p.shape==='heart'){ ctx.beginPath(); ctx.moveTo(0,p.h*.35); ctx.bezierCurveTo(-p.w*.52,0,-p.w*.36,-p.h*.46,0,-p.h*.18); ctx.bezierCurveTo(p.w*.36,-p.h*.46,p.w*.52,0,0,p.h*.35); ctx.fill(); ctx.stroke(); } else if(p.shape==='flower'){ for(let i=0;i<6;i++){ ctx.save(); ctx.rotate(i * Math.PI / 3); ctx.beginPath(); ctx.ellipse(0,-p.h*.22,p.w*.16,p.h*.28,0,0,Math.PI*2); ctx.stroke(); ctx.restore(); } for(let i=0;i<6;i++){ ctx.save(); ctx.rotate(i * Math.PI / 3); ctx.beginPath(); ctx.ellipse(0,-p.h*.22,p.w*.16,p.h*.28,0,0,Math.PI*2); ctx.fill(); ctx.restore(); } ctx.beginPath(); ctx.arc(0,0,p.w*.18,0,Math.PI*2); ctx.fill(); } else { ctx.beginPath(); ctx.roundRect(-p.w/2,-p.h/2,p.w,p.h,12); ctx.fill(); ctx.stroke(); } ctx.restore(); }
+
+    function drawScrew(pt, colorId, reachable){ const col=colorById(colorId).hex; ctx.save(); ctx.globalAlpha = reachable ? 1 : .52; ctx.fillStyle=col; ctx.strokeStyle=reachable ? 'rgba(20,20,20,.55)' : 'rgba(20,20,20,.34)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(pt.x,pt.y,reachable ? 13 : 11,0,Math.PI*2); ctx.fill(); ctx.stroke(); const g=ctx.createRadialGradient(pt.x-4,pt.y-5,2,pt.x,pt.y,14); g.addColorStop(0,'rgba(255,255,255,.75)'); g.addColorStop(1,'rgba(0,0,0,.12)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(pt.x,pt.y,reachable ? 12 : 10,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='rgba(255,255,255,.82)'; ctx.lineWidth=2; ctx.beginPath(); if(colorIndex(colorId) % 2){ ctx.moveTo(pt.x-6,pt.y); ctx.lineTo(pt.x+6,pt.y); } else { ctx.moveTo(pt.x-5,pt.y); ctx.lineTo(pt.x+5,pt.y); ctx.moveTo(pt.x,pt.y-5); ctx.lineTo(pt.x,pt.y+5); } ctx.stroke(); if(reachable){ ctx.strokeStyle='rgba(255,255,255,.45)'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(pt.x,pt.y,15,0,Math.PI*2); ctx.stroke(); } ctx.restore(); }
+
+    function draw(){ const bg=ctx.createLinearGradient(0,0,0,H); bg.addColorStop(0,'#c9ebff'); bg.addColorStop(.55,'#a9d7f5'); bg.addColorStop(1,'#bfe4ff'); ctx.fillStyle=bg; ctx.fillRect(0,0,W,H); ctx.save(); ctx.globalAlpha=.18; ctx.fillStyle='#ffffff'; ctx.beginPath(); ctx.moveTo(220,20); ctx.lineTo(380,90); ctx.lineTo(292,150); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(110,270); ctx.lineTo(230,330); ctx.lineTo(120,380); ctx.closePath(); ctx.fill(); ctx.restore(); const activePanels = panels.filter(p=>!p.gone).sort((a,b)=>a.z-b.z); activePanels.forEach(p => { drawPanel(p); (p.screws || []).filter(s=>!s.gone).forEach(s => drawScrew(screwWorld(p, s), s.color, isScrewReachable(p, s))); }); activePanels.forEach(p => { (p.screws || []).filter(s=>!s.gone && isScrewReachable(p, s)).forEach(s => drawScrew(screwWorld(p, s), s.color, true)); }); }
+
+    function screwPhysicsActive(){ return panels.some(p => !p.gone && (p.falling || (!p.stuck && liveAnchors(p).length === 1 && !p.hangSettled))); }
+    function scheduleScrewStep(){ if(screwTimer || over || !screwPhysicsActive()) return; screwTimer = setTimeout(() => { screwTimer = null; step(); draw(); scheduleScrewStep(); }, 33); }
+
+    canvas.onpointerdown = e => { e.preventDefault(); if (over) return; const r = canvas.getBoundingClientRect(); const x = (e.clientX - r.left) * W / r.width; const y = (e.clientY - r.top) * H / r.height; const mobileTouch = window.innerWidth <= 768; const hitRadius = mobileTouch ? 28 : 15; const hit = currentScrews().reverse().find(h => h.reachable && Math.hypot(h.pt.x-x, h.pt.y-y) <= hitRadius); if(hit) { removeScrew(hit); draw(); scheduleScrewStep(); } };
+
+    $addBtn.on('click', () => { if (over || addBoxUses >= 3 || maxBoxes >= 6) return; maxBoxes++; addBoxUses++; details.addBoxUses = addBoxUses; refillBoxes(); drainTray(); drawUI(); triggerSave(); setTimeout(fitScreen, 100); });
+
+    function triggerSave(){ if(window.triggerMinigameSave) window.triggerMinigameSave('screw'); }
+    if(window.registerMinigameSave) window.registerMinigameSave(() => over ? null : { panels, boxQueue, boxes, boxIndex, maxBoxes, addBoxUses, tray, details });
+
+    function start() {
+        if (screwTimer) { clearTimeout(screwTimer); screwTimer = null; }
+        $overlay.hide();
+        
+        if (savedState) {
+            panels = savedState.panels || [];
+            boxQueue = savedState.boxQueue || [];
+            boxes = savedState.boxes || [];
+            boxIndex = savedState.boxIndex || 0;
+            maxBoxes = savedState.maxBoxes || 3;
+            addBoxUses = savedState.addBoxUses || 0;
+            tray = savedState.tray || [];
+            details = savedState.details || { removed:0, packed:0, matches:0, fallen:0, maxTray:0, endlessLayers:1 };
+            // 恢复时强制重新计算状态
+            panels.forEach(updatePanelState);
+        } else {
+            const made = makeLevel();
+            panels = made.panels; boxQueue = made.boxQueue; boxes = made.boxes; boxIndex = made.boxIndex;
+            maxBoxes = 3; addBoxUses = 0; tray = [];
+            details = { removed:0, packed:0, matches:0, fallen:0, maxTray:0, endlessLayers:1 };
+        }
+        
+        over = false;
+        startTime = Date.now();
+        drawUI(); draw(); scheduleScrewStep(); setTimeout(fitScreen, 100);
+    }
+
+    $('#screw-restart').off('click').on('click', () => {
+        // 如果点击重开，清空存档
+        if (window.triggerMinigameSave) window.triggerMinigameSave('screw');
+        savedState = null; // 强制覆盖内存
+        start();
+    });
+    start();
+}
