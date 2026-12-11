@@ -24,16 +24,18 @@ jQuery(async () => {
     
     <div id="minigames-app" style="position:fixed !important; top:0 !important; left:0 !important; width:100vw !important; height:100vh !important; background-color:var(--bg-main, #1e1e2e) !important; z-index:2147483640 !important; display:none; font-family:sans-serif;">
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
-            <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa);">✨ 游戏大厅 ✨</span>
+            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                <button class="mg-back-btn" id="mg-back-btn" style="display:none; padding:6px 12px; background-color:var(--btn-close, #f38ba8); color:#fff; border:none; border-radius:8px; cursor:pointer; font-weight:bold; font-size:13px; line-height:1;">⬅ 返回</button>
+                <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 ✨</span>
+            </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换主题">🎨</span>
                 <span class="mg-close" id="mg-close-btn" style="cursor: pointer; font-size: 22px; color: var(--btn-close, #f38ba8);">✖</span>
             </div>
         </div>
         <div id="mg-menu" style="position:absolute; top:50px; left:0; right:0; bottom:0; padding:15px; display:grid; grid-template-columns:repeat(auto-fill, minmax(85px, 1fr)); gap:10px; overflow-y:auto; align-content:start; box-sizing:border-box;"></div>
-        <div id="mg-play-area" style="position:absolute; top:50px; left:0; right:0; bottom:0; display:none; background-color:var(--bg-play, #1e1e2e); overflow-y:auto; box-sizing:border-box; z-index:1;">
-            <button class="mg-back-btn" id="mg-back-btn" style="position:fixed; top:60px; left:15px; padding:8px 16px; background-color:var(--btn-close, #f38ba8); color:#fff; border:none; border-radius:8px; cursor:pointer; font-weight:bold; z-index:2147483647 !important; box-shadow:0 2px 10px rgba(0,0,0,0.3);">⬅ 返回</button>
-            <div id="mg-game-container" style="width:100%; min-height:100%; padding-top:60px; box-sizing:border-box; display:flex; justify-content:center; align-items:flex-start;"></div>
+        <div id="mg-play-area" style="position:absolute; top:50px; left:0; right:0; bottom:0; display:none; background-color:var(--bg-play, #1e1e2e); overflow:hidden; box-sizing:border-box; z-index:1;">
+            <div id="mg-game-container" style="width:100%; height:100%; padding:8px; box-sizing:border-box; display:block; overflow:hidden;"></div>
         </div>
     </div>`;
     
@@ -77,11 +79,12 @@ jQuery(async () => {
     }
 
     $('#mg-back-btn').off('click').on('click', () => {
-        cleanUpGame(); $('#mg-play-area').css('display', 'none'); $('#mg-menu').css('display', 'grid'); renderMenu();
+        cleanUpGame(); $('#mg-play-area').css('display', 'none'); $('#mg-back-btn').hide();
+        $('#mg-menu').css('display', 'grid'); renderMenu();
     });
 
     $('#mg-close-btn').off('click').on('click', () => {
-        cleanUpGame(); $('#minigames-app').css('display', 'none'); $('#mg-open-btn').show();
+        cleanUpGame(); $('#minigames-app').css('display', 'none'); $('#mg-back-btn').hide(); $('#mg-open-btn').show();
     });
 
     const games = [
@@ -89,7 +92,8 @@ jQuery(async () => {
         { id: 'uyangle', name: 'U了个U', icon: '🀄' }, { id: 'screw', name: '拧螺丝', icon: '🔩' },
         { id: 'popstar', name: '消灭星星', icon: '⭐' }, { id: 'paopao', name: '泡泡龙', icon: '🫧' },
         { id: '1010', name: '1010!', icon: '🧩' }, { id: 'turkey', name: '土耳其方块', icon: '🧱' },
-        { id: 'spider', name: '无尽蜘蛛纸牌', icon: '🕷️' }, { id: 'linklink', name: '连连看', icon: '🔗' }
+        { id: 'spider', name: '无尽蜘蛛纸牌', icon: '🕷️' }, { id: 'linklink', name: '连连看', icon: '🔗' },
+        { id: 'minesweeper', name: '扫雷', icon: '💣' }
     ];
 
     function renderMenu() {
@@ -105,7 +109,8 @@ jQuery(async () => {
         
         $('#mg-menu').off('click', '.mg-game-card').on('click', '.mg-game-card', function() {
             cleanUpGame(); currentGameId = $(this).data('id');
-            $('#mg-menu').css('display', 'none'); $('#mg-play-area').css('display', 'block'); loadGame(currentGameId);
+            $('#mg-menu').css('display', 'none'); $('#mg-play-area').css('display', 'block');
+            $('#mg-back-btn').css('display', 'inline-block'); loadGame(currentGameId);
         });
     }
     let currentGameId = null;
@@ -126,7 +131,13 @@ jQuery(async () => {
                 module.init(container, savedState); 
             } else { throw new Error("未导出 init"); }
         } catch (error) {
-            container.html(`<div style="text-align: center; color: var(--btn-close); padding: 20px;"><h2>🚧 加载出错 🚧</h2><p style="font-size: 12px; background: var(--bg-card); padding: 10px; border-radius: 5px;">${error.message || error}</p></div>`);
+            console.error('[minigames] load fail:', gameId, error);
+            container.html(`<div style="text-align:center;color:var(--btn-close);padding:20px;">
+                <h2 style="margin:8px 0;">🚧 加载出错 🚧</h2>
+                <p style="font-size:13px;margin:6px 0;">游戏：${gameId}</p>
+                <p style="font-size:12px;background:var(--bg-card);padding:10px;border-radius:6px;word-break:break-all;color:#cdd6f4;">${(error && (error.message || error)) || ''}</p>
+                <p style="font-size:12px;opacity:.75;margin-top:10px;">多半是 games/ 或 lib/ 没传全，按 F12 看 Console 里 [minigames] load fail 一行。</p>
+            </div>`);
         }
     }
 });
