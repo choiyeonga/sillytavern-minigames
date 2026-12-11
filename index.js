@@ -25,7 +25,7 @@ jQuery(async () => {
     <div id="minigames-app" style="position:fixed !important; top:0 !important; left:0 !important; width:100vw !important; height:100vh !important; background-color:var(--bg-main, #1e1e2e) !important; z-index:2147483640 !important; display:none; font-family:sans-serif;">
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.0</span> ✨</span>
+                <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.1</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
@@ -34,7 +34,7 @@ jQuery(async () => {
         </div>
         <div id="mg-menu" style="position:absolute; top:50px; left:0; right:0; bottom:0; padding:15px; display:grid; grid-template-columns:repeat(auto-fill, minmax(85px, 1fr)); gap:10px; overflow-y:auto; align-content:start; box-sizing:border-box;"></div>
         <div id="mg-play-area" style="position:absolute; top:50px; left:0; right:0; bottom:0; display:none; background-color:var(--bg-play, #1e1e2e); overflow:hidden; box-sizing:border-box; z-index:1;">
-            <button id="mg-back-btn" style="display:none; position:fixed; left:12px; bottom:12px; width:40px; height:40px; border-radius:50%; border:none; background:rgba(243,139,168,.85); color:#fff; font-size:20px; line-height:1; cursor:pointer; z-index:2147483646; box-shadow:0 3px 12px rgba(0,0,0,.35); backdrop-filter:blur(4px);">‹</button>
+            <button id="mg-back-btn" style="display:none; position:fixed; left:12px; bottom:14px; padding:9px 16px; border-radius:22px; border:none; background:rgba(243,139,168,.92); color:#fff; font-size:14px; font-weight:bold; line-height:1; cursor:pointer; z-index:2147483646; box-shadow:0 3px 12px rgba(0,0,0,.35); backdrop-filter:blur(4px);">⬅ 返回</button>
             <div id="mg-game-container" style="width:100%; height:100%; padding:8px; box-sizing:border-box; display:block; overflow:hidden;"></div>
         </div>
     </div>`;
@@ -118,8 +118,7 @@ jQuery(async () => {
         localStorage.setItem('st_minigames_theme', next.id);
         applyThemeIcon();
         showThemeTip(next.name);
-        const cur = currentGameId;
-        if (cur) { cleanUpGame(); currentGameId = cur; $('#mg-game-container').empty(); loadGame(cur); }
+        import('./lib/wb-host.js').then(m => { try { m.retheme && m.retheme(next.id); } catch (e) {} }).catch(() => {});
     });
 
     $('#mg-back-btn').off('click').on('click', () => {
