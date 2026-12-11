@@ -24,8 +24,9 @@ jQuery(async () => {
     
     <div id="minigames-app" style="position:fixed !important; top:0 !important; left:0 !important; width:100vw !important; height:100vh !important; background-color:var(--bg-main, #1e1e2e) !important; z-index:2147483640 !important; display:none; font-family:sans-serif;">
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
-            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.1</span> ✨</span>
+            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                <button id="mg-back-btn" style="display:none; padding:5px 10px; border-radius:8px; border:none; background:rgba(243,139,168,.95); color:#fff; font-size:13px; font-weight:bold; line-height:1; cursor:pointer; white-space:nowrap;">⬅ 返回</button>
+                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.2</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
@@ -34,7 +35,7 @@ jQuery(async () => {
         </div>
         <div id="mg-menu" style="position:absolute; top:50px; left:0; right:0; bottom:0; padding:15px; display:grid; grid-template-columns:repeat(auto-fill, minmax(85px, 1fr)); gap:10px; overflow-y:auto; align-content:start; box-sizing:border-box;"></div>
         <div id="mg-play-area" style="position:absolute; top:50px; left:0; right:0; bottom:0; display:none; background-color:var(--bg-play, #1e1e2e); overflow:hidden; box-sizing:border-box; z-index:1;">
-            <button id="mg-back-btn" style="display:none; position:fixed; left:12px; bottom:14px; padding:9px 16px; border-radius:22px; border:none; background:rgba(243,139,168,.92); color:#fff; font-size:14px; font-weight:bold; line-height:1; cursor:pointer; z-index:2147483646; box-shadow:0 3px 12px rgba(0,0,0,.35); backdrop-filter:blur(4px);">⬅ 返回</button>
+            
             <div id="mg-game-container" style="width:100%; height:100%; padding:8px; box-sizing:border-box; display:block; overflow:hidden;"></div>
         </div>
     </div>`;
@@ -71,6 +72,7 @@ jQuery(async () => {
         if (hasMoved) return;
         $('#minigames-app').css('display', 'block'); $(this).hide();
         $('#mg-play-area').css('display', 'none'); $('#mg-back-btn').hide();
+        applyThemeIcon();
         $('#mg-menu').css('display', 'grid'); renderMenu();
     });
 
@@ -83,13 +85,13 @@ jQuery(async () => {
 
     // 主题：原版 7 套（日间/夜间/单色/街机/春日/赛博/酒馆），存在本地
     const THEMES = [
-        { id: 'day', icon: '🌙', name: '日间', bg: '' },
-        { id: 'night', icon: '☀️', name: '夜间', bg: '#11121d' },
-        { id: 'mono', icon: '◐', name: '单色', bg: '#f2f2f2' },
-        { id: 'arcade', icon: '👾', name: '街机', bg: '#F3FAFF' },
-        { id: 'spring', icon: '🌿', name: '春日', bg: '#EAF6D4' },
-        { id: 'cyber', icon: '⚡', name: '赛博', bg: '#0D1512' },
-        { id: 'tavern', icon: '🎴', name: '酒馆', bg: '' }
+        { id: 'day', icon: '🌙', name: '日间', bg: '#fff7fa', header: '#f6dbe4', card: '#ffffff', text: '#4a3540', sub: '#a3868f', border: '#f0cdd8' },
+        { id: 'night', icon: '☀️', name: '夜间', bg: '#11121d', header: '#1b1c2a', card: '#242538', text: '#e8e4f2', sub: '#8d88a3', border: '#3a3b52' },
+        { id: 'mono', icon: '◐', name: '单色', bg: '#f2f2f2', header: '#e2e2e2', card: '#ffffff', text: '#151515', sub: '#6a6a6a', border: '#d2d2d2' },
+        { id: 'arcade', icon: '👾', name: '街机', bg: '#F3FAFF', header: '#DCEFFF', card: '#FFFFFF', text: '#28435A', sub: '#6F8EA3', border: '#B8DCEF' },
+        { id: 'spring', icon: '🌿', name: '春日', bg: '#EAF6D4', header: '#DDEBC0', card: '#F8F3E2', text: '#4C3B2A', sub: '#7A6752', border: '#C7D8A6' },
+        { id: 'cyber', icon: '⚡', name: '赛博', bg: '#0D1512', header: '#16211C', card: '#1D2A24', text: '#F6F5DE', sub: '#8FA396', border: '#33463C' },
+        { id: 'tavern', icon: '🎴', name: '酒馆', bg: '', header: '', card: '', text: '', sub: '', border: '' }
     ];
     const themeOf = () => {
         const t = localStorage.getItem('st_minigames_theme');
@@ -108,8 +110,16 @@ jQuery(async () => {
         const t = themeOf();
         $('#mg-theme-btn').text(THEMES[(THEMES.indexOf(t) + 1) % THEMES.length].icon);
         $('#mg-theme-btn').attr('title', '当前主题：' + t.name + '（点击切换）');
-        $('#mg-menu, #mg-play-area').css('background-color', t.bg || '');
-        $('#minigames-app').css('background-color', t.bg || '#1e1e2e');
+        if (t.bg) {
+            document.getElementById('minigames-app').style.setProperty('background-color', t.bg, 'important');
+            $('#mg-menu, #mg-play-area').css('background-color', t.bg);
+            $('.mg-header').css('background-color', t.header).css('border-bottom-color', t.border);
+            $('#mg-open-btn').css('color', '#fff');
+        } else {
+            document.getElementById('minigames-app').style.removeProperty('background-color');
+            $('#mg-menu, #mg-play-area').css('background-color', '');
+            $('.mg-header').css('background-color', '').css('border-bottom-color', '');
+        }
     };
     applyThemeIcon();
     $('#mg-theme-btn').off('click').on('click', () => {
@@ -118,6 +128,7 @@ jQuery(async () => {
         localStorage.setItem('st_minigames_theme', next.id);
         applyThemeIcon();
         showThemeTip(next.name);
+        renderMenu();
         import('./lib/wb-host.js').then(m => { try { m.retheme && m.retheme(next.id); } catch (e) {} }).catch(() => {});
     });
 
@@ -146,13 +157,18 @@ jQuery(async () => {
     ];
 
     function renderMenu() {
+        applyThemeIcon();
         let menuHtml = '';
         games.forEach(game => {
             const best = localStorage.getItem('st_minigames_best_' + game.id);
             const bestHtml = best ? `<div style="font-size:10px; color:#f9e2af; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:5px;">最高: ${best}</div>` : '';
             const hasSave = localStorage.getItem('st_minigame_save_' + game.id) ? `<div style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
             
-            menuHtml += `<div class="mg-game-card" data-id="${game.id}" style="background-color:var(--bg-card, #45475a); border-radius:10px; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:12px 5px; cursor:pointer; height:85px;"><div style="font-size:28px; margin-bottom:6px;">${game.icon}</div><div style="font-size:12px; font-weight:bold; text-align:center; color:var(--text-main, #cdd6f4);">${game.name}</div>${bestHtml}${hasSave}</div>`;
+            const th = themeOf();
+            const cardBg = th.card || 'var(--bg-card, #45475a)';
+            const cardFg = th.text || 'var(--text-main, #cdd6f4)';
+            const cardBd = th.border || 'transparent';
+            menuHtml += `<div class="mg-game-card" data-id="${game.id}" style="background-color:${cardBg}; border:1px solid ${cardBd}; border-radius:10px; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:12px 5px; cursor:pointer; height:85px;"><div style="font-size:28px; margin-bottom:6px;">${game.icon}</div><div style="font-size:12px; font-weight:bold; text-align:center; color:${cardFg};">${game.name}</div>${bestHtml}${hasSave}</div>`;
         });
         $('#mg-menu').html(menuHtml);
         
