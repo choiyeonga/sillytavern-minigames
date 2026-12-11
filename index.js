@@ -19,7 +19,7 @@ jQuery(async () => {
     
     if ($('#mg-open-btn').length === 0) $('body').append(html);
 
-    // 悬浮球
+    // 悬浮球拖拽
     const $btn = $('#mg-open-btn');
     let isDragging = false, hasMoved = false, startX, startY, initialLeft, initialTop;
     const savedPos = localStorage.getItem('st_minigames_btn_pos');
@@ -41,14 +41,15 @@ jQuery(async () => {
     });
     $btn[0].addEventListener('pointerup', function() {
         if (!isDragging) return; isDragging = false;
-        let rect = this.getBoundingClientRect(); localStorage.setItem('st_minigames_btn_pos', JSON.stringify({ left: rect.left, top: rect.top }));
+        let rect = this.getBoundingClientRect();
+        localStorage.setItem('st_minigames_btn_pos', JSON.stringify({ left: rect.left, top: rect.top }));
     });
 
     $btn.off('click').on('click', function() {
         if (hasMoved) return; $('#minigames-app').css('display', 'block'); $(this).hide(); renderMenu();
     });
 
-    // 主题
+    // 主题切换
     const themes = ['theme-dark', 'theme-light', 'theme-sakura', 'theme-cyber'];
     let currentThemeIndex = 0;
     const savedTheme = localStorage.getItem('st_minigames_theme');
@@ -59,43 +60,42 @@ jQuery(async () => {
         const newTheme = themes[currentThemeIndex]; $('#minigames-app').attr('data-theme', newTheme); localStorage.setItem('st_minigames_theme', newTheme);
     });
 
-    // 核心：退出与防污染清理
+    // 退出清理与保存
     let currentGameId = null;
     let activeSaveCallback = null;
 
     function cleanUpGame() {
-        try { if (currentGameId && window.triggerMinigameSave) window.triggerMinigameSave(currentGameId); } catch(e) {}
+        // 强触发游戏的保存回调
+        try { if (currentGameId && window.triggerMinigameSave) window.triggerMinigameSave(currentGameId); } catch(e) { console.warn(e); }
         currentGameId = null; activeSaveCallback = null;
-        
-        // 清理可能残留的定时器、动画帧 (防止卡死)
-        for (let i = 1; i < 9999; i++) clearInterval(i);
-        for (let i = 1; i < 9999; i++) clearTimeout(i);
-        for (let i = 1; i < 9999; i++) cancelAnimationFrame(i);
-
-        $('#mg-game-container').empty(); // 强行清空DOM
+        // 清理定时器
+        for (let i = 1; i < 9999; i++) { clearInterval(i); clearTimeout(i); cancelAnimationFrame(i); }
+        $('#mg-game-container').empty();
     }
 
     $('#mg-back-btn').off('click').on('click', () => {
-        cleanUpGame();
-        $('#mg-play-area').css('display', 'none');
-        $('#mg-menu').css('display', 'grid');
-        renderMenu();
+        cleanUpGame(); $('#mg-play-area').css('display', 'none'); $('#mg-menu').css('display', 'grid'); renderMenu();
     });
 
     $('#mg-close-btn').off('click').on('click', () => {
-        cleanUpGame();
-        $('#minigames-app').css('display', 'none');
-        $('#mg-open-btn').show();
+        cleanUpGame(); $('#minigames-app').css('display', 'none'); $('#mg-open-btn').show();
     });
 
+    // 游戏列表
     const games = [
-        { id: '2048', name: '2048', icon: '🔢' }, { id: 'minesweeper', name: '扫雷', icon: '💣' },
-        { id: 'screw', name: '拧螺丝', icon: '🔩' }, { id: 'uyangle', name: 'U了个U', icon: '🀄' },
-        { id: 'popstar', name: '消灭星星', icon: '⭐' }, { id: 'paopao', name: '泡泡龙', icon: '🫧' },
-        { id: 'turkey', name: '土耳其方块', icon: '🧱' }, { id: 'linklink', name: '连连看', icon: '🔗' },
-        { id: 'sudoku', name: '数独', icon: '9' }, { id: 'flappybird', name: '像素小鸟', icon: '🐦' },
-        { id: 'snake', name: '贪吃蛇', icon: '🐍' }, { id: 'match3', name: '三消', icon: '💎' },
-        { id: 'watersort', name: '倒水', icon: '🧪' }, { id: 'spider', name: '蜘蛛纸牌', icon: '🕷️' },
+        { id: '2048', name: '2048', icon: '🔢' },
+        { id: 'minesweeper', name: '扫雷', icon: '💣' },
+        { id: 'screw', name: '拧螺丝', icon: '🔩' },
+        { id: 'uyangle', name: 'U了个U', icon: '🀄' },
+        { id: 'popstar', name: '消灭星星', icon: '⭐' },
+        { id: 'paopao', name: '泡泡龙', icon: '🫧' },
+        { id: 'turkey', name: '土耳其方块', icon: '🧱' },
+        { id: 'linklink', name: '连连看', icon: '🔗' },
+        { id: 'flappybird', name: '像素小鸟', icon: '🐦' },
+        { id: 'snake', name: '贪吃蛇', icon: '🐍' },
+        { id: 'match3', name: '三消', icon: '💎' },
+        { id: 'watersort', name: '倒水', icon: '🧪' },
+        { id: 'spider', name: '蜘蛛纸牌', icon: '🕷️' },
         { id: 'watermelon', name: '合成大西瓜', icon: '🍉' }
     ];
 
@@ -105,25 +105,21 @@ jQuery(async () => {
             const best = localStorage.getItem('st_minigames_best_' + game.id);
             const bestHtml = best ? `<div style="font-size:10px; color:#f9e2af; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:5px;">最高: ${best}</div>` : '';
             const hasSave = localStorage.getItem('st_minigame_save_' + game.id) ? `<div style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
+            
             menuHtml += `<div class="mg-game-card" data-id="${game.id}"><div class="mg-game-icon">${game.icon}</div><div class="mg-game-name">${game.name}</div>${bestHtml}${hasSave}</div>`;
         });
         $('#mg-menu').html(menuHtml);
         
-        // 重新绑定点击事件，确保永远能点
         $('#mg-menu').off('click', '.mg-game-card').on('click', '.mg-game-card', function() {
-            cleanUpGame(); // 进游戏前也清理一次
-            currentGameId = $(this).data('id');
-            $('#mg-menu').css('display', 'none');
-            $('#mg-play-area').css('display', 'block');
-            loadGame(currentGameId);
+            cleanUpGame(); currentGameId = $(this).data('id');
+            $('#mg-menu').css('display', 'none'); $('#mg-play-area').css('display', 'block'); loadGame(currentGameId);
         });
     }
     renderMenu();
 
     async function loadGame(gameId) {
         const container = $('#mg-game-container');
-        container.empty(); 
-        container.html('<h2 style="color:var(--accent); text-align:center; margin-top:20px;">加载中...</h2>');
+        container.empty(); container.html('<h2 style="color:var(--accent); text-align:center; margin-top:20px;">加载中...</h2>');
         
         let savedState = null;
         const saveStr = localStorage.getItem('st_minigame_save_' + gameId);
@@ -132,13 +128,11 @@ jQuery(async () => {
         try {
             const module = await import(`./games/game-${gameId}.js`);
             if (module && typeof module.init === 'function') {
-                container.empty(); 
-                activeSaveCallback = null;
+                container.empty(); activeSaveCallback = null;
                 window.registerMinigameSave = (cb) => { activeSaveCallback = cb; };
                 module.init(container, savedState); 
             } else { throw new Error("未导出 init"); }
         } catch (error) {
-            console.error(error);
             container.html(`<div style="text-align: center; color: var(--btn-close); padding: 20px;"><h2>🚧 加载出错 🚧</h2><p style="font-size: 12px; background: var(--bg-card); padding: 10px; border-radius: 5px;">${error.message || error}</p></div>`);
         }
     }
@@ -146,9 +140,11 @@ jQuery(async () => {
     window.triggerMinigameSave = function(gameId) {
         if (activeSaveCallback) {
             const state = activeSaveCallback();
-            if (state) { localStorage.setItem('st_minigame_save_' + gameId, JSON.stringify(state)); } else { localStorage.removeItem('st_minigame_save_' + gameId); }
+            if (state) { localStorage.setItem('st_minigame_save_' + gameId, JSON.stringify(state)); } 
+            else { localStorage.removeItem('st_minigame_save_' + gameId); }
         }
     };
+
     window.saveMinigameScore = function(gameId, score) {
         if (!score || isNaN(score)) return;
         const bestKey = 'st_minigames_best_' + gameId;
