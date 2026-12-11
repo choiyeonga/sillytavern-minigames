@@ -26,14 +26,14 @@ jQuery(async () => {
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 <button id="mg-back-btn" style="display:none; padding:5px 10px; border-radius:8px; border:none; background:rgba(243,139,168,.95); color:#fff; font-size:13px; font-weight:bold; line-height:1; cursor:pointer; white-space:nowrap;">⬅ 返回</button>
-                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.3</span> ✨</span>
+                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.4</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
                 <span class="mg-close" id="mg-close-btn" style="cursor: pointer; font-size: 22px; color: var(--btn-close, #f38ba8);">✖</span>
             </div>
         </div>
-        <div id="mg-menu" style="position:absolute; top:50px; left:0; right:0; bottom:0; padding:15px; display:grid; grid-template-columns:repeat(auto-fill, minmax(85px, 1fr)); gap:10px; overflow-y:auto; align-content:start; box-sizing:border-box;"></div>
+        <div id="mg-menu"></div>
         <div id="mg-play-area" style="position:absolute; top:50px; left:0; right:0; bottom:0; display:none; background-color:var(--bg-play, #1e1e2e); overflow:hidden; box-sizing:border-box; z-index:1;">
             
             <div id="mg-game-container" style="width:100%; height:100%; padding:8px; box-sizing:border-box; display:block; overflow:hidden;"></div>
@@ -102,13 +102,13 @@ jQuery(async () => {
 
     // 主题：原版 7 套（日间/夜间/单色/街机/春日/赛博/酒馆），存在本地
     const THEMES = [
-        { id: 'day', icon: '🌙', name: '日间', bg: '#fff7fa', header: '#f6dbe4', card: '#ffffff', text: '#4a3540', sub: '#a3868f', border: '#f0cdd8' },
-        { id: 'night', icon: '☀️', name: '夜间', bg: '#11121d', header: '#1b1c2a', card: '#242538', text: '#e8e4f2', sub: '#8d88a3', border: '#3a3b52' },
-        { id: 'mono', icon: '◐', name: '单色', bg: '#f2f2f2', header: '#e2e2e2', card: '#ffffff', text: '#151515', sub: '#6a6a6a', border: '#d2d2d2' },
-        { id: 'arcade', icon: '👾', name: '街机', bg: '#F3FAFF', header: '#DCEFFF', card: '#FFFFFF', text: '#28435A', sub: '#6F8EA3', border: '#B8DCEF' },
-        { id: 'spring', icon: '🌿', name: '春日', bg: '#EAF6D4', header: '#DDEBC0', card: '#F8F3E2', text: '#4C3B2A', sub: '#7A6752', border: '#C7D8A6' },
-        { id: 'cyber', icon: '⚡', name: '赛博', bg: '#0D1512', header: '#16211C', card: '#1D2A24', text: '#F6F5DE', sub: '#8FA396', border: '#33463C' },
-        { id: 'tavern', icon: '🎴', name: '酒馆', bg: '', header: '', card: '', text: '', sub: '', border: '' }
+        { id: 'day', icon: '🌙', name: '日间', bg: '#fff7fa', header: '#f6dbe4', card: '#ffffff', text: '#4a3540', sub: '#a3868f', border: '#f0cdd8', accent: '#d07e9b', accent2: '#5f8fb0' },
+        { id: 'night', icon: '☀️', name: '夜间', bg: '#11121d', header: '#1b1c2a', card: '#242538', text: '#e8e4f2', sub: '#8d88a3', border: '#3a3b52', accent: '#89b4fa', accent2: '#f38ba8' },
+        { id: 'mono', icon: '◐', name: '单色', bg: '#f2f2f2', header: '#e2e2e2', card: '#ffffff', text: '#151515', sub: '#6a6a6a', border: '#d2d2d2', accent: '#3a3a3a', accent2: '#7a7a7a' },
+        { id: 'arcade', icon: '👾', name: '街机', bg: '#F3FAFF', header: '#DCEFFF', card: '#FFFFFF', text: '#28435A', sub: '#6F8EA3', border: '#B8DCEF', accent: '#4a9bd1', accent2: '#f2955c' },
+        { id: 'spring', icon: '🌿', name: '春日', bg: '#EAF6D4', header: '#DDEBC0', card: '#F8F3E2', text: '#4C3B2A', sub: '#7A6752', border: '#C7D8A6', accent: '#6FA85A', accent2: '#D97B54' },
+        { id: 'cyber', icon: '⚡', name: '赛博', bg: '#0D1512', header: '#16211C', card: '#1D2A24', text: '#F6F5DE', sub: '#8FA396', border: '#33463C', accent: '#19D3C5', accent2: '#F1E85B' },
+        { id: 'tavern', icon: '🎴', name: '酒馆', bg: '', header: '', card: '', text: '', sub: '', border: '', accent: '', accent2: '' }
     ];
     const themeOf = () => {
         const t = localStorage.getItem('st_minigames_theme');
@@ -123,8 +123,24 @@ jQuery(async () => {
         clearTimeout(themeTipEl.data('t'));
         themeTipEl.data('t', setTimeout(() => themeTipEl.css('opacity', 0), 900));
     };
+    const applyThemeVars = (t) => {
+        const app = document.getElementById('minigames-app');
+        if (!app) return;
+        const map = {
+            '--ms-bg': t.bg || '#fff7fa',
+            '--ms-header': t.header || '#f6dbe4',
+            '--ms-card': t.card || '#ffffff',
+            '--ms-text': t.text || '#4a3540',
+            '--ms-sub': t.sub || '#a3868f',
+            '--ms-border': t.border || '#f0cdd8',
+            '--ms-accent': t.accent || '#d07e9b',
+            '--ms-accent2': t.accent2 || '#5f8fb0'
+        };
+        Object.keys(map).forEach(k => { if (map[k]) app.style.setProperty(k, map[k]); });
+    };
     const applyThemeIcon = () => {
         const t = themeOf();
+        applyThemeVars(t);
         $('#mg-theme-btn').text(THEMES[(THEMES.indexOf(t) + 1) % THEMES.length].icon);
         $('#mg-theme-btn').attr('title', '当前主题：' + t.name + '（点击切换）');
         if (t.bg) {
@@ -212,7 +228,7 @@ jQuery(async () => {
             const cardBg = th.card || 'var(--bg-card, #45475a)';
             const cardFg = th.text || 'var(--text-main, #cdd6f4)';
             const cardBd = th.border || 'transparent';
-            menuHtml += `<div class="mg-game-card" data-id="${game.id}" style="background-color:${cardBg}; border:1px solid ${cardBd}; border-radius:10px; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:12px 5px; cursor:pointer; height:85px;"><div style="font-size:28px; margin-bottom:6px;">${game.icon}</div><div style="font-size:12px; font-weight:bold; text-align:center; color:${cardFg};">${game.name}</div>${bestHtml}${hasSave}</div>`;
+            menuHtml += `<div class="mg-game-card" data-id="${game.id}" style="background-color:${cardBg}; border:1px solid ${cardBd}; border-radius:10px; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:16px 8px; cursor:pointer; height:auto; min-height:108px; box-sizing:border-box;"><div style="font-size:34px; margin-bottom:8px;">${game.icon}</div><div style="font-size:13px; font-weight:bold; text-align:center; color:${cardFg};">${game.name}</div>${bestHtml}${hasSave}</div>`;
         });
         $('#mg-menu').html(menuHtml);
         

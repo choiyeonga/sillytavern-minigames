@@ -30,8 +30,9 @@ export function init(container) {
             font-weight: bold;
             font-size: 14px;
             cursor: pointer;
-            background-color: #45475a;
-            color: #cdd6f4;
+            background-color: var(--ms-card, #45475a);
+            color: var(--ms-text, #cdd6f4);
+            border: 1px solid var(--ms-border, #585b70);
             outline: none;
         }
         .ms-status {
@@ -41,15 +42,15 @@ export function init(container) {
             margin-bottom: 10px;
             font-size: 16px;
             font-weight: bold;
-            color: #f38ba8;
-            background: #313244;
+            color: var(--ms-accent2, #f38ba8);
+            background: var(--ms-header, #313244);
             padding: 10px;
             border-radius: 5px;
             box-sizing: border-box;
         }
         .ms-mode-toggle {
             display: flex;
-            background: #313244;
+            background: var(--ms-header, #313244);
             border-radius: 5px;
             overflow: hidden;
             margin-bottom: 10px;
@@ -60,19 +61,19 @@ export function init(container) {
             padding: 10px;
             border: none;
             background: transparent;
-            color: #a6adc8;
+            color: var(--ms-sub, #a6adc8);
             font-weight: bold;
             font-size: 16px;
             cursor: pointer;
             transition: 0.2s;
         }
-        .ms-mode-btn.active-dig { background: #89b4fa; color: #11111b; }
-        .ms-mode-btn.active-flag { background: #f38ba8; color: #11111b; }
+        .ms-mode-btn.active-dig { background: var(--ms-accent, #89b4fa); color: #fff; }
+        .ms-mode-btn.active-flag { background: var(--ms-accent2, #f38ba8); color: #fff; }
         
         .ms-board {
             display: grid;
             gap: 2px;
-            background: #313244;
+            background: var(--ms-header, #313244);
             padding: 4px;
             border-radius: 5px;
             margin: 0 auto;
@@ -80,7 +81,7 @@ export function init(container) {
         .ms-cell {
             width: 100%;
             aspect-ratio: 1 / 1;
-            background-color: #585b70;
+            background-color: var(--ms-border, #585b70);
             border-radius: 2px;
             display: flex;
             justify-content: center;
@@ -92,31 +93,31 @@ export function init(container) {
             transition: background 0.1s;
         }
         .ms-cell:active {
-            background-color: #45475a;
+            background-color: var(--ms-header, #45475a);
         }
         .ms-cell.revealed {
-            background-color: #1e1e2e;
+            background-color: var(--ms-bg, #1e1e2e);
             box-shadow: none;
             cursor: default;
         }
         .ms-cell.mine {
-            background-color: #f38ba8;
-            color: #11111b;
+            background-color: var(--ms-accent2, #f38ba8);
+            color: #fff;
         }
         .ms-cell.wrong-flag {
-            background-color: #f9e2af;
-            color: #11111b;
+            background-color: #e8c15a;
+            color: #3a2d10;
         }
         
         /* 经典数字颜色 */
-        .ms-cell[data-val="1"] { color: #89b4fa; }
-        .ms-cell[data-val="2"] { color: #a6e3a1; }
-        .ms-cell[data-val="3"] { color: #f38ba8; }
-        .ms-cell[data-val="4"] { color: #cba6f7; }
-        .ms-cell[data-val="5"] { color: #fab387; }
-        .ms-cell[data-val="6"] { color: #94e2d5; }
-        .ms-cell[data-val="7"] { color: #cdd6f4; }
-        .ms-cell[data-val="8"] { color: #6c7086; }
+        .ms-cell[data-val="1"] { color: #3f7fd0; }
+        .ms-cell[data-val="2"] { color: #3d9a55; }
+        .ms-cell[data-val="3"] { color: #cf4c47; }
+        .ms-cell[data-val="4"] { color: #7a52c7; }
+        .ms-cell[data-val="5"] { color: #b3701f; }
+        .ms-cell[data-val="6"] { color: #1f8f86; }
+        .ms-cell[data-val="7"] { color: var(--ms-text, #cdd6f4); }
+        .ms-cell[data-val="8"] { color: var(--ms-sub, #6c7086); }
 
         /* 游戏结束遮罩 */
         .ms-overlay {
@@ -134,8 +135,8 @@ export function init(container) {
         .ms-overlay button {
             padding: 10px 20px;
             font-size: 16px;
-            background: #89b4fa;
-            color: #11111b;
+            background: var(--ms-accent, #89b4fa);
+            color: #fff;
             border: none;
             border-radius: 5px;
             font-weight: bold;

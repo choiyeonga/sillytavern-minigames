@@ -53,14 +53,17 @@
 #mg-menu {
     position: absolute;
     top: 50px; left: 0; right: 0; bottom: 0;
-    padding: 15px;
+    padding: 16px 14px 24px;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
-    gap: 10px;
-    overflow-y: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     align-content: start;
+    gap: 12px;
+    overflow-y: auto;
     box-sizing: border-box;
 }
+
+/* 最后一行只剩一张时居中 */
+#mg-menu > .mg-game-card:nth-child(3n+1):last-child { grid-column: 2; }
 
 .mg-game-card {
     background-color: var(--bg-card);
