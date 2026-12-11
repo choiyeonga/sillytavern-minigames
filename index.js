@@ -85,13 +85,11 @@ jQuery(async () => {
     });
 
     const games = [
-        { id: '2048', name: '2048', icon: '🔢' }, { id: 'minesweeper', name: '扫雷', icon: '💣' },
-        { id: 'screw', name: '拧螺丝', icon: '🔩' }, { id: 'uyangle', name: 'U了个U', icon: '🀄' },
+        { id: 'snake', name: '贪吃蛇', icon: '🐍' }, { id: '2048', name: '2048', icon: '🔢' },
+        { id: 'uyangle', name: 'U了个U', icon: '🀄' }, { id: 'screw', name: '拧螺丝', icon: '🔩' },
         { id: 'popstar', name: '消灭星星', icon: '⭐' }, { id: 'paopao', name: '泡泡龙', icon: '🫧' },
-        { id: 'turkey', name: '土耳其方块', icon: '🧱' }, { id: 'linklink', name: '连连看', icon: '🔗' },
-        { id: 'flappybird', name: '像素小鸟', icon: '🐦' }, { id: 'snake', name: '贪吃蛇', icon: '🐍' },
-        { id: 'match3', name: '三消', icon: '💎' }, { id: 'watersort', name: '倒水', icon: '🧪' },
-        { id: 'spider', name: '蜘蛛纸牌', icon: '🕷️' }, { id: 'watermelon', name: '合成大西瓜', icon: '🍉' }
+        { id: '1010', name: '1010!', icon: '🧩' }, { id: 'turkey', name: '土耳其方块', icon: '🧱' },
+        { id: 'spider', name: '无尽蜘蛛纸牌', icon: '🕷️' }, { id: 'linklink', name: '连连看', icon: '🔗' }
     ];
 
     function renderMenu() {
