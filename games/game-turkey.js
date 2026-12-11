@@ -1,8 +1,43 @@
-import { qs, qsa, delay, shuffleArray, showGameOver, toast, speak, setScore, saveProgress } from './engine.js';
+import { qs, qsa, delay, shuffleArray, showGameOver, saveProgress } from './engine.js';
 
 export function init(container, savedState) {
     container.empty();
     const box = container[0];
+
+    // 补齐原版缺失的 CSS
+    const styleId = 'tk-css-original';
+    if (!$('#' + styleId).length) {
+        const css = `
+        .wb-turkey { display: flex; flex-direction: column; height: 100%; width: 100%; padding: 10px; box-sizing: border-box; font-family: sans-serif; }
+        .wb-turkey-top { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+        .wb-turkey-stats { display: flex; gap: 5px; }
+        .wb-turkey-stat { flex: 1; background: var(--bg-card); padding: 6px; border-radius: 8px; text-align: center; color: var(--text-main); }
+        .wb-turkey-stat small { font-size: 11px; color: var(--text-sub); display: block; }
+        .wb-turkey-stat b { font-size: 16px; }
+        .wb-turkey-danger { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-sub); font-weight: bold; }
+        .wb-turkey-danger-bar { flex: 1; height: 6px; background: #45475a; border-radius: 3px; overflow: hidden; display: flex; gap: 1px; }
+        .wb-turkey-danger-bar span { flex: 1; background: transparent; }
+        .wb-turkey-danger-bar span.on { background: #f38ba8; }
+        .wb-turkey-danger-bar.warn span.on { background: #f9e2af; }
+        .wb-turkey-danger-bar.critical span.on { background: #f38ba8; animation: pulse-danger 0.5s infinite alternate; }
+        @keyframes pulse-danger { from { opacity: 1; } to { opacity: 0.5; } }
+        .wb-turkey-board { position: relative; flex: 1; background: var(--bg-play); border-radius: 12px; box-shadow: inset 0 4px 15px rgba(0,0,0,0.5); overflow: hidden; touch-action: none; }
+        .wb-turkey-block { position: absolute; border-radius: 6px; border: 2px solid rgba(255,255,255,0.3); background: var(--c); display: flex; justify-content: center; align-items: center; color: #fff; font-weight: bold; font-size: 14px; box-shadow: inset 0 -2px 0 rgba(0,0,0,0.2); transition: top 0.15s, left 0.15s; }
+        .wb-turkey-block.row-push { transition: none; }
+        .wb-turkey-block.row-push.run { transition: top 0.24s ease-in-out; }
+        .wb-turkey-block.sel { z-index: 10; box-shadow: 0 0 10px #fff; border-color: #fff; transform: scale(1.02); }
+        .wb-turkey-block.shatter { animation: tk-shatter 0.3s forwards; }
+        .wb-turkey-block.clear { animation: tk-shatter 0.3s forwards; }
+        @keyframes tk-shatter { 100% { transform: scale(0) rotate(45deg); opacity: 0; } }
+        .wb-turkey-tools { display: flex; gap: 8px; margin-top: 10px; }
+        .wb-turkey-tool { flex: 1; padding: 10px; border-radius: 8px; border: none; background: var(--bg-card); color: var(--text-main); font-weight: bold; cursor: pointer; }
+        .wb-turkey-tool.active { background: var(--accent); color: #111; }
+        .wb-turkey-tool:disabled { opacity: 0.5; }
+        .wb-turkey-combo { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #f9e2af; font-size: 28px; font-weight: 900; text-shadow: 0 2px 4px #000; pointer-events: none; animation: pop-combo 0.8s forwards; }
+        @keyframes pop-combo { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.5); } 30% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
+        `;
+        $('<style>').attr('id', styleId).html(css).appendTo('head');
+    }
 
     const W=8,H=10,COLORS=['#FF7B7B','#FFD66B','#5FD1C8','#6CA8FF','#B28DFF'];
     const rid=()=> 'tk_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
@@ -77,7 +112,7 @@ export function init(container, savedState) {
     function gravity(){ let moved=false, any=true; while(any){ any=false; const bs=st.blocks.slice().sort((a,b)=>b.row-a.row); for(const b of bs){ if(b.row>=H-1) continue; const g=grid(b.id); let ok=true; for(let c=b.col;c<b.col+b.len;c++) if(g[b.row+1]?.[c]) ok=false; if(ok){ b.row++; moved=any=true; } } } return moved; }
     function fullRows(){ const g=grid(); const rows=[]; for(let r=0;r<H;r++) if(g[r].every(Boolean)) rows.push(r); return rows; }
     function occupiedRows(){ return new Set(st.blocks.map(b=>b.row).filter(r=>r>=0&&r<H)).size; }
-    function turkeyIsActive(){ return turkeyBoard.isConnected&&save.isActive(); }
+    function turkeyIsActive(){ return turkeyBoard.isConnected&&!over; }
 
     async function settle(countCombo){ 
         let chain=0,total=0,maxR=0; gravity(); draw(); await delay(120); if(!turkeyIsActive()) return total; 
@@ -88,18 +123,16 @@ export function init(container, savedState) {
             drawClearing(clearing); st.blocks=st.blocks.filter(b=>!set.has(b.row)); 
             const base=100*rows.length*rows.length, mult=1+(chain-1)*.5; 
             st.score+=Math.round(base*mult); st.details.clearedLines+=rows.length; total+=rows.length; st.details.maxChain=Math.max(st.details.maxChain,chain); st.details.maxClear=Math.max(st.details.maxClear,rows.length); 
-            if(!st.seen.first_clear){st.seen.first_clear=1;} if(rows.length===2){} if(rows.length>=3){} if(chain>=3){} 
             await delay(210); if(!turkeyIsActive()) return total; 
             gravity(); draw(); await delay(120); if(!turkeyIsActive()) return total; 
             rows=fullRows(); 
         }
-        if(countCombo){ if(total){ st.combo++; st.details.noClearStreak=0; if(st.combo>=2){ st.score+=50*(st.combo-1); showCombo(st.combo); } if(st.combo>=5){} } else { st.combo=0; st.details.noClearStreak++; if(st.details.noClearStreak>=8){} } st.details.maxCombo=Math.max(st.details.maxCombo,st.combo); }
-        if(st.score>=1000&&!st.seen.s1000){st.seen.s1000=1;} if(st.score>=5000&&!st.seen.s5000){st.seen.s5000=1;} if(st.score>=3000&&!Object.keys(st.details.toolsUsed||{}).length) st.details.noTool3000=true; 
+        if(countCombo){ if(total){ st.combo++; st.details.noClearStreak=0; if(st.combo>=2){ st.score+=50*(st.combo-1); showCombo(st.combo); } } else { st.combo=0; st.details.noClearStreak++; } st.details.maxCombo=Math.max(st.details.maxCombo,st.combo); }
         return total; 
     }
 
-    function addGeneratedRow(row){ const bs=rowBlocks(row); const hasOne=bs.some(b=>b.len===1), occ=bs.reduce((a,b)=>a+b.len,0); st.noOneRows=hasOne?0:(st.noOneRows||0)+1; st.fourRows=bs.some(b=>b.len===4)?((st.fourRows||0)+1):0; const bad=!hasOne&&occ>=6; st.details.badRows=(st.details.badRows||[]).concat(bad?1:0).slice(-5); if(st.details.badRows.length===5&&st.details.badRows.filter(Boolean).length>=4) st.details.badLuck=true; st.blocks.push(...bs); }
-    function addRow(){ const topBefore=highest(); st.blocks.forEach(b=>b.row--); const needOne=st.noOneRows>=4 || highest()<=1; const bs=rowBlocks(9,{needOne}); const hasOne=bs.some(b=>b.len===1), occ=bs.reduce((a,b)=>a+b.len,0); st.noOneRows=hasOne?0:(st.noOneRows||0)+1; st.fourRows=bs.some(b=>b.len===4)?((st.fourRows||0)+1):0; const bad=!hasOne&&occ>=6; st.details.badRows=(st.details.badRows||[]).concat(bad?1:0).slice(-5); if(st.details.badRows.length===5&&st.details.badRows.filter(Boolean).length>=4) st.details.badLuck=true; st.blocks.push(...bs); if(st.blocks.some(b=>b.row<0)){ gameOver(); return; } if(topBefore===0&&!over){} else if(highest()<=2&&!st.seen.top3){ st.seen.top3=1; } }
+    function addGeneratedRow(row){ const bs=rowBlocks(row); const hasOne=bs.some(b=>b.len===1), occ=bs.reduce((a,b)=>a+b.len,0); st.noOneRows=hasOne?0:(st.noOneRows||0)+1; st.fourRows=bs.some(b=>b.len===4)?((st.fourRows||0)+1):0; st.blocks.push(...bs); }
+    function addRow(){ st.blocks.forEach(b=>b.row--); const needOne=st.noOneRows>=4 || highest()<=1; const bs=rowBlocks(9,{needOne}); const hasOne=bs.some(b=>b.len===1), occ=bs.reduce((a,b)=>a+b.len,0); st.noOneRows=hasOne?0:(st.noOneRows||0)+1; st.fourRows=bs.some(b=>b.len===4)?((st.fourRows||0)+1):0; st.blocks.push(...bs); if(st.blocks.some(b=>b.row<0)){ gameOver(); return; } }
 
     function normalizeStartBoard(){ gravity(); if(!st.blocks.length) for(let r=7;r<10;r++) addGeneratedRow(r); }
     function refillToThreeRows(){ gravity(); const rows=Array.from(new Set(st.blocks.map(b=>b.row))).sort((a,b)=>a-b); const keepRows=rows.slice(-1); if(keepRows.length){ st.blocks=st.blocks.filter(b=>b.row===keepRows[0]).map(b=>Object.assign(b,{row:7})); for(let r=8;r<10;r++) addGeneratedRow(r); } else { st.blocks=[]; for(let r=7;r<10;r++) addGeneratedRow(r); } }
@@ -108,7 +141,7 @@ export function init(container, savedState) {
 
     async function afterMove(wasTop){ const cleared=await settle(true); if(!turkeyIsActive()) return; if(wasTop&&cleared>=2&&!over) st.details.clutch=true; const refilled=cleared ? await refillIfAlmostClear() : false; if(!turkeyIsActive()) return; if(!refilled){ addRow(); if(!over){ await animateTurkeyRowPush(); if(!turkeyIsActive()) return; await settle(false); if(!turkeyIsActive()) return; await refillIfAlmostClear(); if(!turkeyIsActive()) return; } } draw(); save(); }
     
-    function gameOver(){ over=true; showGameOver('turkey','游戏结束','本局分数：'+st.score+'分，消除'+st.details.clearedLines+'行',{outcome:'score',score:st.score},{details:Object.assign({},st.details,{score:st.score,moves:st.moves})}); if(window.saveMinigameScore) window.saveMinigameScore('turkey', st.score); }
+    function gameOver(){ over=true; showGameOver('turkey','游戏结束','本局分数：'+st.score+'分，消除'+st.details.clearedLines+'行',{outcome:'score',score:st.score},{details:Object.assign({},st.details,{score:st.score,moves:st.moves})}); if(window.saveMinigameScore) window.saveMinigameScore('turkey', st.score); save(); }
 
     function draw(){ 
         const board=turkeyBoard; if(!board?.isConnected) return; 
@@ -144,6 +177,7 @@ export function init(container, savedState) {
         element.style.left=(block.col*cell+2)+'px';
         element.style.top=(block.row*cell+2)+'px';
         element.style.width=(block.len*cell-4)+'px';
+        element.style.height=(cell-4)+'px';
         const face=element.firstElementChild, text=faceFor(block);
         if(face&&face.textContent!==text) face.textContent=text;
       });
@@ -161,28 +195,6 @@ export function init(container, savedState) {
     function flash(id){ const el=qs('.wb-turkey-block[data-id="'+id+'"]'); if(el){el.classList.add('bad'); setTimeout(()=>el.classList.remove('bad'),180);} }
     function drawClearing(blocks){ blocks.forEach(block=>turkeyBlockElements.get(block.id)?.classList.add('clear')); }
     function showCombo(n){ const board=qs('#tk-board'); if(!board) return; const el=document.createElement('div'); el.className='wb-turkey-combo'; el.textContent=typeof n==='number' ? 'COMBO ×'+n : String(n); board.appendChild(el); setTimeout(()=>el.remove(),850); }
-    
-    // 增加原版所需的CSS
-    $('<style>').html(`
-        .wb-turkey { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 10px; box-sizing: border-box; }
-        .wb-turkey-top { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
-        .wb-turkey-stats { display: flex; gap: 5px; }
-        .wb-turkey-stat { flex: 1; background: var(--bg-card); border-radius: 6px; padding: 4px; text-align: center; color: var(--text-main); }
-        .wb-turkey-stat small { font-size: 10px; color: var(--text-sub); display: block; }
-        .wb-turkey-board { position: relative; flex: 1; background: var(--bg-play); border-radius: 8px; overflow: hidden; touch-action: none; }
-        .wb-turkey-block { position: absolute; border-radius: 6px; border: 2px solid rgba(255,255,255,0.3); background: var(--c); height: 10%; display: flex; justify-content: center; align-items: center; color: #fff; font-weight: bold; transition: top 0.15s, left 0.15s; }
-        .wb-turkey-block.sel { z-index: 10; box-shadow: 0 0 10px #fff; transform: scale(1.05); }
-        .wb-turkey-block.row-push { transition: none; }
-        .wb-turkey-block.row-push.run { transition: top 0.24s ease-in-out; }
-        .wb-turkey-block.shatter { animation: shatter 0.3s forwards; }
-        .wb-turkey-block.clear { animation: shatter 0.3s forwards; }
-        @keyframes shatter { 100% { transform: scale(0); opacity: 0; } }
-        .wb-turkey-tools { display: flex; gap: 5px; margin-top: 10px; }
-        .wb-turkey-tool { flex: 1; padding: 8px; border-radius: 6px; border: none; background: var(--bg-card); color: var(--text-main); font-weight: bold; }
-        .wb-turkey-danger-bar { height: 4px; background: #45475a; border-radius: 2px; overflow: hidden; display: flex; }
-        .wb-turkey-danger-bar span { flex: 1; border-right: 1px solid #111; }
-        .wb-turkey-danger-bar span.on { background: #f38ba8; }
-    `).appendTo('head');
 
     normalizeStartBoard();
     draw();
