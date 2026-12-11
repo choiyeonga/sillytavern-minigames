@@ -26,7 +26,7 @@ jQuery(async () => {
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 <button id="mg-back-btn" style="display:none; padding:5px 10px; border-radius:8px; border:none; background:rgba(243,139,168,.95); color:#fff; font-size:13px; font-weight:bold; line-height:1; cursor:pointer; white-space:nowrap;">⬅ 返回</button>
-                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.2</span> ✨</span>
+                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.3</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
@@ -68,8 +68,25 @@ jQuery(async () => {
         localStorage.setItem('st_minigames_btn_pos', JSON.stringify({ left: rect.left, top: rect.top }));
     });
 
+    const fitViewport = () => {
+        const vv = window.visualViewport;
+        const h = Math.round((vv && vv.height) || window.innerHeight || document.documentElement.clientHeight);
+        const top = Math.round((vv && vv.offsetTop) || 0);
+        const app = document.getElementById('minigames-app');
+        if (!app) return;
+        app.style.setProperty('height', h + 'px', 'important');
+        app.style.setProperty('top', top + 'px', 'important');
+    };
+    fitViewport();
+    window.addEventListener('resize', fitViewport);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', fitViewport);
+        window.visualViewport.addEventListener('scroll', fitViewport);
+    }
+
     $btn.off('click').on('click', function() {
         if (hasMoved) return;
+        fitViewport();
         $('#minigames-app').css('display', 'block'); $(this).hide();
         $('#mg-play-area').css('display', 'none'); $('#mg-back-btn').hide();
         applyThemeIcon();
@@ -145,6 +162,33 @@ jQuery(async () => {
         $('#minigames-app').css('display', 'none'); $('#mg-open-btn').show();
     });
 
+    const CHOICES = {
+        screw: [
+            { id: 'normal', title: '普通模式', sub: '可通关的正常关卡' },
+            { id: 'endless', title: '无尽模式', sub: '一直玩就会一直爽！' }
+        ],
+        popstar: [
+            { id: 'easy', title: '简单模式', sub: '我想爽玩消消乐' },
+            { id: 'hard', title: '困难模式', sub: '我想要步数限制' }
+        ],
+        linklink: [
+            { id: 'easy', title: '简单模式', sub: '无时间限制，可以随意通关' },
+            { id: 'hard', title: '困难模式', sub: '有时间限制，挑战更高分' }
+        ],
+        spider: [
+            { id: 'easy', title: '简单', sub: '单花色，全部黑桃' },
+            { id: 'hard', title: '困难', sub: '双花色，黑桃与红桃' }
+        ],
+        uyangle: [
+            { id: 'easy', title: '普通模式', sub: '可通关的正常关卡' },
+            { id: 'endless', title: '无尽模式', sub: '一直玩就会一直爽！' }
+        ],
+        '2048': [
+            { id: 'normal', title: '正常版', sub: '4×4，标准计分' },
+            { id: 'fun', title: '爽玩版', sub: '6×6，更容易，分数减半' }
+        ]
+    };
+
     const games = [
         { id: 'snake', name: '贪吃蛇', icon: '🐍' }, { id: '2048', name: '2048', icon: '🔢' },
         { id: 'uyangle', name: 'U了个U', icon: '🀄' }, { id: 'screw', name: '拧螺丝', icon: '🔩' },
@@ -175,19 +219,50 @@ jQuery(async () => {
         $('#mg-menu').off('click', '.mg-game-card').on('click', '.mg-game-card', function() {
             cleanUpGame(); currentGameId = $(this).data('id');
             $('#mg-menu').css('display', 'none'); $('#mg-play-area').css('display', 'block');
-            $('#mg-back-btn').css('display', 'block'); loadGame(currentGameId);
+            $('#mg-back-btn').css('display', 'block');
+            const list = CHOICES[currentGameId];
+            const hasSave = !!localStorage.getItem('st_minigame_save_' + currentGameId);
+            if (list && !hasSave) { showChoice(currentGameId, list, null); }
+            else { loadGame(currentGameId); }
         });
     }
     let currentGameId = null;
     renderMenu();
 
-    async function loadGame(gameId) {
+    function showChoice(gameId, list, backTo) {
+        const box = $('#mg-game-container');
+        const th = themeOf();
+        const fg = th.text || '#cdd6f4';
+        const sub = th.sub || '#8d88a3';
+        const bg = th.card || 'rgba(255,255,255,.6)';
+        const bd = th.border || 'rgba(127,127,127,.4)';
+        box.empty().html(
+            '<div class="mg-choice">' +
+            '<div class="mg-choice-title" style="color:' + fg + ';">选择模式</div>' +
+            list.map(function(c, i) {
+                return '<button type="button" class="mg-choice-item" data-i="' + i + '" style="background:' + bg + ';border-color:' + bd + ';color:' + fg + ';">' +
+                    '<b>' + c.title + '</b><span style="color:' + sub + ';">' + c.sub + '</span></button>';
+            }).join('') +
+            '</div>'
+        );
+        box.off('click', '.mg-choice-item').on('click', '.mg-choice-item', function() {
+            const c = list[Number($(this).data('i'))] || list[0];
+            box.off('click', '.mg-choice-item');
+            try { localStorage.setItem('st_minigame_choice_' + gameId, c.id); } catch (e) { }
+            loadGame(gameId, { choice: c.id, difficulty: c.id });
+        });
+    }
+
+    async function loadGame(gameId, overrideState) {
         const container = $('#mg-game-container');
         container.empty(); container.html('<h2 style="color:var(--accent); text-align:center; margin-top:20px;">加载中...</h2>');
         
         let savedState = null;
-        const saveStr = localStorage.getItem('st_minigame_save_' + gameId);
-        if (saveStr) { try { savedState = JSON.parse(saveStr); } catch(e){} }
+        if (overrideState) { savedState = overrideState; }
+        else {
+            const saveStr = localStorage.getItem('st_minigame_save_' + gameId);
+            if (saveStr) { try { savedState = JSON.parse(saveStr); } catch(e){} }
+        }
 
         try {
             const module = await import(`./games/game-${gameId}.js`);

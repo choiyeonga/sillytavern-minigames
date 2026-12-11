@@ -106,14 +106,49 @@
 
 #mg-game-container {
     width: 100%;
-    min-height: 100%;
-    padding-top: 60px; 
+    height: 100%;
+    min-height: 0;
+    padding-top: 52px;
     box-sizing: border-box;
     display: flex;
     justify-content: center;
     align-items: flex-start;
+    overflow: hidden;
     background-color: transparent; /* 防止内层黑底 */
 }
+
+/* 模式选择（照原版难度选项） */
+.mg-choice {
+    width: 100%;
+    max-width: 340px;
+    margin: 0 auto;
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.mg-choice-title {
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--text-main);
+    text-align: center;
+    margin-bottom: 4px;
+}
+.mg-choice-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 12px 16px;
+    border: 2px solid var(--border-color, #c9d6a5);
+    border-radius: 10px;
+    background: var(--card-bg, #fff);
+    color: var(--text-main);
+    cursor: pointer;
+    text-align: left;
+}
+.mg-choice-item b { font-size: 14px; }
+.mg-choice-item span { font-size: 12px; opacity: .75; }
 
 
 /* ===== 玩伴小屋原版主题（逐字复用） ===== */
