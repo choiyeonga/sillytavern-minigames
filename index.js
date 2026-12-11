@@ -26,7 +26,7 @@ jQuery(async () => {
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:10px; min-width:0;">
                 <button class="mg-back-btn" id="mg-back-btn" style="display:none; padding:6px 12px; background-color:var(--btn-close, #f38ba8); color:#fff; border:none; border-radius:8px; cursor:pointer; font-weight:bold; font-size:13px; line-height:1;">⬅ 返回</button>
-                <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 ✨</span>
+                <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span style="font-size:11px; opacity:.65; font-weight:normal;">v2.0.0</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换主题">🎨</span>
