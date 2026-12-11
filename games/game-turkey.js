@@ -4,7 +4,6 @@ export function init(container, savedState) {
     container.empty();
     const box = container[0];
 
-    // 补齐原版缺失的 CSS
     const styleId = 'tk-css-original';
     if (!$('#' + styleId).length) {
         const css = `
@@ -21,7 +20,14 @@ export function init(container, savedState) {
         .wb-turkey-danger-bar.warn span.on { background: #f9e2af; }
         .wb-turkey-danger-bar.critical span.on { background: #f38ba8; animation: pulse-danger 0.5s infinite alternate; }
         @keyframes pulse-danger { from { opacity: 1; } to { opacity: 0.5; } }
-        .wb-turkey-board { position: relative; flex: 1; background: var(--bg-play); border-radius: 12px; box-shadow: inset 0 4px 15px rgba(0,0,0,0.5); overflow: hidden; touch-action: none; }
+        
+        /* 核心修复：强制高度，绝对不塌陷 */
+        .wb-turkey-board { 
+            position: relative; flex: 1; min-height: 400px; 
+            background: var(--bg-play, #1e1e2e); border-radius: 12px; 
+            box-shadow: inset 0 4px 15px rgba(0,0,0,0.5); overflow: hidden; touch-action: none; 
+        }
+        
         .wb-turkey-block { position: absolute; border-radius: 6px; border: 2px solid rgba(255,255,255,0.3); background: var(--c); display: flex; justify-content: center; align-items: center; color: #fff; font-weight: bold; font-size: 14px; box-shadow: inset 0 -2px 0 rgba(0,0,0,0.2); transition: top 0.15s, left 0.15s; }
         .wb-turkey-block.row-push { transition: none; }
         .wb-turkey-block.row-push.run { transition: top 0.24s ease-in-out; }
@@ -77,7 +83,7 @@ export function init(container, savedState) {
     turkeyBoard.onpointerdown = e => { const el = e.target.closest('.wb-turkey-block'); if (el && turkeyBoard.contains(el)) startDrag(e, el); };
     
     draw(); save(); 
-    setTimeout(draw,50);
+    setTimeout(() => { turkeyCell = 0; draw(); }, 100); // 延迟渲染一次确保容器有宽高
     
     qsa('.wb-turkey-tool',box).forEach(b=>b.onclick=()=>chooseTool(b.dataset.tool));
 
@@ -198,4 +204,5 @@ export function init(container, savedState) {
 
     normalizeStartBoard();
     draw();
+    setTimeout(draw, 100);
 }
