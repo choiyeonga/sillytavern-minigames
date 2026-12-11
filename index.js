@@ -25,7 +25,7 @@ jQuery(async () => {
     <div id="minigames-app" style="position:fixed !important; top:0 !important; left:0 !important; width:100vw !important; height:100vh !important; background-color:var(--bg-main, #1e1e2e) !important; z-index:2147483640 !important; display:none; font-family:sans-serif;">
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.1.0</span> ✨</span>
+                <span style="font-size: 16px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.2.0</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
@@ -108,7 +108,8 @@ jQuery(async () => {
         { id: 'popstar', name: '消灭星星', icon: '⭐' }, { id: 'paopao', name: '泡泡龙', icon: '🫧' },
         { id: '1010', name: '1010!', icon: '🧩' }, { id: 'turkey', name: '土耳其方块', icon: '🧱' },
         { id: 'spider', name: '无尽蜘蛛纸牌', icon: '🕷️' }, { id: 'linklink', name: '连连看', icon: '🔗' },
-        { id: 'minesweeper', name: '扫雷', icon: '💣' }
+        { id: 'minesweeper', name: '扫雷', icon: '💣' },
+        { id: 'watersort', name: '倒瓶子', icon: '🧪' }
     ];
 
     function renderMenu() {
