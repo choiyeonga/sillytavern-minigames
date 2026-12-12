@@ -198,6 +198,22 @@ export function init(container) {
     let timer = null;
     let timeElapsed = 0;
 
+    const MS_KEY = 'st_minigame_save_minesweeper';
+    function msSnapshot() {
+        if (isGameOver) return null;
+        return {
+            d: currentDiffIndex, t: timeElapsed, mode: isDigMode, first: isFirstClick,
+            b: board.map(row => row.map(c => [c.isMine ? 1 : 0, c.isRevealed ? 1 : 0, c.isFlagged ? 1 : 0, c.neighborMines]))
+        };
+    }
+    function msSave() {
+        try {
+            const snap = msSnapshot();
+            if (snap) localStorage.setItem(MS_KEY, JSON.stringify(snap));
+            else localStorage.removeItem(MS_KEY);
+        } catch (e) { }
+    }
+
     const $board = $('#ms-board');
     const $mineCount = $('#ms-mine-count');
     const $timer = $('#ms-timer');
@@ -257,6 +273,7 @@ export function init(container) {
         }
 
         $mineCount.text(totalMines);
+        try { localStorage.removeItem(MS_KEY); } catch (e) { }
     }
 
     // 6. 布雷逻辑 (首次点击后布雷，保证第一下不踩雷)
@@ -320,6 +337,7 @@ export function init(container) {
                 flagsPlaced--;
                 $mineCount.text(totalMines - flagsPlaced);
             }
+            msSave();
             return;
         }
 
@@ -345,6 +363,7 @@ export function init(container) {
         if (revealedCount === rows * cols - totalMines) {
             gameOver(true);
         }
+        msSave();
     }
 
     // 9. 递归翻开格子 (空白扩散)
@@ -419,8 +438,46 @@ export function init(container) {
         isDigMode = false;
         $(this).addClass('active-flag').removeClass('active-dig');
         $('#ms-mode-dig').removeClass('active-flag active-dig');
+        msSave();
     });
 
-    // 启动游戏
-    initGame();
+    // 启动游戏：有存档就接着玩
+    function msRestore(data) {
+        const raw = data && data.b;
+        if (!Array.isArray(raw)) return false;
+        currentDiffIndex = Math.min(difficulties.length - 1, Math.max(0, Number(data.d) || 0));
+        $('#ms-diff-select').val(String(currentDiffIndex));
+        initGame();
+        if (raw.length !== rows) { initGame(); return false; }
+        flagsPlaced = 0; revealedCount = 0;
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const v = raw[r] && raw[r][c] || [0, 0, 0, 0];
+                const cell = board[r][c];
+                cell.isMine = !!v[0];
+                cell.isRevealed = !!v[1];
+                cell.isFlagged = !!v[2];
+                cell.neighborMines = Number(v[3]) || 0;
+                if (cell.isFlagged) { flagsPlaced++; cell.el.text('🚩'); }
+                if (cell.isRevealed) {
+                    revealedCount++;
+                    cell.el.addClass('revealed');
+                    if (cell.neighborMines > 0) { cell.el.text(cell.neighborMines); cell.el.attr('data-val', cell.neighborMines); }
+                }
+            }
+        }
+        isFirstClick = !!data.first;
+        timeElapsed = Number(data.t) || 0;
+        isDigMode = data.mode !== false;
+        $('#ms-timer').text(timeElapsed);
+        $mineCount.text(Math.max(0, totalMines - flagsPlaced));
+        $('#ms-mode-dig').toggleClass('active-dig', isDigMode).removeClass('active-flag');
+        $('#ms-mode-flag').toggleClass('active-flag', !isDigMode).removeClass('active-dig');
+        if (!isFirstClick && !isGameOver) startTimer();
+        return true;
+    }
+
+    let savedRaw = null;
+    try { savedRaw = JSON.parse(localStorage.getItem(MS_KEY) || 'null'); } catch (e) { savedRaw = null; }
+    if (!savedRaw || !msRestore(savedRaw)) initGame();
 }
