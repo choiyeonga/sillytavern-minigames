@@ -1,3 +1,5 @@
+import { hasSave as hasSavedState, loadSave, refreshSaveIndex, probeStorageAsync } from './lib/wb-store.js';
+
 jQuery(async () => {
     // 定义全局的保存机制，确保不会报错
     window.registerMinigameSave = function(cb) {
@@ -27,7 +29,7 @@ jQuery(async () => {
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 <button id="mg-back-btn" style="display:none; padding:5px 10px; border-radius:8px; border:none; background:rgba(243,139,168,.95); color:#fff; font-size:13px; font-weight:bold; line-height:1; cursor:pointer; white-space:nowrap;">⬅ 返回</button>
-                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.8</span> ✨</span>
+                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.9</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
@@ -91,7 +93,8 @@ jQuery(async () => {
         $('#minigames-app').css('display', 'block'); $(this).hide();
         $('#mg-play-area').css('display', 'none'); $('#mg-back-btn').hide();
         applyThemeIcon();
-        $('#mg-menu').css('display', 'grid'); renderMenu();
+        $('#mg-menu').css('display', 'grid');
+        refreshHall();
     });
 
     let activeHost = null;
@@ -226,7 +229,7 @@ jQuery(async () => {
         games.forEach(game => {
             const best = localStorage.getItem('st_minigames_best_' + game.id);
             const bestHtml = best ? `<div style="font-size:10px; color:#f9e2af; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:5px;">最高: ${best}</div>` : '';
-            const hasSave = localStorage.getItem('st_minigame_save_' + game.id) ? `<div style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
+            const hasSave = hasSavedState(game.id) ? `<div class="mg-save-badge" style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
             
             const th = themeOf();
             const cardBg = th.card || 'var(--bg-card, #45475a)';
@@ -234,6 +237,7 @@ jQuery(async () => {
             const cardBd = th.border || 'transparent';
             menuHtml += `<div class="mg-game-card" data-id="${game.id}" style="background-color:${cardBg}; border:1px solid ${cardBd}; border-radius:10px; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:16px 8px; cursor:pointer; height:auto; min-height:108px; box-sizing:border-box;"><div style="font-size:34px; margin-bottom:8px;">${game.icon}</div><div style="font-size:13px; font-weight:bold; text-align:center; color:${cardFg};">${game.name}</div>${bestHtml}${hasSave}</div>`;
         });
+        if (!storageOk) menuHtml += '<div style="grid-column:1/-1;font-size:11px;opacity:.8;text-align:center;padding:6px 4px;">⚠ 当前环境禁止本地存储，进度无法保存</div>';
         $('#mg-menu').html(menuHtml);
         
         $('#mg-menu').off('click', '.mg-game-card').on('click', '.mg-game-card', function() {
@@ -241,13 +245,19 @@ jQuery(async () => {
             $('#mg-menu').css('display', 'none'); $('#mg-play-area').css('display', 'block');
             $('#mg-back-btn').css('display', 'block');
             const list = CHOICES[currentGameId];
-            const hasSave = !!localStorage.getItem('st_minigame_save_' + currentGameId);
+            const hasSave = hasSavedState(currentGameId);
             if (list && !hasSave) { showChoice(currentGameId, list, null); }
             else { loadGame(currentGameId); }
         });
     }
     let currentGameId = null;
-    renderMenu();
+    let storageOk = true;
+    async function refreshHall() {
+        try { await refreshSaveIndex(); } catch (e) { }
+        try { storageOk = await probeStorageAsync(); } catch (e) { storageOk = true; }
+        renderMenu();
+    }
+    refreshHall();
 
     function showChoice(gameId, list, backTo) {
         const box = $('#mg-game-container');
@@ -279,16 +289,15 @@ jQuery(async () => {
         
         let savedState = null;
         if (overrideState) { savedState = overrideState; }
-        else {
-            const saveStr = localStorage.getItem('st_minigame_save_' + gameId);
-            if (saveStr) { try { savedState = JSON.parse(saveStr); } catch(e){} }
-        }
+        else { try { savedState = await loadSave(gameId); } catch(e) { savedState = null; } }
 
         try {
             const module = await import(`./games/game-${gameId}.js`);
             if (module && typeof module.init === 'function') {
                 container.empty();
-                activeHost = module.init(container, savedState) || null;
+                const mounted = module.init(container, savedState);
+                activeHost = (mounted && typeof mounted.then === 'function') ? (await mounted) : mounted;
+                activeHost = activeHost || null;
             } else { throw new Error("未导出 init"); }
         } catch (error) {
             console.error('[minigames] load fail:', gameId, error);

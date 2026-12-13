@@ -1,4 +1,6 @@
-export function init(container) {
+import { saveState, loadSave, clearSave } from '../lib/wb-store.js';
+
+export async function init(container) {
     container.empty();
     
     // 1. 注入扫雷专属 CSS
@@ -207,11 +209,8 @@ export function init(container) {
         };
     }
     function msSave() {
-        try {
-            const snap = msSnapshot();
-            if (snap) localStorage.setItem(MS_KEY, JSON.stringify(snap));
-            else localStorage.removeItem(MS_KEY);
-        } catch (e) { }
+        const snap = msSnapshot();
+        try { saveState('minesweeper', snap); } catch (e) { }
     }
 
     const $board = $('#ms-board');
@@ -273,7 +272,7 @@ export function init(container) {
         }
 
         $mineCount.text(totalMines);
-        try { localStorage.removeItem(MS_KEY); } catch (e) { }
+        try { clearSave('minesweeper'); } catch (e) { }
     }
 
     // 6. 布雷逻辑 (首次点击后布雷，保证第一下不踩雷)
@@ -478,6 +477,6 @@ export function init(container) {
     }
 
     let savedRaw = null;
-    try { savedRaw = JSON.parse(localStorage.getItem(MS_KEY) || 'null'); } catch (e) { savedRaw = null; }
+    try { savedRaw = await loadSave('minesweeper'); } catch (e) { savedRaw = null; }
     if (!savedRaw || !msRestore(savedRaw)) initGame();
 }
