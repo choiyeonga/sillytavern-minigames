@@ -4,14 +4,15 @@ jQuery(async () => {
         window._activeSaveCallback = cb;
     };
     window.triggerMinigameSave = function(gameId) {
-        if (window._activeSaveCallback) {
-            try {
-                const state = window._activeSaveCallback();
-                if (state) localStorage.setItem('st_minigame_save_' + gameId, JSON.stringify(state));
-                else localStorage.removeItem('st_minigame_save_' + gameId);
-            } catch(e) {}
-        }
+        if (!window._activeSaveCallback) return;
+        try {
+            const state = window._activeSaveCallback();
+            if (state) localStorage.setItem('st_minigame_save_' + gameId, JSON.stringify(state));
+            else localStorage.removeItem('st_minigame_save_' + gameId);
+        } catch(e) {}
     };
+    // 同一份逻辑再挂一个不重名的入口，防止旧版合集/别的扩展把上面那个名字覆盖成空函数
+    window.stMinigamesTriggerSave = window.triggerMinigameSave;
     window.saveMinigameScore = function(gameId, score) {
         if (!score || isNaN(score)) return;
         const bestKey = 'st_minigames_best_' + gameId;
@@ -26,7 +27,7 @@ jQuery(async () => {
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 <button id="mg-back-btn" style="display:none; padding:5px 10px; border-radius:8px; border:none; background:rgba(243,139,168,.95); color:#fff; font-size:13px; font-weight:bold; line-height:1; cursor:pointer; white-space:nowrap;">⬅ 返回</button>
-                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.7</span> ✨</span>
+                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.8</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
@@ -93,10 +94,13 @@ jQuery(async () => {
         $('#mg-menu').css('display', 'grid'); renderMenu();
     });
 
+    let activeHost = null;
     function cleanUpGame() {
-        try { if (currentGameId) window.triggerMinigameSave(currentGameId); } catch(e) {}
+        try { if (currentGameId) (window.stMinigamesTriggerSave || window.triggerMinigameSave)(currentGameId); } catch(e) {}
+        // 只销毁当前游戏自己的定时器/监听：以前这里 clearInterval(1..9999) 会把整个酒馆页面的定时器一起清掉
+        try { if (activeHost && typeof activeHost.destroy === 'function') activeHost.destroy(); } catch(e) {}
+        activeHost = null;
         currentGameId = null;
-        for (let i = 1; i < 9999; i++) { clearInterval(i); clearTimeout(i); cancelAnimationFrame(i); }
         $('#mg-game-container').empty();
     }
 
@@ -283,8 +287,8 @@ jQuery(async () => {
         try {
             const module = await import(`./games/game-${gameId}.js`);
             if (module && typeof module.init === 'function') {
-                container.empty(); 
-                module.init(container, savedState); 
+                container.empty();
+                activeHost = module.init(container, savedState) || null;
             } else { throw new Error("未导出 init"); }
         } catch (error) {
             console.error('[minigames] load fail:', gameId, error);
@@ -298,7 +302,7 @@ jQuery(async () => {
     }
 
     // 关页面 / 切后台时也把进度落盘，避免“退出重进要重玩”
-    const flushSave = () => { try { if (currentGameId) window.triggerMinigameSave(currentGameId); } catch(e) {} };
+    const flushSave = () => { try { if (currentGameId) (window.stMinigamesTriggerSave || window.triggerMinigameSave)(currentGameId); } catch(e) {} };
     window.addEventListener('pagehide', flushSave);
     window.addEventListener('beforeunload', flushSave);
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
