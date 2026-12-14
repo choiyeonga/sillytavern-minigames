@@ -1,4 +1,4 @@
-import { hasSave as hasSavedState, loadSave, clearSave, refreshSaveIndex, probeStorageAsync } from './lib/wb-store.js?v=2.4.11';
+import { hasSave as hasSavedState, loadSave, clearSave, refreshSaveIndex, probeStorageAsync, stateHasProgress } from './lib/wb-store.js?v=2.4.12';
 
 jQuery(async () => {
     // 定义全局的保存机制，确保不会报错
@@ -29,7 +29,7 @@ jQuery(async () => {
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 <button id="mg-back-btn" style="display:none; padding:5px 10px; border-radius:8px; border:none; background:rgba(243,139,168,.95); color:#fff; font-size:13px; font-weight:bold; line-height:1; cursor:pointer; white-space:nowrap;">⬅ 返回</button>
-                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.11</span> ✨</span>
+                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.12</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
@@ -169,7 +169,7 @@ jQuery(async () => {
         applyThemeIcon();
         showThemeTip(next.name);
         renderMenu();
-        import('./lib/wb-host.js?v=2.4.11').then(m => { try { m.retheme && m.retheme(next.id); } catch (e) {} }).catch(() => {});
+        import('./lib/wb-host.js?v=2.4.12').then(m => { try { m.retheme && m.retheme(next.id); } catch (e) {} }).catch(() => {});
     });
 
     $('#mg-back-btn').off('click').on('click', () => {
@@ -229,7 +229,7 @@ jQuery(async () => {
         games.forEach(game => {
             const best = localStorage.getItem('st_minigames_best_' + game.id);
             const bestHtml = best ? `<div style="font-size:10px; color:#f9e2af; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:5px;">最高: ${best}</div>` : '';
-            const hasSave = hasSavedState(game.id) ? `<div class="mg-save-badge" style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
+            const hasSave = meaningfulSaves.has(game.id) ? `<div class="mg-save-badge" style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
             
             const th = themeOf();
             const cardBg = th.card || 'var(--bg-card, #45475a)';
@@ -245,7 +245,7 @@ jQuery(async () => {
             $('#mg-menu').css('display', 'none'); $('#mg-play-area').css('display', 'block');
             $('#mg-back-btn').css('display', 'block');
             const list = CHOICES[currentGameId];
-            const hasSave = hasSavedState(currentGameId);
+            const hasSave = meaningfulSaves.has(currentGameId);
             if (list && !hasSave) { showChoice(currentGameId, list, null); }
             else { loadGame(currentGameId); }
         });
@@ -276,9 +276,19 @@ jQuery(async () => {
         }, true);
     })();
     let storageOk = true;
+    // 只有真打过的存档才算"继续游戏"：空盘（刚点开就退出）不算
+    let meaningfulSaves = new Set();
     async function refreshHall() {
         try { await refreshSaveIndex(); } catch (e) { }
         try { storageOk = await probeStorageAsync(); } catch (e) { storageOk = true; }
+        meaningfulSaves = new Set();
+        for (const g of games) {
+            if (!hasSavedState(g.id)) continue;
+            try {
+                const st = await loadSave(g.id);
+                if (st && stateHasProgress(st)) meaningfulSaves.add(g.id);
+            } catch (e) { }
+        }
         renderMenu();
     }
     refreshHall();
@@ -314,9 +324,11 @@ jQuery(async () => {
         let savedState = null;
         if (overrideState) { savedState = overrideState; }
         else { try { savedState = await loadSave(gameId); } catch(e) { savedState = null; } }
+        // 存档没有实质进展（空盘）就当新局，顺手清掉，别让人以为"继续了却还是新开"
+        if (savedState && !stateHasProgress(savedState)) { try { clearSave(gameId); } catch (e) { } savedState = null; }
 
         try {
-            const module = await import(`./games/game-${gameId}.js?v=2.4.11`);
+            const module = await import(`./games/game-${gameId}.js?v=2.4.12`);
             if (module && typeof module.init === 'function') {
                 container.empty();
                 const mounted = module.init(container, savedState);
