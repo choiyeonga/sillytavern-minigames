@@ -1,5 +1,5 @@
 // 1010!（1010）：逻辑逐行来自 wanban-app.js 的 startGame1010，只替换宿主与存档接口。
-import { createHost } from '../lib/wb-host.js?v=2.4.12';
+import { createHost } from '../lib/wb-host.js?v=2.4.13';
 
 export function init(container, savedState) {
     function run(state) {
@@ -113,17 +113,18 @@ export function init(container, savedState) {
     }
     function roundRect1010(ctx,x,y,w,h,r){ if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); } else { ctx.beginPath(); ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r); ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h); ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r); ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); } }
     function boardTheme1010() {
+      // 简洁版：纯色底 + 单层棋盘 + 统一格子，不做点阵、棋盘格、四角变色
       const theme = currentTheme();
-      if (theme === 'mono') return { bg1:'#f7f7f7', bg2:'#d8d8d8', frame:'#bdbdbd', frame2:'#eeeeee', cellA:'#f8f8f8', cellB:'#ececec', edge:'#e1e1e1', corner:'#d2d2d2', line:'rgba(0,0,0,.20)', dot:'rgba(0,0,0,.12)' };
-      if (theme === 'night') return { bg1:'#1b1020', bg2:'#120b17', frame:'#2a1830', frame2:'#211426', cellA:'#24162a', cellB:'#1c1121', edge:'#2d1a34', corner:'#38213c', line:'rgba(244,194,215,.13)', dot:'rgba(244,194,215,.12)' };
-      if (theme === 'arcade') return { bg1:'#FFFFFF', bg2:'#D8F0FF', frame:'#E5F4FF', frame2:'#FFFDF8', cellA:'#FFFDF8', cellB:'#F3FAFF', edge:'#E4F4FF', corner:'#FCEAF1', line:'rgba(95,168,215,.18)', dot:'rgba(95,168,215,.14)' };
-      if (theme === 'spring') return { bg1:'#F4F1D3', bg2:'#D8EDB2', frame:'#B98A54', frame2:'#F6E7C8', cellA:'#F6E7C8', cellB:'#EAF6D4', edge:'#D8EDB2', corner:'#E3C56A', line:'rgba(76,59,42,.18)', dot:'rgba(111,168,90,.18)' };
-      if (theme === 'cyber') return { bg1:'#101A1D', bg2:'#0D1512', frame:'#14201B', frame2:'#24352D', cellA:'#14201B', cellB:'#101A1D', edge:'#1b2c28', corner:'rgba(255,79,163,.20)', line:'rgba(25,211,197,.20)', dot:'rgba(241,232,91,.18)' };
+      if (theme === 'mono') return { bg:'#f7f7f7', board:'#e6e6e6', cell:'#fbfbfb', line:'rgba(0,0,0,.10)' };
+      if (theme === 'night') return { bg:'#1b1020', board:'#2a1830', cell:'#24162a', line:'rgba(244,194,215,.10)' };
+      if (theme === 'arcade') return { bg:'#FFFFFF', board:'#EAF6FF', cell:'#FFFDF8', line:'rgba(95,168,215,.14)' };
+      if (theme === 'spring') return { bg:'#F4F1D3', board:'#E3D9B7', cell:'#F7F2DC', line:'rgba(76,59,42,.12)' };
+      if (theme === 'cyber') return { bg:'#101A1D', board:'#16241F', cell:'#14201B', line:'rgba(25,211,197,.14)' };
       if (theme === 'tavern') {
         const pal = canvasThemePalette();
-        return { bg1:pal.top, bg2:pal.bottom, frame:pal.mid, frame2:pal.top, cellA:pal.top, cellB:pal.mid, edge:pal.mid, corner:pal.border, line:pal.grid, dot:pal.pattern };
+        return { bg:pal.top, board:pal.mid, cell:pal.bottom || pal.top, line:pal.grid };
       }
-      return { bg1:'#fff7fb', bg2:'#fff2e6', frame:'#f4c8d6', frame2:'#fffefd', cellA:'#fff9fb', cellB:'#fff1f5', edge:'#fde7ee', corner:'#ffeaf1', line:'rgba(174,82,115,.16)', dot:'rgba(216,112,147,.12)' };
+      return { bg:'#fff7fb', board:'#f7e3ea', cell:'#fffafc', line:'rgba(174,82,115,.14)' };
     }
     function drawBlock(x, y, size, color, alpha, compact) {
       ctx.globalAlpha = alpha == null ? 1 : alpha;
@@ -140,20 +141,11 @@ export function init(container, savedState) {
     function draw() {
       ctx.clearRect(0,0,W,H);
       const theme = boardTheme1010();
-      const bg = ctx.createLinearGradient(0,0,0,H); bg.addColorStop(0,theme.bg1); bg.addColorStop(1,theme.bg2); ctx.fillStyle = bg; roundRect1010(ctx,0,0,W,H,22); ctx.fill();
-      ctx.fillStyle = theme.frame; roundRect1010(ctx, board.x - 10, board.y - 10, board.size + 20, board.size + 20, 18); ctx.fill();
-      ctx.fillStyle = theme.frame2; roundRect1010(ctx, board.x - 6, board.y - 6, board.size + 12, board.size + 12, 14); ctx.fill();
-      ctx.fillStyle = theme.dot;
-      for (let py = board.y - 3; py <= board.y + board.size + 3; py += Math.max(10, board.cell * .62)) {
-        for (let px = board.x - 3; px <= board.x + board.size + 3; px += Math.max(10, board.cell * .62)) {
-          ctx.beginPath(); ctx.arc(px, py, Math.max(1, board.cell * .035), 0, Math.PI * 2); ctx.fill();
-        }
-      }
+      ctx.fillStyle = theme.bg; roundRect1010(ctx,0,0,W,H,22); ctx.fill();
+      ctx.fillStyle = theme.board; roundRect1010(ctx, board.x - 8, board.y - 8, board.size + 16, board.size + 16, 16); ctx.fill();
       for (let r=0;r<N;r++) for (let col=0;col<N;col++) {
         const x = board.x + col * board.cell, y = board.y + r * board.cell;
-        const isCorner = (r < 2 || r > 7) && (col < 2 || col > 7);
-        const isEdge = !isCorner && (r === 0 || r === 9 || col === 0 || col === 9);
-        ctx.fillStyle = isCorner ? theme.corner : (isEdge ? theme.edge : ((r + col) % 2 ? theme.cellA : theme.cellB));
+        ctx.fillStyle = theme.cell;
         roundRect1010(ctx, x + 1.2, y + 1.2, board.cell - 2.4, board.cell - 2.4, Math.max(4, board.cell * .18)); ctx.fill();
         ctx.strokeStyle = theme.line; ctx.lineWidth = 1; roundRect1010(ctx, x + 1.2, y + 1.2, board.cell - 2.4, board.cell - 2.4, Math.max(4, board.cell * .18)); ctx.stroke();
         if (grid[r][col]) drawBlock(x, y, board.cell, grid[r][col], 1, false);

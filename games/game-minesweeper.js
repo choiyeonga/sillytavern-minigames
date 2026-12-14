@@ -1,4 +1,4 @@
-import { saveState, loadSave, clearSave } from '../lib/wb-store.js?v=2.4.12';
+import { saveState, loadSave, clearSave } from '../lib/wb-store.js?v=2.4.13';
 
 export async function init(container) {
     container.empty();
@@ -72,8 +72,47 @@ export async function init(container) {
         .ms-mode-btn.active-dig { background: var(--ms-accent, #89b4fa); color: #fff; }
         .ms-mode-btn.active-flag { background: var(--ms-accent2, #f38ba8); color: #fff; }
         
+        .ms-viewport {
+            width: 100%;
+            max-height: 60vh;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-x pan-y;
+            display: block;
+            padding: 2px 0 8px;
+        }
+        .ms-zoombar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            margin: 0 0 8px;
+        }
+        .ms-zoom-btn {
+            width: 40px;
+            height: 30px;
+            border-radius: 5px;
+            border: 1px solid var(--ms-border, #585b70);
+            background: var(--ms-card, #45475a);
+            color: var(--ms-text, #cdd6f4);
+            font-weight: bold;
+            font-size: 16px;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0;
+        }
+        .ms-zoom-val {
+            min-width: 52px;
+            text-align: center;
+            font-size: 12px;
+            font-weight: bold;
+            opacity: .8;
+            color: var(--ms-sub, #a6adc8);
+        }
         .ms-board {
             display: grid;
+            width: max-content;
             gap: 2px;
             background: var(--ms-header, #313244);
             padding: 4px;
@@ -89,7 +128,7 @@ export async function init(container) {
             justify-content: center;
             align-items: center;
             font-weight: bold;
-            font-size: 1.2rem;
+            font-size: 15px;
             cursor: pointer;
             box-shadow: inset 2px 2px 0px rgba(255,255,255,0.2), inset -2px -2px 0px rgba(0,0,0,0.3);
             transition: background 0.1s;
@@ -155,7 +194,9 @@ export async function init(container) {
         { name: '3. 中级 (16x16)', rows: 16, cols: 16, mines: 40 },
         { name: '4. 高级 (16x20)', rows: 16, cols: 20, mines: 70 },
         { name: '5. 专家 (20x20)', rows: 20, cols: 20, mines: 90 },
-        { name: '6. 地狱 (24x24)', rows: 24, cols: 24, mines: 140 }
+        { name: '6. 地狱 (24x24)', rows: 24, cols: 24, mines: 140 },
+        { name: '7. 噩梦 (28x28)', rows: 28, cols: 28, mines: 200 },
+        { name: '8. 深渊 (32x32)', rows: 32, cols: 32, mines: 280 }
     ];
     let currentDiffIndex = 0;
 
@@ -179,7 +220,15 @@ export async function init(container) {
             <button class="ms-mode-btn" id="ms-mode-flag">🚩 插旗</button>
         </div>
         
-        <div class="ms-board" id="ms-board"></div>
+        <div class="ms-zoombar">
+            <button class="ms-zoom-btn" id="ms-zoom-out">－</button>
+            <span class="ms-zoom-val" id="ms-zoom-val">100%</span>
+            <button class="ms-zoom-btn" id="ms-zoom-in">＋</button>
+        </div>
+
+        <div class="ms-viewport" id="ms-viewport">
+            <div class="ms-board" id="ms-board"></div>
+        </div>
         
         <div class="ms-overlay" id="ms-overlay">
             <h2 id="ms-overlay-text">游戏结束</h2>
@@ -204,7 +253,7 @@ export async function init(container) {
     function msSnapshot() {
         if (isGameOver) return null;
         return {
-            d: currentDiffIndex, t: timeElapsed, mode: isDigMode, first: isFirstClick,
+            d: currentDiffIndex, t: timeElapsed, mode: isDigMode, first: isFirstClick, z: zoom,
             b: board.map(row => row.map(c => [c.isMine ? 1 : 0, c.isRevealed ? 1 : 0, c.isFlagged ? 1 : 0, c.neighborMines]))
         };
     }
@@ -214,6 +263,19 @@ export async function init(container) {
     }
 
     const $board = $('#ms-board');
+    const CELL = 30;   // 固定格宽（缩放后仍清晰）
+    let zoom = 1;
+    function applyZoom() {
+        $board.css('zoom', zoom);
+        $('#ms-zoom-val').text(Math.round(zoom * 100) + '%');
+    }
+    function fitZoom() {
+        // 大棋盘自动缩到整盘可见，再让玩家自己放大看细节
+        const avail = Math.max(200, ($('#ms-viewport').width() || 340) - 10);
+        const need = cols * (CELL + 2) + 8;
+        const fit = avail / need;
+        return Math.max(0.4, Math.min(1, Math.floor(fit * 20) / 20));
+    }
     const $mineCount = $('#ms-mine-count');
     const $timer = $('#ms-timer');
     const $overlay = $('#ms-overlay');
@@ -236,10 +298,10 @@ export async function init(container) {
         cols = diff.cols;
         totalMines = diff.mines;
 
-        // 根据列数计算格子大小，确保在不同手机上自适应
-        const boardWidth = Math.min(window.innerWidth - 40, 450);
-        const cellSize = Math.floor(boardWidth / cols) - 2;
-        
+        // 固定格宽，棋盘放不下就自动缩小 + 可手动放大（大难度棋盘靠缩放/拖动查看）
+        const cellSize = CELL;
+        zoom = fitZoom();
+        applyZoom();
         $board.css({
             'grid-template-columns': `repeat(${cols}, ${cellSize}px)`,
             'grid-template-rows': `repeat(${rows}, ${cellSize}px)`
@@ -425,6 +487,15 @@ export async function init(container) {
     });
 
     $('#ms-reset-btn').on('click', initGame);
+
+    $('#ms-zoom-in').on('click', function() {
+        zoom = Math.min(2, Math.round((zoom + 0.1) * 10) / 10);
+        applyZoom(); msSave();
+    });
+    $('#ms-zoom-out').on('click', function() {
+        zoom = Math.max(0.4, Math.round((zoom - 0.1) * 10) / 10);
+        applyZoom(); msSave();
+    });
     $('#ms-overlay-btn').on('click', initGame);
 
     $('#ms-mode-dig').on('click', function() {
@@ -447,6 +518,7 @@ export async function init(container) {
         currentDiffIndex = Math.min(difficulties.length - 1, Math.max(0, Number(data.d) || 0));
         $('#ms-diff-select').val(String(currentDiffIndex));
         initGame();
+        if (data && typeof data.z === 'number') { zoom = Math.max(0.4, Math.min(2, data.z)); applyZoom(); }
         if (raw.length !== rows) { initGame(); return false; }
         flagsPlaced = 0; revealedCount = 0;
         for (let r = 0; r < rows; r++) {
