@@ -1,6 +1,6 @@
 // 倒瓶子（watersort）：逻辑来自原版 src/games/water-sort.js，只把宿主接口接到酒馆存档。
-import { createHost } from '../lib/wb-host.js';
-import { createWaterSortGame } from './water-sort.js';
+import { createHost } from '../lib/wb-host.js?v=2.4.11';
+import { createWaterSortGame } from './water-sort.js?v=2.4.11';
 
 export function init(container, savedState) {
     const host = createHost(container, 'watersort', savedState);

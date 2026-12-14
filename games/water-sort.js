@@ -1,6 +1,6 @@
-import { WATER_SORT_BANK } from './water-sort-bank.js';
-import { generateWaterSortCandidate, waterSortDifficulty, waterSortRandom, waterSortStructureKey } from './water-sort-puzzles.js';
-export { waterSortDifficulty } from './water-sort-puzzles.js';
+import { WATER_SORT_BANK } from './water-sort-bank.js?v=2.4.11';
+import { generateWaterSortCandidate, waterSortDifficulty, waterSortRandom, waterSortStructureKey } from './water-sort-puzzles.js?v=2.4.11';
+export { waterSortDifficulty } from './water-sort-puzzles.js?v=2.4.11';
 const CAPACITY = 4;
 const MAX_EXTRA_BOTTLES_PER_LEVEL = 1;
 const MAX_TOTAL_BOTTLES = 20 + MAX_EXTRA_BOTTLES_PER_LEVEL;
