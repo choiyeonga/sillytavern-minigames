@@ -1,4 +1,4 @@
-import { saveState, loadSave, clearSave } from '../lib/wb-store.js?v=2.4.13';
+import { saveState, loadSave, clearSave } from '../lib/wb-store.js?v=2.4.14';
 
 export async function init(container) {
     container.empty();
@@ -13,10 +13,16 @@ export async function init(container) {
             align-items: center;
             width: 100%;
             max-width: 500px;
+            height: 100%;
+            min-height: 0;
             font-family: 'Segoe UI', Arial, sans-serif;
             user-select: none;
             -webkit-user-select: none;
         }
+        .ms-wrapper > .ms-controls,
+        .ms-wrapper > .ms-status,
+        .ms-wrapper > .ms-mode-toggle,
+        .ms-wrapper > .ms-zoombar { flex: 0 0 auto; }
         .ms-controls {
             display: flex;
             justify-content: space-between;
@@ -52,34 +58,60 @@ export async function init(container) {
         }
         .ms-mode-toggle {
             display: flex;
+            gap: 4px;
+            padding: 4px;
             background: var(--ms-header, #313244);
-            border-radius: 5px;
-            overflow: hidden;
+            border: 1px solid var(--ms-border, #585b70);
+            border-radius: 8px;
             margin-bottom: 10px;
             width: 100%;
+            box-sizing: border-box;
         }
         .ms-mode-btn {
             flex: 1;
-            padding: 10px;
-            border: none;
+            padding: 10px 6px;
+            border: 1px dashed transparent;
+            border-radius: 6px;
             background: transparent;
             color: var(--ms-sub, #a6adc8);
             font-weight: bold;
             font-size: 16px;
             cursor: pointer;
-            transition: 0.2s;
+            transition: 0.18s;
+            opacity: .5;
+            filter: grayscale(.5);
         }
-        .ms-mode-btn.active-dig { background: var(--ms-accent, #89b4fa); color: #fff; }
-        .ms-mode-btn.active-flag { background: var(--ms-accent2, #f38ba8); color: #fff; }
+        .ms-mode-btn.active-dig,
+        .ms-mode-btn.active-flag {
+            opacity: 1;
+            filter: none;
+            color: #fff;
+            border-style: solid;
+            border-color: rgba(255,255,255,.85);
+            box-shadow: inset 0 0 0 2px rgba(255,255,255,.55), 0 3px 8px rgba(0,0,0,.22);
+            transform: translateY(-1px);
+        }
+        .ms-mode-btn.active-dig { background: var(--ms-accent, #89b4fa); }
+        .ms-mode-btn.active-flag { background: var(--ms-accent2, #f38ba8); }
+        .ms-mode-btn.active-dig::after,
+        .ms-mode-btn.active-flag::after {
+            content: ' ✓';
+            font-size: 13px;
+            opacity: .95;
+        }
         
         .ms-viewport {
             width: 100%;
-            max-height: 60vh;
+            flex: 1 1 auto;
+            min-height: 0;
             overflow: auto;
             -webkit-overflow-scrolling: touch;
             touch-action: pan-x pan-y;
-            display: block;
-            padding: 2px 0 8px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: flex-start;
+            padding: 2px 0 6px;
+            box-sizing: border-box;
         }
         .ms-zoombar {
             display: flex;
@@ -113,6 +145,7 @@ export async function init(container) {
         .ms-board {
             display: grid;
             width: max-content;
+            margin: auto;
             gap: 2px;
             background: var(--ms-header, #313244);
             padding: 4px;
@@ -274,7 +307,7 @@ export async function init(container) {
         const avail = Math.max(200, ($('#ms-viewport').width() || 340) - 10);
         const need = cols * (CELL + 2) + 8;
         const fit = avail / need;
-        return Math.max(0.4, Math.min(1, Math.floor(fit * 20) / 20));
+        return Math.max(0.3, Math.min(1.6, Math.floor(fit * 20) / 20));
     }
     const $mineCount = $('#ms-mine-count');
     const $timer = $('#ms-timer');
@@ -493,7 +526,7 @@ export async function init(container) {
         applyZoom(); msSave();
     });
     $('#ms-zoom-out').on('click', function() {
-        zoom = Math.max(0.4, Math.round((zoom - 0.1) * 10) / 10);
+        zoom = Math.max(0.3, Math.round((zoom - 0.1) * 10) / 10);
         applyZoom(); msSave();
     });
     $('#ms-overlay-btn').on('click', initGame);
@@ -518,7 +551,7 @@ export async function init(container) {
         currentDiffIndex = Math.min(difficulties.length - 1, Math.max(0, Number(data.d) || 0));
         $('#ms-diff-select').val(String(currentDiffIndex));
         initGame();
-        if (data && typeof data.z === 'number') { zoom = Math.max(0.4, Math.min(2, data.z)); applyZoom(); }
+        if (data && typeof data.z === 'number') { zoom = Math.max(0.3, Math.min(2, data.z)); applyZoom(); }
         if (raw.length !== rows) { initGame(); return false; }
         flagsPlaced = 0; revealedCount = 0;
         for (let r = 0; r < rows; r++) {

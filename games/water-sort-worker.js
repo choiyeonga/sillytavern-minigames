@@ -1,4 +1,4 @@
-import { generateWaterSortCandidate, waterSortRandom } from './water-sort-puzzles.js?v=2.4.13';
+import { generateWaterSortCandidate, waterSortRandom } from './water-sort-puzzles.js?v=2.4.14';
 
 self.onmessage = ({ data }) => {
   const { id, kind } = data;
