@@ -1,4 +1,4 @@
-import { saveState, loadSave, clearSave } from '../lib/wb-store.js?v=2.4.15';
+import { saveState, loadSave, clearSave } from '../lib/wb-store.js?v=2.4.16';
 
 export async function init(container) {
     container.empty();
@@ -290,6 +290,7 @@ export async function init(container) {
             b: board.map(row => row.map(c => [c.isMine ? 1 : 0, c.isRevealed ? 1 : 0, c.isFlagged ? 1 : 0, c.neighborMines]))
         };
     }
+    try { if (window.registerMinigameSave) window.registerMinigameSave(msSnapshot); } catch (e) { }
     function msSave() {
         const snap = msSnapshot();
         try { saveState('minesweeper', snap); } catch (e) { }

@@ -1,4 +1,4 @@
-import { hasSave as hasSavedState, loadSave, clearSave, refreshSaveIndex, probeStorageAsync, stateHasProgress } from './lib/wb-store.js?v=2.4.15';
+import { hasSave as hasSavedState, loadSave, clearSave, refreshSaveIndex, probeStorageAsync, stateHasProgress } from './lib/wb-store.js?v=2.4.16';
 
 jQuery(async () => {
     // 存储可能被环境禁掉/写满：所有直读直写都走安全包一层，别让一条异常把整个大厅带崩
@@ -33,7 +33,7 @@ jQuery(async () => {
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 <button id="mg-back-btn" style="display:none; padding:5px 10px; border-radius:8px; border:none; background:rgba(243,139,168,.95); color:#fff; font-size:13px; font-weight:bold; line-height:1; cursor:pointer; white-space:nowrap;">⬅ 返回</button>
-                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.15</span> ✨</span>
+                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.16</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
@@ -109,8 +109,10 @@ jQuery(async () => {
     function cleanUpGame() {
         // 退出前先把当前局面抓进内存，磁盘写不进去时也能续上
         try {
-            if (currentGameId && activeHost && typeof activeHost.snapshot === 'function') {
-                const snap = activeHost.snapshot();
+            if (currentGameId) {
+                let snap = null;
+                if (activeHost && typeof activeHost.snapshot === 'function') snap = activeHost.snapshot();
+                if (!snap && typeof window._activeSaveCallback === 'function') { try { snap = window._activeSaveCallback(); } catch (e) { } }
                 if (snap && stateHasProgress(snap)) memorySaves.set(String(currentGameId), snap);
             }
         } catch (e) { }
@@ -184,12 +186,12 @@ jQuery(async () => {
         applyThemeIcon();
         showThemeTip(next.name);
         renderMenu();
-        import('./lib/wb-host.js?v=2.4.15').then(m => { try { m.retheme && m.retheme(next.id); } catch (e) {} }).catch(() => {});
+        import('./lib/wb-host.js?v=2.4.16').then(m => { try { m.retheme && m.retheme(next.id); } catch (e) {} }).catch(() => {});
     });
 
     $('#mg-back-btn').off('click').on('click', () => {
         cleanUpGame(); $('#mg-play-area').css('display', 'none'); $('#mg-back-btn').hide();
-        $('#mg-menu').css('display', 'grid'); renderMenu();
+        $('#mg-menu').css('display', 'grid'); refreshHall();
     });
 
     $('#mg-close-btn').off('click').on('click', () => {
@@ -349,7 +351,7 @@ jQuery(async () => {
         if (savedState && !stateHasProgress(savedState)) { try { clearSave(gameId); } catch (e) { } savedState = null; }
 
         try {
-            const module = await import(`./games/game-${gameId}.js?v=2.4.15`);
+            const module = await import(`./games/game-${gameId}.js?v=2.4.16`);
             if (module && typeof module.init === 'function') {
                 container.empty();
                 const mounted = module.init(container, savedState);
