@@ -1,6 +1,10 @@
-import { hasSave as hasSavedState, loadSave, clearSave, refreshSaveIndex, probeStorageAsync, stateHasProgress } from './lib/wb-store.js?v=2.4.14';
+import { hasSave as hasSavedState, loadSave, clearSave, refreshSaveIndex, probeStorageAsync, stateHasProgress } from './lib/wb-store.js?v=2.4.15';
 
 jQuery(async () => {
+    // 存储可能被环境禁掉/写满：所有直读直写都走安全包一层，别让一条异常把整个大厅带崩
+    const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+    const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) { } };
     // 定义全局的保存机制，确保不会报错
     window.registerMinigameSave = function(cb) {
         window._activeSaveCallback = cb;
@@ -9,8 +13,8 @@ jQuery(async () => {
         if (!window._activeSaveCallback) return;
         try {
             const state = window._activeSaveCallback();
-            if (state) localStorage.setItem('st_minigame_save_' + gameId, JSON.stringify(state));
-            else localStorage.removeItem('st_minigame_save_' + gameId);
+            if (state) lsSet('st_minigame_save_' + gameId, JSON.stringify(state));
+            else lsDel('st_minigame_save_' + gameId);
         } catch(e) {}
     };
     // 同一份逻辑再挂一个不重名的入口，防止旧版合集/别的扩展把上面那个名字覆盖成空函数
@@ -18,8 +22,8 @@ jQuery(async () => {
     window.saveMinigameScore = function(gameId, score) {
         if (!score || isNaN(score)) return;
         const bestKey = 'st_minigames_best_' + gameId;
-        const currentBest = parseInt(localStorage.getItem(bestKey) || '0', 10);
-        if (score > currentBest) localStorage.setItem(bestKey, score);
+        const currentBest = parseInt(lsGet(bestKey) || '0', 10);
+        if (score > currentBest) lsSet(bestKey, score);
     };
 
     const html = `
@@ -29,7 +33,7 @@ jQuery(async () => {
         <div class="mg-header" style="position:absolute; top:0; left:0; right:0; height:50px; display:flex; justify-content:space-between; align-items:center; padding:0 15px; background-color:var(--bg-header, #313244); border-bottom:2px solid #45475a; box-sizing:border-box; z-index:100;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 <button id="mg-back-btn" style="display:none; padding:5px 10px; border-radius:8px; border:none; background:rgba(243,139,168,.95); color:#fff; font-size:13px; font-weight:bold; line-height:1; cursor:pointer; white-space:nowrap;">⬅ 返回</button>
-                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.14</span> ✨</span>
+                <span style="font-size: 15px; font-weight: bold; color: var(--accent, #89b4fa); white-space:nowrap;">✨ 游戏大厅 <span id="mg-ver" style="font-size:11px; opacity:.6; font-weight:normal;">v2.4.15</span> ✨</span>
             </div>
             <div style="display:flex; gap:15px; align-items:center;">
                 <span id="mg-theme-btn" style="cursor:pointer; font-size:20px;" title="切换日间/夜间">🌙</span>
@@ -48,7 +52,7 @@ jQuery(async () => {
     // 悬浮球拖拽
     const $btn = $('#mg-open-btn');
     let isDragging = false, hasMoved = false, startX, startY, initialLeft, initialTop;
-    const savedPos = localStorage.getItem('st_minigames_btn_pos');
+    const savedPos = lsGet('st_minigames_btn_pos');
     if (savedPos) { try { const pos = JSON.parse(savedPos); $btn.css({ left: pos.left + 'px', top: pos.top + 'px', transform: 'none' }); } catch(e) {} }
 
     $btn[0].addEventListener('pointerdown', function(e) {
@@ -68,7 +72,7 @@ jQuery(async () => {
     $btn[0].addEventListener('pointerup', function() {
         if (!isDragging) return; isDragging = false;
         let rect = this.getBoundingClientRect();
-        localStorage.setItem('st_minigames_btn_pos', JSON.stringify({ left: rect.left, top: rect.top }));
+        lsSet('st_minigames_btn_pos', JSON.stringify({ left: rect.left, top: rect.top }));
     });
 
     const fitViewport = () => {
@@ -98,7 +102,18 @@ jQuery(async () => {
     });
 
     let activeHost = null;
+    // 内存兜底存档：即使这个环境的 localStorage / IndexedDB 都被禁用，
+    // 只要页面没刷新，"继续游戏"也能接着上一局（存不进磁盘时至少别丢当前会话）
+    const memorySaves = new Map();
+
     function cleanUpGame() {
+        // 退出前先把当前局面抓进内存，磁盘写不进去时也能续上
+        try {
+            if (currentGameId && activeHost && typeof activeHost.snapshot === 'function') {
+                const snap = activeHost.snapshot();
+                if (snap && stateHasProgress(snap)) memorySaves.set(String(currentGameId), snap);
+            }
+        } catch (e) { }
         try { if (currentGameId) (window.stMinigamesTriggerSave || window.triggerMinigameSave)(currentGameId); } catch(e) {}
         // 只销毁当前游戏自己的定时器/监听：以前这里 clearInterval(1..9999) 会把整个酒馆页面的定时器一起清掉
         try { if (activeHost && typeof activeHost.destroy === 'function') activeHost.destroy(); } catch(e) {}
@@ -118,7 +133,7 @@ jQuery(async () => {
         { id: 'tavern', icon: '🎴', name: '酒馆', bg: '', header: '', card: '', text: '', sub: '', border: '', accent: '', accent2: '' }
     ];
     const themeOf = () => {
-        const t = localStorage.getItem('st_minigames_theme');
+        const t = lsGet('st_minigames_theme');
         return THEMES.find(x => x.id === t) || THEMES[0];
     };
     let themeTipEl = null;
@@ -165,11 +180,11 @@ jQuery(async () => {
     $('#mg-theme-btn').off('click').on('click', () => {
         const cur0 = themeOf();
         const next = THEMES[(THEMES.indexOf(cur0) + 1) % THEMES.length];
-        localStorage.setItem('st_minigames_theme', next.id);
+        lsSet('st_minigames_theme', next.id);
         applyThemeIcon();
         showThemeTip(next.name);
         renderMenu();
-        import('./lib/wb-host.js?v=2.4.14').then(m => { try { m.retheme && m.retheme(next.id); } catch (e) {} }).catch(() => {});
+        import('./lib/wb-host.js?v=2.4.15').then(m => { try { m.retheme && m.retheme(next.id); } catch (e) {} }).catch(() => {});
     });
 
     $('#mg-back-btn').off('click').on('click', () => {
@@ -227,9 +242,9 @@ jQuery(async () => {
         applyThemeIcon();
         let menuHtml = '';
         games.forEach(game => {
-            const best = localStorage.getItem('st_minigames_best_' + game.id);
+            const best = lsGet('st_minigames_best_' + game.id);
             const bestHtml = best ? `<div style="font-size:10px; color:#f9e2af; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:5px;">最高: ${best}</div>` : '';
-            const hasSave = meaningfulSaves.has(game.id) ? `<div class="mg-save-badge" style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
+            const hasSave = (meaningfulSaves.has(game.id) || memorySaves.has(game.id)) ? `<div class="mg-save-badge" style="font-size:10px; color:#a6e3a1; background:rgba(0,0,0,0.3); padding:2px 6px; border-radius:10px; margin-top:2px;">继续游戏</div>` : '';
             
             const th = themeOf();
             const cardBg = th.card || 'var(--bg-card, #45475a)';
@@ -241,11 +256,11 @@ jQuery(async () => {
         $('#mg-menu').html(menuHtml);
         
         $('#mg-menu').off('click', '.mg-game-card').on('click', '.mg-game-card', function() {
-            cleanUpGame(); currentGameId = $(this).data('id');
+            cleanUpGame(); currentGameId = String($(this).data('id') || '');
             $('#mg-menu').css('display', 'none'); $('#mg-play-area').css('display', 'block');
             $('#mg-back-btn').css('display', 'block');
             const list = CHOICES[currentGameId];
-            const hasSave = meaningfulSaves.has(currentGameId);
+            const hasSave = meaningfulSaves.has(currentGameId) || memorySaves.has(currentGameId);
             if (list && !hasSave) { showChoice(currentGameId, list, null); }
             else { loadGame(currentGameId); }
         });
@@ -313,22 +328,28 @@ jQuery(async () => {
             const c = list[Number($(this).data('i'))] || list[0];
             box.off('click', '.mg-choice-item');
             try { localStorage.setItem('st_minigame_choice_' + gameId, c.id); } catch (e) { }
+            memorySaves.delete(gameId);
             loadGame(gameId, { choice: c.id, difficulty: c.id });
         });
     }
 
     async function loadGame(gameId, overrideState) {
+        gameId = String(gameId);
         const container = $('#mg-game-container');
         container.empty(); container.html('<h2 style="color:var(--accent); text-align:center; margin-top:20px;">加载中...</h2>');
         
         let savedState = null;
         if (overrideState) { savedState = overrideState; }
-        else { try { savedState = await loadSave(gameId); } catch(e) { savedState = null; } }
+        else {
+            try { savedState = await loadSave(gameId); } catch(e) { savedState = null; }
+            // 磁盘没有（或环境禁存储）就看内存里这一局
+            if (!savedState) { const mem = memorySaves.get(String(gameId)); if (mem && stateHasProgress(mem)) savedState = mem; }
+        }
         // 存档没有实质进展（空盘）就当新局，顺手清掉，别让人以为"继续了却还是新开"
         if (savedState && !stateHasProgress(savedState)) { try { clearSave(gameId); } catch (e) { } savedState = null; }
 
         try {
-            const module = await import(`./games/game-${gameId}.js?v=2.4.14`);
+            const module = await import(`./games/game-${gameId}.js?v=2.4.15`);
             if (module && typeof module.init === 'function') {
                 container.empty();
                 const mounted = module.init(container, savedState);

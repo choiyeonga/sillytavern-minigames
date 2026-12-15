@@ -1,5 +1,5 @@
 // 1010!（1010）：逻辑逐行来自 wanban-app.js 的 startGame1010，只替换宿主与存档接口。
-import { createHost } from '../lib/wb-host.js?v=2.4.14';
+import { createHost } from '../lib/wb-host.js?v=2.4.15';
 
 export function init(container, savedState) {
     function run(state) {
