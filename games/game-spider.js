@@ -1,6 +1,6 @@
 // 无尽蜘蛛纸牌（spider）：逻辑逐行来自 wanban-app.js 的 startSpider，只替换宿主与存档接口。
-import { createHost } from '../lib/wb-host.js?v=2.4.16';
-import { canSpiderDeal, spiderDealColumns, spiderAutoDealState, spiderCardLayout } from './spider-rules.js?v=2.4.16';
+import { createHost } from '../lib/wb-host.js?v=2.4.17';
+import { canSpiderDeal, spiderDealColumns, spiderAutoDealState, spiderCardLayout } from './spider-rules.js?v=2.4.17';
 
 export function init(container, savedState) {
     function run(state) {
