@@ -1,6 +1,6 @@
 // 像素鸟（flappybird）：逻辑来自原版 src/games/flappy-bird.js，只把宿主接口接到酒馆存档。
-import { createHost } from '../lib/wb-host.js?v=2.4.17';
-import { createFlappyBirdGame } from './flappy-bird.js?v=2.4.17';
+import { createHost } from '../lib/wb-host.js?v=2.4.18';
+import { createFlappyBirdGame } from './flappy-bird.js?v=2.4.18';
 
 export function init(container, savedState) {
     const host = createHost(container, 'flappybird', savedState);

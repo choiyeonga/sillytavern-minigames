@@ -1,4 +1,4 @@
-import { saveState, loadSave, clearSave } from '../lib/wb-store.js?v=2.4.17';
+import { saveState, loadSave, clearSave } from '../lib/wb-store.js?v=2.4.18';
 
 export async function init(container) {
     container.empty();
