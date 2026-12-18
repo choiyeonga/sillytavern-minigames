@@ -1,5 +1,5 @@
 // 消灭星星（popstar）：逻辑逐行来自 wanban-app.js 的 startPopStar，只替换宿主与存档接口。
-import { createHost } from '../lib/wb-host.js?v=2.4.18';
+import { createHost } from '../lib/wb-host.js?v=2.4.19';
 
 export function init(container, savedState) {
     function run(state) {

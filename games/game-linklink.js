@@ -1,5 +1,5 @@
 // 连连看（linklink）：逻辑逐行来自 wanban-app.js 的 startLinkLink，只替换宿主与存档接口。
-import { createHost } from '../lib/wb-host.js?v=2.4.18';
+import { createHost } from '../lib/wb-host.js?v=2.4.19';
 
 export function init(container, savedState) {
     function run(state) {
@@ -33,7 +33,19 @@ export function init(container, savedState) {
       { rows:8, cols:10, tiles:80, icons:20, time:75, target:4000, mode:'vCenter', name:'消除后垂直向中心集中' },
       { rows:8, cols:10, tiles:72, icons:18, time:72, target:3600, stones:8, mode:'altDownLeft', name:'8个石块；奇数次向下，偶数次向左' },
       { rows:8, cols:10, tiles:72, icons:20, time:70, target:3600, stones:8, mode:'randomFixed', name:'8个石块；开局随机移动规则' },
-      { rows:8, cols:10, tiles:68, icons:20, time:68, target:3400, stones:12, mode:'switch5', name:'12个石块；每消除5对切换规则' }
+      { rows:8, cols:10, tiles:68, icons:20, time:68, target:3400, stones:12, mode:'switch5', name:'12个石块；每消除5对切换规则' },
+      { rows:8, cols:10, tiles:80, icons:20, time:72, target:4000, mode:'none', name:'完全静止' },
+      { rows:8, cols:10, tiles:72, icons:18, time:70, target:3600, stones:8, mode:'down', name:'消除后图块向下移动' },
+      { rows:8, cols:10, tiles:72, icons:18, time:70, target:3600, stones:8, mode:'up', name:'消除后图块向上移动' },
+      { rows:8, cols:10, tiles:68, icons:17, time:68, target:3400, stones:8, mode:'hCenter', name:'消除后水平向中心集中' },
+      { rows:8, cols:10, tiles:72, icons:18, time:68, target:3600, stones:8, mode:'vCenter', name:'消除后垂直向中心集中' },
+      { rows:8, cols:10, tiles:68, icons:17, time:66, target:3400, stones:12, mode:'altDownLeft', name:'12个石块；奇数次向下，偶数次向左' },
+      { rows:8, cols:10, tiles:68, icons:17, time:66, target:3400, stones:12, mode:'left', name:'消除后每行向左靠拢' },
+      { rows:8, cols:10, tiles:68, icons:20, time:64, target:3400, stones:12, mode:'randomFixed', name:'12个石块；开局随机移动规则' },
+      { rows:8, cols:10, tiles:80, icons:20, time:64, target:4000, mode:'hOut', name:'消除后水平向外侧分散' },
+      { rows:8, cols:10, tiles:68, icons:18, time:62, target:3400, stones:12, mode:'right', name:'消除后每行向右靠拢' },
+      { rows:8, cols:10, tiles:68, icons:20, time:60, target:3400, stones:12, mode:'hCenter', name:'12个石块；消除后水平向中心集中' },
+      { rows:8, cols:10, tiles:68, icons:20, time:60, target:3400, stones:12, mode:'switch5', name:'12个石块；每消除5对切换规则' }
     ];
     const MODES = ['up','down','left','right','hCenter','hOut','vCenter'];
     const MODE_TEXT = { none:'完全静止', up:'向上移动', down:'向下移动', left:'向左靠拢', right:'向右靠拢', hCenter:'水平向中心集中', hOut:'水平向外侧分散', vCenter:'垂直向中心集中' };
@@ -73,7 +85,7 @@ export function init(container, savedState) {
     }
     function adjacentSameScore(b, rows, cols){ let n=0; for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){ const v=b[r][c]; if(!v||v==='#') continue; if(c+1<cols&&b[r][c+1]===v) n++; if(r+1<rows&&b[r+1][c]===v) n++; } return n; }
     function countLegalPairs(b=st.board){ const pairs=[]; for(let r1=0;r1<st.rows;r1++) for(let c1=0;c1<st.cols;c1++){ const v=b[r1][c1]; if(!v||v==='#') continue; for(let r2=r1;r2<st.rows;r2++) for(let c2=0;c2<st.cols;c2++){ if(r1===r2&&c2<=c1) continue; if(b[r2][c2]===v){ const path=findPath({r:r1,c:c1},{r:r2,c:c2},b); if(path) pairs.push({a:{r:r1,c:c1},b:{r:r2,c:c2},path}); } } } return pairs; }
-    function levelIndex(n){ return Math.min(12, Math.max(1, Number(n || st?.level || 1))) - 1; }
+    function levelIndex(n){ return Math.min(LEVELS.length, Math.max(1, Number(n || st?.level || 1))) - 1; }
     function startLevel(n){
       const lv=LEVELS[levelIndex(n)], stones=stonePositions(lv.rows,lv.cols,lv.stones||0); st.rows=lv.rows; st.cols=lv.cols; st.level=n; st.levelScore=0; st.timeLeft=noTimeLimit?Infinity:lv.time; st.initialTime=noTimeLimit?Infinity:lv.time; st.target=lv.target || Math.floor(lv.tiles/2)*100; st.tools={hint:2,shuffle:1,freeze:noTimeLimit?0:1,magic:noTimeLimit?0:(n>=5?1:0)}; st.used={hint:0,shuffle:0,freeze:0,magic:0}; st.combo=0; st.lastSuccessAt=0; st.pairsCleared=0; st.deadShufflesInLevel=0; warned30=false; frozenLeft=0; pendingRemovals=0; fadingTiles=new Map(); selected=null; hintPair=null; linePath=null; idle8=idle15=false;
       st.mode = lv.mode==='randomFixed' ? randomMode() : (lv.mode==='switch5' ? randomMode() : lv.mode);
@@ -149,7 +161,7 @@ export function init(container, savedState) {
       if(t==='freeze'){ st.tools.freeze--; st.used.freeze++; st.details.freezeUsed++; frozenLeft=8; speak('linklink','freeze'); draw(); }
       if(t==='magic'){ st.tools.magic--; st.used.magic++; st.details.magicUsed++; speak('linklink','magic'); if(!countLegalPairs().length) await ensurePlayable(); const p=countLegalPairs()[0]; if(p) await removePair(p.a,p.b,p.path,true); }
       drawTools(); save(); }
-    async function levelClear(){ busy=true; const lv=LEVELS[levelIndex()], remain=noTimeLimit?0:Math.ceil(st.timeLeft), fast=!noTimeLimit&&remain>lv.time/2, last=!noTimeLimit&&remain<=1; if(fast){ st.details.fastClear=true; speak('linklink','fast_clear'); } if(last){ st.details.lastSecond=true; } let bonus=(noTimeLimit?0:remain*10) + (st.tools.hint||0)*50 + (st.tools.shuffle?100:0) + (st.tools.freeze?100:0) + (st.tools.magic?150:0); st.totalScore += bonus; st.details.clearLevels=st.level; if(st.level>=12) st.details.completedAll=true; showToast('第' + st.level + '关完成 +' + bonus); speak('linklink','level_clear'); setScore('linklink', st.totalScore); updateBest(); draw(); await delay(1200); if(st.level>=12){ finishAll(); return; } startLevel(st.level+1); busy=false; }
+    async function levelClear(){ busy=true; const lv=LEVELS[levelIndex()], remain=noTimeLimit?0:Math.ceil(st.timeLeft), fast=!noTimeLimit&&remain>lv.time/2, last=!noTimeLimit&&remain<=1; if(fast){ st.details.fastClear=true; speak('linklink','fast_clear'); } if(last){ st.details.lastSecond=true; } let bonus=(noTimeLimit?0:remain*10) + (st.tools.hint||0)*50 + (st.tools.shuffle?100:0) + (st.tools.freeze?100:0) + (st.tools.magic?150:0); st.totalScore += bonus; st.details.clearLevels=st.level; if(st.level>=LEVELS.length) st.details.completedAll=true; showToast('第' + st.level + '关完成 +' + bonus); speak('linklink','level_clear'); setScore('linklink', st.totalScore); updateBest(); draw(); await delay(1200); if(st.level>=LEVELS.length){ finishAll(); return; } startLevel(st.level+1); busy=false; }
     function showReviveChoice(onRevive, onSettle){
       if((st.reviveLeft || 0) <= 0){ onSettle(); return; }
       busy = true;
@@ -168,7 +180,7 @@ export function init(container, savedState) {
       const settle = () => { over=true; busy=false; clearInterval(timer); if(linkLinkTimer===timer) linkLinkTimer=null; st.details.score=st.totalScore; st.details.level=st.level; setScore('linklink', Math.max(scores().linklink||0, st.totalScore)); updateBest(); speak('linklink','gameover'); draw(); showGameOver('linklink','时间到','到达第' + st.level + '关，累计总分：' + st.totalScore + '分，最高连击：' + st.maxCombo, {outcome:'score',score:st.totalScore}, { details:Object.assign({},st.details,{score:st.totalScore,level:st.level,maxCombo:st.maxCombo,reviveLeft:st.reviveLeft || 0}) }); };
       showReviveChoice(() => { st.timeLeft = Math.max(st.timeLeft || 0, 30); warned30=false; busy=false; over=false; lastTick=Date.now(); showToast('复活成功，继续找配对'); draw(); save(true); }, settle);
     }
-    function finishAll(){ over=true; clearInterval(timer); if(linkLinkTimer===timer) linkLinkTimer=null; st.details.score=st.totalScore; st.details.level=12; st.details.maxCombo=st.maxCombo; setScore('linklink', Math.max(scores().linklink||0, st.totalScore)); updateBest(); showGameOver('linklink','全部通关','累计总分：' + st.totalScore + '分，最高连击：' + st.maxCombo + '，用时：' + formatDuration(Date.now()-st.startedAt), {outcome:'score',score:st.totalScore}, { details:Object.assign({},st.details,{score:st.totalScore,level:12,maxCombo:st.maxCombo,completedAll:true}) }); }
+    function finishAll(){ over=true; clearInterval(timer); if(linkLinkTimer===timer) linkLinkTimer=null; st.details.score=st.totalScore; st.details.level=LEVELS.length; st.details.maxCombo=st.maxCombo; setScore('linklink', Math.max(scores().linklink||0, st.totalScore)); updateBest(); showGameOver('linklink','全部通关','累计总分：' + st.totalScore + '分，最高连击：' + st.maxCombo + '，用时：' + formatDuration(Date.now()-st.startedAt), {outcome:'score',score:st.totalScore}, { details:Object.assign({},st.details,{score:st.totalScore,level:LEVELS.length,maxCombo:st.maxCombo,completedAll:true}) }); }
     function markBad(a,b){ [a,b].forEach(p=>{ const el=qs('.wb-link-tile[data-r="'+p.r+'"][data-c="'+p.c+'"]',box); if(el){ el.classList.add('bad'); setTimeout(()=>el.classList.remove('bad'),200); } }); }
     function drawTop(){ qs('#ll-level',box).textContent='第 ' + st.level + ' 关'; qs('#ll-progress-text',box).textContent='本关 ' + st.levelScore + ' / ' + st.target; qs('#ll-total',box).textContent=String(st.totalScore).replace(/\B(?=(\d{3})+(?!\d))/g, ','); const fill=qs('#ll-fill',box); fill.style.width=Math.min(100,st.levelScore/st.target*100)+'%'; fill.classList.toggle('done',st.levelScore>=st.target); const t=qs('#ll-time',box), left=Math.ceil(st.timeLeft), bonusActive=Date.now()<comboBonusFlashUntil; if(noTimeLimit){ t.textContent='∞ 不限时'; t.className='wb-link-time'; return; } t.textContent=(frozenLeft>0?'❄ ':'⏱ ') + String(Math.floor(left/60)).padStart(2,'0') + ':' + String(left%60).padStart(2,'0') + (bonusActive&&comboBonusFlash?(' +' + comboBonusFlash + '秒'):''); t.className='wb-link-time ' + (bonusActive?'bonus ':'' ) + (frozenLeft>0?'freeze':left<=10?'danger':left<=30?'warn':''); }
     function drawTools(){ ['hint','shuffle','freeze','magic'].forEach(k=>{ const el=qs('#ll-'+k+'-left',box); if(el) el.textContent=k==='freeze'&&frozenLeft>0?Math.ceil(frozenLeft):st.tools[k]; const btn=qs('[data-tool="'+k+'"]',box); if(btn) btn.disabled=(st.tools[k]||0)<=0||(k==='freeze'&&frozenLeft>0); }); }
