@@ -1,5 +1,5 @@
 // 连连看（linklink）：逻辑逐行来自 wanban-app.js 的 startLinkLink，只替换宿主与存档接口。
-import { createHost } from '../lib/wb-host.js?v=2.4.19';
+import { createHost } from '../lib/wb-host.js?v=2.4.20';
 
 export function init(container, savedState) {
     function run(state) {
@@ -45,7 +45,31 @@ export function init(container, savedState) {
       { rows:8, cols:10, tiles:80, icons:20, time:64, target:4000, mode:'hOut', name:'消除后水平向外侧分散' },
       { rows:8, cols:10, tiles:68, icons:18, time:62, target:3400, stones:12, mode:'right', name:'消除后每行向右靠拢' },
       { rows:8, cols:10, tiles:68, icons:20, time:60, target:3400, stones:12, mode:'hCenter', name:'12个石块；消除后水平向中心集中' },
-      { rows:8, cols:10, tiles:68, icons:20, time:60, target:3400, stones:12, mode:'switch5', name:'12个石块；每消除5对切换规则' }
+      { rows:8, cols:10, tiles:68, icons:20, time:60, target:3400, stones:12, mode:'switch5', name:'12个石块；每消除5对切换规则' },
+      { rows:8, cols:10, tiles:80, icons:20, time:70, target:4000, mode:'none', name:'完全静止' },
+      { rows:8, cols:10, tiles:72, icons:18, time:68, target:3600, stones:8, mode:'down', name:'消除后图块向下移动' },
+      { rows:8, cols:10, tiles:72, icons:18, time:68, target:3600, stones:8, mode:'up', name:'消除后图块向上移动' },
+      { rows:8, cols:10, tiles:68, icons:17, time:66, target:3400, stones:12, mode:'left', name:'12个石块；消除后每行向左靠拢' },
+      { rows:8, cols:10, tiles:68, icons:17, time:66, target:3400, stones:12, mode:'right', name:'12个石块；消除后每行向右靠拢' },
+      { rows:8, cols:10, tiles:72, icons:18, time:64, target:3600, stones:8, mode:'hCenter', name:'消除后水平向中心集中' },
+      { rows:8, cols:10, tiles:68, icons:17, time:64, target:3400, stones:12, mode:'vCenter', name:'12个石块；消除后垂直向中心集中' },
+      { rows:8, cols:10, tiles:68, icons:20, time:62, target:3400, stones:12, mode:'altDownLeft', name:'12个石块；奇数次向下，偶数次向左' },
+      { rows:8, cols:10, tiles:80, icons:20, time:62, target:4000, mode:'vCenter', name:'消除后垂直向中心集中' },
+      { rows:8, cols:10, tiles:68, icons:20, time:60, target:3400, stones:12, mode:'randomFixed', name:'12个石块；开局随机移动规则' },
+      { rows:8, cols:10, tiles:72, icons:18, time:60, target:3600, stones:8, mode:'hOut', name:'消除后水平向外侧分散' },
+      { rows:8, cols:10, tiles:68, icons:18, time:58, target:3400, stones:12, mode:'hCenter', name:'12个石块；消除后水平向中心集中' },
+      { rows:8, cols:9, tiles:72, icons:18, time:64, target:3600, mode:'none', name:'完全静止' },
+      { rows:8, cols:9, tiles:64, icons:16, time:60, target:3200, stones:8, mode:'down', name:'8个石块；消除后图块向下移动' },
+      { rows:8, cols:9, tiles:64, icons:16, time:60, target:3200, stones:8, mode:'hCenter', name:'8个石块；消除后水平向中心集中' },
+      { rows:8, cols:9, tiles:68, icons:17, time:58, target:3400, stones:4, mode:'vCenter', name:'4个石块；消除后垂直向中心集中' },
+      { rows:8, cols:9, tiles:64, icons:16, time:56, target:3200, stones:8, mode:'switch5', name:'8个石块；每消除5对切换规则' },
+      { rows:8, cols:8, tiles:64, icons:16, time:60, target:3200, mode:'none', name:'完全静止' },
+      { rows:8, cols:8, tiles:56, icons:14, time:56, target:2800, stones:8, mode:'left', name:'8个石块；消除后每行向左靠拢' },
+      { rows:8, cols:8, tiles:56, icons:14, time:56, target:2800, stones:8, mode:'hCenter', name:'8个石块；消除后水平向中心集中' },
+      { rows:8, cols:10, tiles:68, icons:20, time:56, target:3400, stones:12, mode:'randomFixed', name:'12个石块；开局随机移动规则' },
+      { rows:8, cols:10, tiles:68, icons:20, time:54, target:3400, stones:12, mode:'altDownLeft', name:'12个石块；奇数次向下，偶数次向左' },
+      { rows:8, cols:10, tiles:72, icons:18, time:54, target:3600, stones:8, mode:'switch5', name:'8个石块；每消除5对切换规则' },
+      { rows:8, cols:10, tiles:68, icons:20, time:52, target:3400, stones:12, mode:'switch5', name:'12个石块；每消除5对切换规则' }
     ];
     const MODES = ['up','down','left','right','hCenter','hOut','vCenter'];
     const MODE_TEXT = { none:'完全静止', up:'向上移动', down:'向下移动', left:'向左靠拢', right:'向右靠拢', hCenter:'水平向中心集中', hOut:'水平向外侧分散', vCenter:'垂直向中心集中' };
@@ -72,8 +96,17 @@ export function init(container, savedState) {
     function stonePositions(rows, cols, n){
       if(!n) return new Set();
       const pts=[]; const mids=[[Math.floor(rows/2)-1,Math.floor(cols/2)-1],[Math.floor(rows/2)-1,Math.floor(cols/2)],[Math.floor(rows/2),Math.floor(cols/2)-1],[Math.floor(rows/2),Math.floor(cols/2)]];
-      if(n===4) pts.push(...mids); else if(n===8) for(let r=1;r<rows-1;r+=2){ pts.push([r,Math.floor(cols/2)-1],[r,Math.floor(cols/2)]); if(pts.length>=8) break; } else for(let r=1;r<rows-1;r+=2){ pts.push([r,2],[r,cols-3]); if(pts.length>=12) break; }
-      return new Set(pts.slice(0,n).map(p=>p[0]+','+p[1]));
+      if(n===4){ pts.push(...mids); }
+      else{
+        const cand=[];
+        for(let r=1;r<rows-1;r++){ cand.push([r,1],[r,cols-2]); }
+        for(let c=2;c<cols-2;c++){ cand.push([1,c],[rows-2,c]); }
+        const seen=new Set(), uniq=[];
+        cand.forEach(p=>{ const k=p[0]+','+p[1]; if(!seen.has(k)){ seen.add(k); uniq.push(p); } });
+        shuffleArray(uniq);
+        pts.push(...uniq.slice(0,n));
+      }
+      return new Set(pts.map(p=>p[0]+','+p[1]));
     }
     function makeIcons(count, kinds){ const icons=EMOJIS.slice(0,kinds), pairs=[]; for(let i=0;i<count/2;i++) pairs.push(icons[i%icons.length]); return shuffleArray(pairs); }
     function emptyBoard(rows, cols){ return Array.from({length:rows},()=>Array(cols).fill(null)); }
